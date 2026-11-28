@@ -115,7 +115,8 @@ const cases: Case[] = [
   {
     name: "ClickBank: tid",
     offerUrl: "https://hop.clickbank.net/?vendor=x&tid=camp_name",
-    expectKeys: { tid: UUID },
+    // ClickBank aceita só [a-z0-9_] no tid (sem traços): o hop envia o UUID compacto.
+    expectKeys: { tid: UUID.replace(/-/g, "") },
     postback: {
       platform: "ClickBank",
       flat: {
