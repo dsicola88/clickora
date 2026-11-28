@@ -62,7 +62,7 @@ class ApiClient {
       /** Cancela o pedido (ex.: timeout em operações lentas como envio SMTP). */
       signal?: AbortSignal;
     } = {}
-  ): Promise<{ data: T | null; error: string | null; errorCode?: string | null }> {
+  ): Promise<{ data: T | null; error: string | null; errorCode?: string | null; errorBody?: unknown }> {
     const { method = "GET", body, headers, signal } = options;
     const isFormData = typeof FormData !== "undefined" && body instanceof FormData;
 
@@ -93,6 +93,7 @@ class ApiClient {
               fromBody ||
               "O pedido expirou no proxy (Vercel → API). Tente «Verificar» de novo; se persistir, defina VITE_PUBLIC_API_URL no build com o URL direto da API (Railway …/api) para contornar o proxy, ou confirme que o serviço na Railway está em execução.",
             errorCode: null,
+            errorBody: errorData,
           };
         }
         const errorData = (await response.json().catch(() => ({}))) as {
@@ -137,7 +138,7 @@ class ApiClient {
           );
         }
 
-        return { data: null, error: message, errorCode: errCode };
+        return { data: null, error: message, errorCode: errCode, errorBody: errorData };
       }
 
       const data = await response.json().catch(() => null);

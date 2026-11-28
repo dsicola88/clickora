@@ -247,8 +247,18 @@ export default function Plataformas() {
 
   const testPostback = useMutation({
     mutationFn: async () => {
-      const { data, error } = await integrationsService.testAffiliatePostback(selected);
-      if (error) throw new Error(error);
+      const { data, error, errorBody } = await integrationsService.testAffiliatePostback(selected);
+      if (error) {
+        /** O 502 do teste traz o motivo e o próximo passo no corpo — não os perder no toast. */
+        const body = errorBody as { next_step?: string; unattributed_reason?: string | null } | undefined;
+        const hints = [
+          body?.unattributed_reason === "missing_click_id"
+            ? "O postback chegou sem o ID do clique: confirme {SUBID2} / {sid1} no URL da rede."
+            : null,
+          body?.next_step ?? null,
+        ].filter((h): h is string => Boolean(h));
+        throw new Error(hints.length ? `${error} ${hints.join(" ")}` : error);
+      }
       if (!data) throw new Error(t("pages.networkSales.emptyResponse"));
       return data;
     },

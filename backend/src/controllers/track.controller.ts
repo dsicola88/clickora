@@ -2348,7 +2348,8 @@ export const trackController = {
    */
   async getEdgeDest(req: Request, res: Response) {
     /** O edge autenticado partilha IPs de saída Cloudflare entre todos os visitantes. */
-    if (!requestFromTrustedTrackEdge(req) && (await earlyTrackRateLimit(req, res))) return;
+    /** Soft: só aquece cache do edge — um 429 aqui não deve travar visitantes de IP partilhado (CGNAT). */
+    if (!requestFromTrustedTrackEdge(req) && (await earlyTrackRateLimit(req, res, { softForOfferHop: true }))) return;
     const presellId = req.params.presellId;
     if (!presellId || !/^[0-9a-f-]{36}$/i.test(presellId)) {
       return res.status(400).json({ error: "presellId inválido" });
