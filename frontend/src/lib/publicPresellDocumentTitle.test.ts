@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import type { Presell } from "@/types/api";
 import {
+  stripGenericTitleSuffix,
   getPresellSeoPrimaryTitle,
   resolvePublicPresellDocumentTitle,
 } from "./publicPresellDocumentTitle";
@@ -138,5 +139,14 @@ describe("título público da presell", () => {
     expect(getPresellSeoPrimaryTitle(p)).toBe(
       "Visivra™ | Official Website | Support Clear Vision and Eye Health",
     );
+  });
+});
+
+describe("stripGenericTitleSuffix", () => {
+  it("remove sufixos genéricos do vendedor", () => {
+    expect(stripGenericTitleSuffix("VisiFlora - Presentation")).toBe("VisiFlora");
+    expect(stripGenericTitleSuffix("LungOra | Official Site")).toBe("LungOra");
+    expect(stripGenericTitleSuffix("Tonic GREENS: Rapid, Effective, Delicious!")).toBe("Tonic GREENS: Rapid, Effective, Delicious!");
+    expect(stripGenericTitleSuffix("Presentation")).toBe("Presentation");
   });
 });

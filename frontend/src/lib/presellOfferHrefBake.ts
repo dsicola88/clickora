@@ -141,6 +141,16 @@ export function neutralizeMirrorBaseHref(html: string): string {
   return html.replace(/<base\b[^>]*>/gi, '<base href="./">');
 }
 
+/**
+ * Acordeão / tab / dropdown (Bootstrap, FAQ): abrem painéis, nunca a oferta.
+ * `accordion-button` casa com `\bbutton\b` — sem esta guarda cada pergunta do FAQ vira CTA.
+ */
+export function isDisclosureControlAttrs(attrs: string): boolean {
+  if (/\bdata-(?:bs-)?toggle\s*=\s*["']?(?:collapse|tab|pill|dropdown)\b/i.test(attrs)) return true;
+  const cls = attrs.match(/\bclass\s*=\s*(["'])([\s\S]*?)\1/i)?.[2] || "";
+  return /\b(?:accordion(?:-[\w-]+)?|faq-(?:question|toggle|trigger)|dropdown-toggle|nav-tabs?)\b/i.test(cls);
+}
+
 function hasButtonishClass(attrs: string): boolean {
   const cls = attrs.match(/\bclass\s*=\s*(["'])([\s\S]*?)\1/i)?.[2] || "";
   return BUTTONISH_CLASS.test(cls);
@@ -181,12 +191,28 @@ export function bakeHtmlOfferHrefs(code: string, trackHref: string, affiliateHre
     const soft = isSoftNavHref(href);
     if (innerLooksLikeNetworkBadge(inner) && !labelHit) return "";
 
+    /** FAQ/acordeão nunca é CTA (mesmo que a pergunta mencione "money back"). */
+    if (isDisclosureControlAttrs(attrs) && !offerHit && !hashOrder) return full;
+
     /** Contact / Privacy / Terms nunca abrem a oferta — mesmo com marcador errado no import. */
     if (softLabel && !labelHit) {
+      /**
+       * Política real do vendedor (URL absoluta com privacy/terms/…): manter e abrir em novo separador.
+       * Sem isto, quando o hoplink e as políticas partilham domínio (ex.: Tonic) os links ficavam `#` (mortos).
+       */
+      if (/^https?:\/\//i.test(href) && !isTrackOrMarkerHref(href) && !hashOrder && SOFT_NAV.test(href)) {
+        const next = upsertAttr(upsertAttr(attrs, "target", "_blank"), "rel", "noopener noreferrer");
+        return `<a${next}>${inner}</a>`;
+      }
       if (isTrackOrMarkerHref(href) || offerHit || hashOrder) {
         let next = upsertAttr(attrs, "href", "#");
         next = next.replace(/\sdata-clickora-offer\s*=\s*(["'])[\s\S]*?\1/gi, "");
         next = next.replace(/\starget\s*=\s*(["'])[\s\S]*?\1/gi, "");
+        return `<a${next}>${inner}</a>`;
+      }
+      /** Políticas do vendedor abrem noutro separador: o visitante não perde a presell. */
+      if (/^https?:\/\//i.test(href)) {
+        const next = upsertAttr(upsertAttr(attrs, "target", "_blank"), "rel", "noopener noreferrer");
         return `<a${next}>${inner}</a>`;
       }
       return full;
@@ -236,6 +262,7 @@ export function bakeHtmlOfferHrefs(code: string, trackHref: string, affiliateHre
     const type = (htmlTagAttr(attrs, "type") || "submit").toLowerCase();
     if (type === "reset") return full;
     if (isSoftNavLabel(inner)) return full;
+    if (isDisclosureControlAttrs(attrs)) return full;
     const labelHit = isCtaLabel(inner);
     const buttonish = hasButtonishClass(attrs) || /\bdata-eltype\s*=\s*(["'])button\1/i.test(attrs);
     if (!labelHit && !buttonish) return full;

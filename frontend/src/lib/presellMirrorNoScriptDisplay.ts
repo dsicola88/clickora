@@ -23,6 +23,8 @@ const FOUC_RULE_PATTERNS: RegExp[] = [
 const UNLOCK_STYLE =
   '<style data-clickora-mirror-unlock="1">' +
   "html,body,.async-hide,.wf-loading,.js-loading,.loading-state{opacity:1!important;visibility:visible!important;display:block!important}" +
+  /** Sem JS o Bootstrap não abre o FAQ: mostrar as respostas (conteúdo que o comprador procura). */
+  ".accordion-collapse.collapse:not(.show){display:block!important;height:auto!important;visibility:visible!important}" +
   "</style>";
 
 function stripFoucFromClassAttr(attrs: string): string {

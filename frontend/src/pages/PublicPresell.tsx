@@ -104,12 +104,12 @@ import { PresellMarketingOverlays } from "@/components/presell/PresellMarketingO
 import { isEmbedPlayerVideoUrl, isYoutubeUrl, resolveVideoEmbedSrc } from "@/lib/youtubeEmbed";
 import { applyPublicPresellHeadMetadata } from "@/lib/publicPresellSeo";
 import { getPresellSeoPrimaryTitle } from "@/lib/publicPresellDocumentTitle";
+import { normalizeCtaLabel } from "@/lib/presellCtaLabel";
 import { usePresellUiLanguage } from "@/lib/presellUiLanguage";
 import { PresellLanguageSelector } from "@/components/presell/PresellLanguageSelector";
 import { ImportedPageMirrorIframe } from "@/components/presell/ImportedPageMirrorIframe";
 import { MirrorTypeChrome } from "@/components/presell/MirrorTypeChrome";
 import {
-  darkStorefrontNavLabels,
   getPresellUiStrings,
   htmlLangForPresell,
   isRtlLocale,
@@ -1161,7 +1161,7 @@ export default function PublicPresell({ ownerPreview = false, presellId }: Publi
   });
   const subtitle = importedClone ? "" : subtitleRaw;
   const salesText = importedClone ? "" : salesTextRaw;
-  const ctaTextRaw = (content.ctaText as string) || "Visitar o Site Oficial do Fabricante";
+  const ctaTextRaw = normalizeCtaLabel((content.ctaText as string) || "Visitar o Site Oficial do Fabricante");
 
   const contentPolicyUrls = policyUrlsFromPresellContent(content as Record<string, unknown>);
   const footerSettingsProps = {
@@ -1239,7 +1239,6 @@ export default function PublicPresell({ ownerPreview = false, presellId }: Publi
   /** White espelho: sem chrome WL no rodapé (ex. nome da conta «… Super Admin»). */
   const showTenantBrandChrome = Boolean(tenantBranding) && !showImportedMirror && showTrustFooter;
 
-  const darkNav = darkStorefrontNavLabels(uiLang);
   const productNameRaw = plainTextFromMaybeHtml(
     typeof content.productName === "string"
       ? content.productName.trim()
@@ -1676,20 +1675,6 @@ export default function PublicPresell({ ownerPreview = false, presellId }: Publi
                     {(productNameLabel || title).slice(0, 42)}
                   </span>
                 </div>
-                <nav
-                  className="hidden md:flex items-center gap-7 text-sm text-slate-400 font-medium"
-                  aria-label="Secções"
-                >
-                  <a href="#presell-story" className="hover:text-white transition-colors">
-                    {darkNav.about}
-                  </a>
-                  <a href="#presell-story" className="hover:text-white transition-colors">
-                    {darkNav.ingredients}
-                  </a>
-                  <a href="#presell-story" className="hover:text-white transition-colors">
-                    {darkNav.faq}
-                  </a>
-                </nav>
                 <a
                   href={href}
                   className={cn(
@@ -1826,20 +1811,6 @@ export default function PublicPresell({ ownerPreview = false, presellId }: Publi
                 <span className="font-bold text-white tracking-wide uppercase truncate text-xs sm:text-sm md:text-base min-w-0">
                   {(productNameLabel || title).slice(0, 42)}
                 </span>
-                <nav
-                  className="hidden md:flex items-center gap-6 lg:gap-7 text-sm text-white/80 font-medium shrink-0"
-                  aria-label="Secções"
-                >
-                  <a href="#presell-story" className="hover:text-white transition-colors whitespace-nowrap">
-                    {darkNav.about}
-                  </a>
-                  <a href="#presell-story" className="hover:text-white transition-colors whitespace-nowrap">
-                    {darkNav.ingredients}
-                  </a>
-                  <a href="#presell-story" className="hover:text-white transition-colors whitespace-nowrap">
-                    {darkNav.faq}
-                  </a>
-                </nav>
                 <a
                   href={href}
                   className={cn(

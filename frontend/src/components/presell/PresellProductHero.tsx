@@ -130,7 +130,9 @@ export function PresellProductHero({
           if (!current.startsWith("data:")) {
             const paymentStrip = h > 0 && w / h >= 3.4 && h < 240;
             const tinyIcon = w > 0 && w < 140 && h < 140;
-            const smallTile = w > 0 && w <= 520 && h <= 520;
+            // Só miniaturas reais (≤300px). Packshots de comerciantes pequenos (ex.: 375×478)
+            // são a foto do produto: rejeitá-los deixava o palco vazio acima da dobra.
+            const smallTile = w > 0 && w <= 300 && h <= 300;
             if (paymentStrip || tinyIcon || smallTile) {
               handleError();
               return;

@@ -1,4 +1,5 @@
 import type { CSSProperties } from "react";
+import { normalizeCtaLabel } from "@/lib/presellCtaLabel";
 import { useAppLocale } from "@/i18n/AppLocaleProvider";
 import type { DeviceType, WidgetNode } from "../types";
 import { stylesToCssWidgetContent, alignToFlexJustify } from "../style-utils";
@@ -186,7 +187,7 @@ export function ButtonWidget({ widget, device }: { widget: WidgetNode; device: D
             style={{ ...btnStyle, ...rowStyle, textDecoration: "none" }}
           >
             {IconComp && iconPosition === "left" ? <IconComp size={iconSize} aria-hidden /> : null}
-            <span>{text}</span>
+            <span>{normalizeCtaLabel(text)}</span>
             {IconComp && iconPosition === "right" ? <IconComp size={iconSize} aria-hidden /> : null}
           </a>
         )}

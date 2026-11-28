@@ -106,6 +106,30 @@ describe("bakeHtmlOfferHrefs", () => {
     expect(out).not.toMatch(/data-clickora-offer="1"[^>]*>Contact</);
   });
 
+  it("FAQ/acordeão não vira CTA e políticas externas abrem noutro separador", () => {
+    const html = `
+      <button class="accordion-button" type="button" data-bs-toggle="collapse" data-bs-target="#c1"><h5>Q: Is there a money back guarantee?</h5></button>
+      <a class="accordion-button" data-bs-toggle="collapse" href="#c2">Q: What makes it different?</a>
+      <a href="https://shop.example/help/privacy.php" target="_top">Privacy</a>
+      <a href="${CLICKORA_MIRROR_TRACK_MARKER}">Buy Now</a>
+    `;
+    const out = bakeHtmlOfferHrefs(html, "https://app.example/api/track/r/abc?to=x", "https://hop.example/1");
+    expect(out).toContain("<button");
+    expect(out).toContain('data-bs-toggle="collapse"');
+    expect(out.match(/\/api\/track\/r\/abc/g)?.length).toBe(1);
+    expect(out).toMatch(/<a[^>]*target="_blank"[^>]*>Privacy</);
+    expect(out).toMatch(/<a[^>]*rel="noopener noreferrer"[^>]*>Privacy</);
+  });
+
+  it("políticas no mesmo domínio do hoplink continuam clicáveis (não viram #)", () => {
+    const html = `<a href="https://tonic.example/help/privacy.php">Privacy</a><a href="https://tonic.example/help/terms.php">Terms</a><a href="${CLICKORA_MIRROR_TRACK_MARKER}">Contact</a>`;
+    const out = bakeHtmlOfferHrefs(html, "https://app.example/api/track/r/abc?to=x", "https://tonic.example/home/?aff_id=1");
+    expect(out).toMatch(/<a[^>]*href="https:\/\/tonic\.example\/help\/privacy\.php"[^>]*target="_blank"[^>]*>Privacy</);
+    expect(out).toMatch(/<a[^>]*href="https:\/\/tonic\.example\/help\/terms\.php"[^>]*>Terms</);
+    expect(out).toMatch(/href="#"[^>]*>Contact</);
+    expect(out).not.toContain("data-clickora-offer");
+  });
+
   describe("navegação nativa (sem JS no iframe)", () => {
     const TRACK =
       "https://app.example/api/track/r/abc?to=https%3A%2F%2Fhop.example%2F1&gclid=Cj0KCQ&utm_source=google&utm_campaign=c1";

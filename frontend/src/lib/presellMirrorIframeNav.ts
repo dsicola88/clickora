@@ -1,4 +1,4 @@
-import { hrefLooksLikeOfferLink, isCtaLabel, isSoftNavLabel } from "@/lib/presellOfferHrefBake";
+import { hrefLooksLikeOfferLink, isCtaLabel, isDisclosureControlAttrs, isSoftNavLabel } from "@/lib/presellOfferHrefBake";
 import { isCommerceHashHref } from "@/lib/presellCommerceHash";
 
 const OFFER_CTA_FALLBACK =
@@ -50,6 +50,9 @@ export function resolveMirrorAnchorNavigateHref(
   if (isSoftNavLabel(mirrorAnchorLabel(anchor)) && !isCtaLabel(mirrorAnchorLabel(anchor))) {
     return null;
   }
+
+  /** Acordeão/FAQ: o clique abre o painel (ou não faz nada), nunca vai à oferta. */
+  if (isDisclosureControlAttrs(anchor.outerHTML.slice(0, anchor.outerHTML.indexOf(">")))) return null;
 
   if (anchor.getAttribute("data-clickora-offer") === "1") {
     if (/\/track\/r\//i.test(raw)) {

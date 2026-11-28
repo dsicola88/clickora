@@ -43,6 +43,28 @@ describe("PresellProductHero", () => {
     warn.mockRestore();
   });
 
+  it("aceita packshot pequeno do vendedor (375×478) mas rejeita miniaturas ≤300px", () => {
+    const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+    const onError = vi.fn();
+    const { unmount } = render(<PresellProductHero src="https://cdn.example/banner.png" alt="Produto" onError={onError} />);
+    const img = screen.getByRole("img", { name: "Produto" }) as HTMLImageElement;
+    Object.defineProperty(img, "naturalWidth", { value: 375, configurable: true });
+    Object.defineProperty(img, "naturalHeight", { value: 478, configurable: true });
+    fireEvent.load(img);
+    expect(onError).not.toHaveBeenCalled();
+    expect(document.querySelector("[data-presell-hero='product']")).toBeTruthy();
+    unmount();
+
+    const onError2 = vi.fn();
+    render(<PresellProductHero src="https://cdn.example/tile.png" alt="Tile" onError={onError2} />);
+    const tile = screen.getByRole("img", { name: "Tile" }) as HTMLImageElement;
+    Object.defineProperty(tile, "naturalWidth", { value: 280, configurable: true });
+    Object.defineProperty(tile, "naturalHeight", { value: 280, configurable: true });
+    fireEvent.load(tile);
+    expect(onError2).toHaveBeenCalledTimes(1);
+    warn.mockRestore();
+  });
+
   it("mantém a imagem de apoio mais baixa quando o vídeo é o foco", () => {
     render(<PresellProductHero src="https://cdn.example/still.jpg" alt="Apoio" emphasis="support" />);
     const stage = document.querySelector("[data-presell-hero='product']");

@@ -57,9 +57,18 @@ export function getPresellProductLabel(page: Presell): string {
   return "Página";
 }
 
+/** «VisiFlora - Presentation» → «VisiFlora»: sufixos genéricos do vendedor não ajudam no Google nem no separador. */
+export function stripGenericTitleSuffix(title: string): string {
+  const t = title.trim();
+  const stripped = t
+    .replace(/\s*[-–—|:]\s*(?:text\s+presentation|presentation|official\s+(?:web)?site|official\s+page|home(?:\s?page)?|welcome)\s*$/i, "")
+    .trim();
+  return stripped.length >= 2 ? stripped : t;
+}
+
 function firstUsableSeoTitle(candidates: string[]): string {
   for (const raw of candidates) {
-    const t = clampSeoTitle(plainTextFromMaybeHtml(raw));
+    const t = clampSeoTitle(stripGenericTitleSuffix(plainTextFromMaybeHtml(raw)));
     if (!t || looksLikeAppBrandTitle(t) || looksLikePlaceholderPageTitle(t)) continue;
     return t;
   }

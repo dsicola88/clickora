@@ -16,4 +16,9 @@ describe("unlockMirrorHtmlForSandboxIframe", () => {
     const html = "<html><head></head><body>Hello</body></html>";
     expect(unlockMirrorHtmlForSandboxIframe(html)).toContain("data-clickora-mirror-unlock");
   });
+
+  it("mostra as respostas do FAQ (acordeão) sem JS", () => {
+    const out = unlockMirrorHtmlForSandboxIframe("<html><head></head><body>x</body></html>");
+    expect(out).toContain(".accordion-collapse.collapse:not(.show)");
+  });
 });

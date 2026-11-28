@@ -885,7 +885,8 @@ export function finalizeMirrorSrcDocForImport(
         a.setAttribute("href", href);
       } else {
         a.setAttribute("href", abs.href);
-        a.setAttribute("target", "_top");
+        // Políticas/contacto do vendedor: novo separador, a presell fica aberta.
+        a.setAttribute("target", "_blank");
         a.setAttribute("rel", "noopener noreferrer");
       }
       return;
