@@ -22,6 +22,14 @@ export const continuityPt = {
     roleBackup: "Backup",
     roleStandby: "Standby",
     roleHint: "Backup = alvo de failover automático. Standby = nunca usado automaticamente.",
+    failoverNeedsSecond:
+      "Failover automático: adicione um segundo domínio e defina-o como Backup. Se o principal falhar, as páginas e os links novos passam para o Backup. Os anúncios não são alterados — atualize a URL final no Google Ads.",
+    failoverPlanSingle:
+      "O seu plano inclui 1 domínio, por isso não há failover automático. Com um plano que permita mais domínios, pode ter um domínio de Backup.",
+    failoverNeedsBackup:
+      "Tem 2 ou mais domínios, mas nenhum está como Backup. Defina um como Backup para ativar o failover automático.",
+    failoverReady:
+      "Failover automático ativo. Se o domínio principal falhar, passamos para o Backup. Os anúncios não são alterados — atualize a URL final no Google Ads (veja o Assistente de Final URL).",
     healthButton: "Saúde",
     healthButtonTitle: "Testar DNS, SSL e HTTP agora",
     reactivate: "Reativar",

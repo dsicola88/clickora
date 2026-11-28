@@ -22,6 +22,14 @@ export const continuityEn = {
     roleBackup: "Backup",
     roleStandby: "Standby",
     roleHint: "Backup = automatic failover target. Standby = never used automatically.",
+    failoverNeedsSecond:
+      "Automatic failover: add a second domain and set it as Backup. If the primary fails, pages and new links move to the Backup. Your ads are not changed — update the final URL in Google Ads.",
+    failoverPlanSingle:
+      "Your plan includes 1 domain, so automatic failover is not available. With a plan that allows more domains you can have a Backup domain.",
+    failoverNeedsBackup:
+      "You have 2 or more domains, but none is set as Backup. Set one as Backup to enable automatic failover.",
+    failoverReady:
+      "Automatic failover is on. If the primary domain fails, we switch to the Backup. Your ads are not changed — update the final URL in Google Ads (see the Final URL Assistant).",
     healthButton: "Health",
     healthButtonTitle: "Test DNS, SSL and HTTP now",
     reactivate: "Re-enable",

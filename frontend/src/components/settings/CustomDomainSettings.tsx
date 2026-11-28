@@ -29,6 +29,7 @@ import {
   resolveHostingDnsHint,
   resolvePendingDnsForDisplay,
 } from "@/lib/customDomainDnsDisplay";
+import { domainFailoverReadiness, type FailoverReadiness } from "@/lib/domainFailoverReadiness";
 import { CustomDomainDnsTable } from "@/components/settings/CustomDomainDnsTable";
 import { CustomDomainSslBadge } from "@/components/settings/CustomDomainSslBadge";
 import { shouldPollCustomDomainSsl } from "@/lib/customDomainSslDisplay";
@@ -67,6 +68,14 @@ export function CustomDomainSettings() {
     enabled: !!tenantKey,
     staleTime: 30_000,
   });
+
+  const failoverReadiness = domainFailoverReadiness(domains, quota);
+  const failoverMessage: Record<Exclude<FailoverReadiness, "none">, string> = {
+    ready: cd.failoverReady,
+    needs_second_domain: cd.failoverNeedsSecond,
+    plan_single_domain: cd.failoverPlanSingle,
+    needs_backup_role: cd.failoverNeedsBackup,
+  };
 
   const { data: presells = [] } = useQuery({
     queryKey: ["presells", tenantKey],
@@ -432,6 +441,20 @@ export function CustomDomainSettings() {
           {t("pages.settings.purposeHintLead")} <strong className="text-foreground">{t("pages.settings.purposeTracking")}</strong> {t("pages.settings.purposeHintTail")}
         </p>
       </div>
+
+      {failoverReadiness !== "none" ? (
+        <div
+          className={`rounded-lg border px-4 py-3 text-sm ${
+            failoverReadiness === "ready"
+              ? "border-emerald-500/35 bg-emerald-500/10 text-emerald-900 dark:text-emerald-100/95"
+              : "border-sky-500/35 bg-sky-500/10 text-sky-900 dark:text-sky-100/95"
+          }`}
+          role="status"
+          data-testid="failover-readiness-note"
+        >
+          {failoverMessage[failoverReadiness]}
+        </div>
+      ) : null}
 
       {isLoading ? (
         <div className="flex items-center gap-2 text-sm text-muted-foreground">

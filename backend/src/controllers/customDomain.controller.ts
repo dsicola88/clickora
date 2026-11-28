@@ -13,6 +13,7 @@ import {
 import { buildPendingDnsPayload } from "../lib/customDomainDnsPayload";
 import { refreshCustomDomainCache } from "../lib/customDomainCache";
 import { probeCustomDomainLiveSsl } from "../lib/customDomainLiveSsl";
+import { friendlyHostingError, logHostingFailure } from "../lib/customDomainHostingErrors";
 import {
   isVercelConfigured,
   vercelAddProjectDomain,
@@ -335,9 +336,8 @@ export const customDomainController = {
     if (isVercelConfigured()) {
       const vr = await vercelAddProjectDomain(hostname);
       if (!vr.ok) {
-        return res.status(502).json({
-          error: `Não foi possível registar o domínio no alojamento: ${vr.error}. Confirme VERCEL_TOKEN e VERCEL_PROJECT_ID na API.`,
-        });
+        logHostingFailure("add", hostname, vr.error);
+        return res.status(502).json({ error: friendlyHostingError(vr.error, "add") });
       }
       vercelRegistered = true;
       vercelVerification = vr.verification;
@@ -423,14 +423,15 @@ export const customDomainController = {
     if (row.vercelDomainRegistered) {
       const vr = await vercelVerifyProjectDomain(row.hostname);
       if (!vr.ok) {
+        logHostingFailure("verify", row.hostname, vr.error);
         return res.status(400).json({
-          error: vr.error || "A Vercel ainda não validou o DNS. Confirme CNAME e aguarde a propagação.",
+          error: friendlyHostingError(vr.error, "verify"),
           dns: dnsPayload,
         });
       }
       if (!vr.verified) {
         return res.status(400).json({
-          error: "Ainda a verificar na Vercel. Confirme os registos DNS e tente de novo.",
+          error: "Ainda a validar o domínio. Confirme os registos DNS, aguarde a propagação e tente de novo.",
           dns: dnsPayload,
         });
       }
@@ -530,9 +531,8 @@ export const customDomainController = {
     if (existing.vercelDomainRegistered) {
       const rm = await vercelRemoveProjectDomain(existing.hostname);
       if (!rm.ok) {
-        return res.status(502).json({
-          error: rm.error || "Não foi possível remover o domínio na Vercel. Tente de novo ou contacte o suporte.",
-        });
+        logHostingFailure("remove", existing.hostname, rm.error);
+        return res.status(502).json({ error: friendlyHostingError(rm.error, "remove") });
       }
     }
 
