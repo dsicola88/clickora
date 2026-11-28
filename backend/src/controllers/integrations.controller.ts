@@ -65,6 +65,7 @@ import {
 } from "../lib/googleAdsOAuthFlow";
 import { actorUserId, billingUserId } from "../lib/requestContext";
 import { planAllowsAffiliateWebhook } from "../lib/planAffiliateWebhook";
+import { storedConversionStatus } from "../lib/conversionStoredStatus";
 import { denyIfCannotReadIntegrationSecrets } from "./workspace.controller";
 
 const TEST_SALE_ORDER_PREFIX = "clickora-test-";
@@ -599,7 +600,7 @@ export const integrationsController = {
               campaign: data.campaign ?? undefined,
               amount: amount ?? undefined,
               currency,
-              status,
+              status: storedConversionStatus(status, isTestSale),
               attribution: data.attribution,
               externalOrderId: externalOrderId ?? undefined,
               metadata,
