@@ -54,6 +54,7 @@ test("host detection cobre redes documented_s2s", () => {
   assert.equal(platformIdFromOfferHost("dr.cash"), "drcash");
   assert.equal(platformIdFromOfferHost("www.maxbounty.com"), "maxbounty");
   assert.equal(platformIdFromOfferHost("pay.kiwify.com.br"), "kiwify");
+  assert.equal(platformIdFromOfferHost("mwzenith.com"), "maxweb");
   assert.equal(platformIdFromOfferHost("unknown.example"), null);
 });
 

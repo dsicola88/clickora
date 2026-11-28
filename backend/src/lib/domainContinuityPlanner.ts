@@ -158,7 +158,8 @@ function isServingCandidate(d: ContinuityDomain | null | undefined): d is Contin
 }
 
 /**
- * Avalia uma Final URL de um anúncio. Devolve `null` quando está OK; host fora da conta só gera aviso, sem sugestão.
+ * Avalia uma Final URL de um anúncio. Devolve `null` quando está OK; host fora da conta só tem sugestão
+ * quando o caminho resolve para uma presell publicada desta conta.
  * A sugestão troca só o host (mesmo path/query) e só quando a presell está resolvida e o destino a serve
  * no mesmo caminho, por isso a landing revista pelo Google não muda.
  */
@@ -225,7 +226,11 @@ export function planFinalUrlContinuitySuggestion(input: {
     };
   };
 
-  if (!domain) return suggestion("unknown_host", "info", false);
+  if (!domain) {
+    // Host removido da conta mas o caminho é uma presell publicada desta conta: o anúncio cai num 404.
+    if (presell?.status === "published") return suggestion("unknown_host", "warning", true);
+    return suggestion("unknown_host", "info", false);
+  }
   if (domain.status !== "verified") return suggestion("domain_unverified", "critical", true);
   if (presell && presell.status !== "published") return suggestion("presell_unpublished", "critical", false);
   if (domain.healthStatus === "down") return suggestion("domain_down", "critical", true);

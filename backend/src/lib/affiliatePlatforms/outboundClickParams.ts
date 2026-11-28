@@ -46,7 +46,7 @@ export function platformIdFromOfferHost(hostname: string): string | null {
     return "digistore24";
   }
   if (hostMatches(host, "buygoods.com")) return "buygoods";
-  if (host === "maxweb.com" || host.endsWith(".maxweb.com") || /^m\d+w\.com$/.test(host) || host.startsWith("mweb")) return "maxweb";
+  if (host === "maxweb.com" || host.endsWith(".maxweb.com") || /^m\d+w\.com$/.test(host) || host.startsWith("mweb") || hostMatches(host, "mwzenith.com")) return "maxweb";
   if (hostMatches(host, "hotmart.com") || host === "pay.hotmart.com") return "hotmart";
   if (host.endsWith(".clickbank.net") || host === "clickbank.net" || host.endsWith(".clickbank.com") || host === "clickbank.com") {
     return "clickbank";

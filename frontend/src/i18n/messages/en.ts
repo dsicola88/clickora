@@ -1557,6 +1557,7 @@ export const en = {
       syncNeedAccount: "Account still to connect",
       syncDirect: "Direct upload",
       syncCsv: "CSV import",
+      syncTestSale: "Test (not sent)",
       colDate: "Date",
       download: "Download",
       downloading: "Downloading…",

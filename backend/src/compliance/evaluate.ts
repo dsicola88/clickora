@@ -1,3 +1,4 @@
+import { platformIdFromOfferHost } from "../lib/affiliatePlatforms/outboundClickParams";
 import { isThinBridgePage } from "./extractPresellSignals";
 import { RULES_VERSION, getPolicySource, isPolicyPackStale } from "./policySources";
 import type {
@@ -706,6 +707,23 @@ const RULES = [
         };
       }
       if (destination.domainChanged) {
+        const network = destination.initialHost ? platformIdFromOfferHost(destination.initialHost) : null;
+        if (network) {
+          return {
+            status: "PASS",
+            confidence: 0.7,
+            evidence: {
+              summary:
+                "Hop da rede de afiliados para a página do vendedor (redirect esperado). A Final URL do anúncio continua a ser a presell.",
+              details: [
+                `network=${network}`,
+                `from=${destination.initialHost}`,
+                `to=${destination.finalHost || "?"}`,
+              ],
+            },
+            remediation: "Confirme que o produto do vendedor corresponde ao que o anúncio promete.",
+          };
+        }
         return {
           status: "WARNING",
           confidence: 0.75,
@@ -1068,11 +1086,12 @@ const RULES = [
           status: "WARNING",
           confidence: 1,
           evidence: {
-            summary: "Há fontes oficiais unreachable ou pacote potencialmente desatualizado.",
+            summary:
+              "Algumas regras internas (sobretudo Microsoft Advertising) aguardam revisão contra as políticas oficiais mais recentes.",
             details: unreachable.map((s) => `${s!.id}:${s!.status}`),
           },
           remediation:
-            "Revalide políticas no POLICY_SOURCE_REGISTER e atualize RULES_VERSION. Não assuma paridade Google≡Microsoft.",
+            "Antes de anunciar na Microsoft, confirme as políticas actuais no centro de ajuda oficial. As regras Google e Microsoft não são idênticas.",
         };
       }
       return {

@@ -1746,7 +1746,11 @@ export default function PresellDashboard() {
               publishedPageId={editingId}
               publicPageUrl={
                 editingId
-                  ? getPublicPresellFullUrl(customDomains, formData.customDomainId || null, { id: editingId })
+                  ? getPublicPresellFullUrl(
+                      customDomains,
+                      formData.customDomainId || null,
+                      editingPage?.id === editingId ? editingPage : { id: editingId },
+                    )
                   : null
               }
               campaignName={presellAdsCampaignName(formData.pageName, formData.pageSlug)}

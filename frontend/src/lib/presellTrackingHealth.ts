@@ -137,7 +137,7 @@ export function computePresellTrackingHealth(input: {
     label: "URL final do Google Ads",
     status: "info",
     detail:
-      "Copia URL final e sufixo (dois campos no Google Ads). Não ponhas gclid=… à mão — auto-tagging injecta o ID no clique.",
+      "Cola a URL com tracking na URL final (sufixo vazio) ou a URL limpa + sufixo — nunca os dois. Não ponhas gclid=… à mão — auto-tagging injecta o ID no clique.",
   });
   items.push({
     id: "e2e-smoke",

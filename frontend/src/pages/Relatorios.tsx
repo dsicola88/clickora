@@ -924,6 +924,7 @@ export default function Relatorios() {
     if (sync === "skipped_direct_upload") return { ok: true, text: t("pages.reports.syncDirect") };
     if (sync === "skipped_ads_direct") return { ok: true, text: t("pages.reports.viaAds") };
     if (sync === "skipped_offline_csv_import") return { ok: true, text: t("pages.reports.syncCsv") };
+    if (sync === "skipped_test_sale") return { ok: true, text: t("pages.reports.syncTestSale") };
     if (sync === "failed") return { ok: false, text: t("pages.reports.apiError") };
     return { ok: false, text: sync };
   };

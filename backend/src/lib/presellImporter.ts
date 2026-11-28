@@ -160,10 +160,17 @@ function stripTags(html: string) {
   return cleanText(html.replace(/<[^>]+>/g, " ").replace(/\*{2,}/g, ""));
 }
 
-function brandFromHostname(hostname: string): string {
-  const base = hostname.replace(/^www\./, "").split(".")[0] || "";
+/** Domínios de vendas tipo tryvisivra.com / getsightcare.com / buyprostadine-official.com. */
+const HOST_BRAND_PREFIX = /^(try|get|buy|order)(?=[a-z]{4,})/;
+const HOST_BRAND_SUFFIX = /-?(official|store|shop|online)$/;
+
+export function brandFromHostname(hostname: string): string {
+  let base = (hostname.replace(/^www\./, "").split(".")[0] || "").toLowerCase();
   if (!base) return "Produto";
-  return base.charAt(0).toUpperCase() + base.slice(1).toLowerCase();
+  const noSuffix = base.replace(HOST_BRAND_SUFFIX, "");
+  if (noSuffix.length >= 4) base = noSuffix;
+  base = base.replace(HOST_BRAND_PREFIX, "").replace(/^-+|-+$/g, "");
+  return base.charAt(0).toUpperCase() + base.slice(1);
 }
 
 function splitBrandFromPageTitle(title: string): string {

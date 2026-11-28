@@ -250,6 +250,18 @@ describe("presell compliance engine", () => {
     assert.equal(result("DT-005", ev).status, "WARNING");
   });
 
+  it("12b. hop de rede de afiliados conhecida para o vendedor → DT-005 PASS", () => {
+    const ev = evaluateCompliance({
+      signals: baseSignals(),
+      destination: destOk({
+        domainChanged: true,
+        initialHost: "mwzenith.com",
+        finalHost: "tryvisivra.com",
+      }),
+    });
+    assert.equal(result("DT-005", ev).status, "PASS");
+  });
+
   it("13. crawler blocked WARNs DT-006/DT-002 (não força rascunho)", () => {
     const ev = evaluateCompliance({
       signals: baseSignals(),

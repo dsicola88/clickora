@@ -82,7 +82,7 @@ function detectPlatform(url: string): string | null {
   if (u.includes("clickbank")) return "ClickBank";
   if (u.includes("buygoods") || u.includes("buy-goods")) return "BuyGoods";
   if (u.includes("smartadv")) return "SmartAdv";
-  if (u.includes("maxweb")) return "MaxWeb";
+  if (u.includes("maxweb") || u.includes("mwzenith")) return "MaxWeb";
   if (u.includes("mwebkivo") || u.includes("mwebinsight")) return "BuyGoods / MaxWeb";
   return null;
 }
@@ -963,7 +963,7 @@ export default function CreatePresellWizardPage() {
             onClick={() => {
               if (!campaignName) {
                 try {
-                  const host = new URL(offerUrl).hostname.replace(/^www\./, "");
+                  const host = new URL(productPageUrl.trim() || offerUrl).hostname.replace(/^www\./, "");
                   setCampaignName(`${host} — ${trafficSource}`);
                 } catch {
                   setCampaignName(t("pages.createPresell.defaultCampaign"));
@@ -1489,6 +1489,7 @@ export default function CreatePresellWizardPage() {
               contactEmail,
               brandKitName: kit.brandName,
               hasAffiliateDisclosure: true,
+              showAffiliateTrustFooter,
               productImagesCount: importedImageCount,
               mirrorHtml: mirrorProxy,
             });

@@ -603,6 +603,13 @@ export const integrationsController = {
               attribution: data.attribution,
               externalOrderId: externalOrderId ?? undefined,
               metadata,
+              ...(isTestSale
+                ? {
+                    googleAdsSync: "skipped_test_sale",
+                    metaCapiSync: "skipped_test_sale",
+                    tiktokEventsSync: "skipped_test_sale",
+                  }
+                : {}),
             },
           }),
         ];
@@ -1129,10 +1136,10 @@ export const integrationsController = {
       Boolean(googleUser?.googleAdsEnabled) &&
       Boolean(googleUser?.googleAdsCustomerId?.trim()) &&
       Boolean(googleUser?.googleAdsConversionActionId?.trim());
-    const syncSkipped = approved.filter((c) =>
-      ["skipped_no_gclid", "skipped_disabled", "skipped_no_config", "error"].includes(
-        String(c.googleAdsSync || ""),
-      ),
+    const syncSkipped = approved.filter(
+      (c) =>
+        !(c.externalOrderId ?? "").startsWith(TEST_SALE_ORDER_PREFIX) &&
+        ["skipped_no_gclid", "skipped_disabled", "skipped_no_config", "failed"].includes(String(c.googleAdsSync || "")),
     );
     if (googleReady && syncSkipped.length > 0) {
       blockers.push({

@@ -96,10 +96,20 @@ describe("planFinalUrlContinuitySuggestion", () => {
     const paused = plan("https://paused.example/visiflo");
     assert.equal(paused?.issue, "domain_paused");
     assert.equal(paused?.suggestedHost, "backup.example");
-    const unknown = plan("https://antigo-removido.example/visiflo");
+    const unknown = plan("https://outro-site.example/pagina-qualquer");
     assert.equal(unknown?.issue, "unknown_host");
     assert.equal(unknown?.severity, "info");
     assert.equal(unknown?.suggestedUrl, null);
+  });
+
+  it("host removido da conta com presell publicada → aviso e sugere o mesmo path num domínio saudável", () => {
+    const removed = plan("https://antigo-removido.example/p/visiflo?utm_source=google");
+    assert.equal(removed?.issue, "unknown_host");
+    assert.equal(removed?.severity, "warning");
+    assert.equal(removed?.suggestedUrl, "https://backup.example/p/visiflo?utm_source=google");
+    const draft = plan("https://antigo-removido.example/p/draft-page");
+    assert.equal(draft?.severity, "info");
+    assert.equal(draft?.suggestedUrl, null);
   });
 
   it("host exato prevalece sobre a variante www/apex (www em baixo com apex saudável ainda é reportado)", () => {
