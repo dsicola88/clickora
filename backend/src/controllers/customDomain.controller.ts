@@ -403,10 +403,12 @@ export const customDomainController = {
 
     // Prova de posse obrigatória em qualquer modo: o TXT `_dclickora-verify` tem de estar no DNS.
     const dnsResult = await dnsTxtContainsVerification(row.hostname, row.verificationToken);
-    if (dnsResult === "timeout") {
+    if (dnsResult === "timeout" || dnsResult === "resolver_error") {
       return res.status(503).json({
         error:
-          "A consulta DNS demorou demasiado (timeout do servidor). Tente «Verificar» de novo dentro de alguns segundos.",
+          dnsResult === "resolver_error"
+            ? "Não foi possível consultar o DNS agora (falha temporária do resolver). Tente «Verificar» de novo em instantes."
+            : "A consulta DNS demorou demasiado (timeout do servidor). Tente «Verificar» de novo dentro de alguns segundos.",
         dns: dnsPayload,
       });
     }

@@ -65,7 +65,41 @@ export function verificationTxtValue(token: string): string {
 /** Limite para não ultrapassar timeouts de proxy (Vercel → Railway) durante «Verificar». */
 const DNS_TXT_LOOKUP_MS = 8000;
 
-export type DnsTxtVerificationResult = "match" | "no_match" | "timeout";
+/**
+ * timeout: a consulta demorou demasiado.
+ * resolver_error: nenhum resolver conseguiu responder (SERVFAIL/timeout/rede) — não prova que o TXT falta.
+ */
+export type DnsTxtVerificationResult = "match" | "no_match" | "timeout" | "resolver_error";
+
+/** Resolver mínimo: `dns` (sistema) ou `new dns.Resolver()` com servidores públicos. */
+export type TxtResolver = { resolveTxt(hostname: string): Promise<string[][]> };
+
+/** Servidores públicos para contornar caches negativas do resolver do host (ex.: Railway). */
+export const PUBLIC_DNS_SERVERS = ["1.1.1.1", "8.8.8.8"];
+
+/**
+ * Procura o TXT de posse em cada resolver por ordem. Um resolver que responde sem o registo
+ * (ENODATA/ENOTFOUND) não prova que o registo falta: a cache negativa pode estar desatualizada.
+ */
+export async function txtVerificationFromResolvers(
+  name: string,
+  expected: string,
+  resolvers: TxtResolver[],
+): Promise<DnsTxtVerificationResult> {
+  let anyAnswered = false;
+  for (const resolver of resolvers) {
+    try {
+      const chunks = await resolver.resolveTxt(name);
+      anyAnswered = true;
+      const joined = chunks.map((c) => c.join("")).join("");
+      if (txtJoinedContainsVerification(joined, expected)) return "match";
+    } catch (err) {
+      const code = (err as NodeJS.ErrnoException)?.code;
+      if (code === "ENODATA" || code === "ENOTFOUND") anyAnswered = true;
+    }
+  }
+  return anyAnswered ? "no_match" : "resolver_error";
+}
 
 /** Alguns painéis DNS guardam o TXT com aspas à volta; o resolve devolve-as e a comparação falhava. */
 function txtJoinedContainsVerification(joined: string, expected: string): boolean {
@@ -81,15 +115,10 @@ export async function dnsTxtContainsVerification(
   const name = verificationTxtRecordName(hostname);
   const expected = verificationTxtValue(token);
 
-  const lookup = async (): Promise<DnsTxtVerificationResult> => {
-    try {
-      const chunks = await dns.resolveTxt(name);
-      const joined = chunks.map((c) => c.join("")).join("");
-      return txtJoinedContainsVerification(joined, expected) ? "match" : "no_match";
-    } catch {
-      return "no_match";
-    }
-  };
+  const publicResolver = new dns.Resolver({ timeout: 3000, tries: 2 });
+  publicResolver.setServers(PUBLIC_DNS_SERVERS);
+
+  const lookup = () => txtVerificationFromResolvers(name, expected, [dns, publicResolver]);
 
   const timeout = new Promise<DnsTxtVerificationResult>((resolve) => {
     setTimeout(() => resolve("timeout"), DNS_TXT_LOOKUP_MS);
