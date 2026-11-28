@@ -267,12 +267,14 @@ function appendClickId(destUrl, clickId, platform) {
     }
   }
   const keys = platformId && OUTBOUND[platformId] ? OUTBOUND[platformId] : UNKNOWN_OUTBOUND_KEYS;
+  /** Espelha outboundClickValue: a ClickBank descarta hífens no tid, por isso o UUID vai compacto. */
+  const networkValue = platformId === "clickbank" ? String(clickId).replace(/-/g, "").toLowerCase() : clickId;
   try {
     const u = new URL(destUrl);
     u.searchParams.set("clickora_click_id", clickId);
     for (const key of keys) {
       if (shouldWriteNetworkParam(key, u.searchParams.get(key))) {
-        u.searchParams.set(key, clickId);
+        u.searchParams.set(key, networkValue);
       }
     }
     return u.toString();
@@ -280,7 +282,7 @@ function appendClickId(destUrl, clickId, platform) {
     const sep = destUrl.includes("?") ? "&" : "?";
     const parts = [`clickora_click_id=${encodeURIComponent(clickId)}`];
     for (const key of keys) {
-      parts.push(`${key}=${encodeURIComponent(clickId)}`);
+      parts.push(`${key}=${encodeURIComponent(networkValue)}`);
     }
     return `${destUrl}${sep}${parts.join("&")}`;
   }

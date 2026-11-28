@@ -233,6 +233,105 @@ test("ClickBank em claro e envelope cifrado", () => {
   if (encrypted.outcome.kind === "ignore") assert.equal(encrypted.outcome.reason, "clickbank_encrypted");
 });
 
+test("ClickBank eventos: purchase/upsell são vendas, atribuídas só pelo tid e pagas pela comissão em USD", () => {
+  const CB_CLICK = "16cc1494-8332-40bd-b869-b97357194f12";
+  const purchase = parseAffiliatePostback({
+    platform: "ClickBank",
+    flat: {
+      event_type: "purchase",
+      event_id: "EV1",
+      receipt_id: "RCPT1",
+      tid: UUID,
+      click_id: CB_CLICK,
+      affiliate_earnings: "21.50",
+      transaction_amount: "97.00",
+      order_currency: "EUR",
+    },
+  });
+  assert.equal(purchase.outcome.kind, "approved");
+  assert.equal(purchase.clickId, UUID, "o click_id da ClickBank não é o clique da Clickora");
+  assert.equal(purchase.externalId, "RCPT1");
+  assert.equal(Number(purchase.amount), 21.5, "valor = comissão, não o que o cliente pagou");
+  assert.equal(purchase.currency, "USD", "a comissão é sempre USD, mesmo com order_currency diferente");
+
+  const upsell = parseAffiliatePostback({
+    platform: "ClickBank",
+    flat: { eventType: "upsell", eventId: "EV2", receiptId: "RCPT2", trackingId: UUID, affiliateEarnings: "9" },
+  });
+  assert.equal(upsell.outcome.kind, "approved");
+  assert.equal(upsell.externalId, "RCPT2");
+  assert.equal(Number(upsell.amount), 9);
+
+  const noTid = parseAffiliatePostback({
+    platform: "ClickBank",
+    flat: { event_type: "purchase", receipt_id: "RCPT3", click_id: CB_CLICK, affiliate_earnings: "5" },
+  });
+  assert.equal(noTid.clickId, null, "sem tid fica sem atribuição; nunca usa o click_id da ClickBank");
+});
+
+test("ClickBank: o tid compacto (sem hífens, como o hop o escreve) volta ao UUID, em INS e em eventos", () => {
+  const compact = UUID.replace(/-/g, "");
+  const ins = parseAffiliatePostback({
+    platform: "ClickBank",
+    flat: { transactionType: "SALE", receipt: "R8", totalAccountAmount: "10", tid: compact },
+  });
+  assert.equal(ins.clickId, UUID);
+  const insCodes = parseAffiliatePostback({
+    platform: "ClickBank",
+    flat: { transactionType: "SALE", receipt: "R9", trackingCodes: compact },
+  });
+  assert.equal(insCodes.clickId, UUID);
+  const event = parseAffiliatePostback({
+    platform: "ClickBank",
+    flat: { event_type: "purchase", receipt_id: "R10", tid: compact.toUpperCase(), affiliate_earnings: "7" },
+  });
+  assert.equal(event.clickId, UUID);
+  const junk = parseAffiliatePostback({
+    platform: "ClickBank",
+    flat: { event_type: "purchase", receipt_id: "R11", tid: "abc123" },
+  });
+  assert.equal(junk.clickId, null);
+});
+
+test("ClickBank eventos: order_impression só vira Checkout Visit com tid; add_payment_info não é venda", () => {
+  const withTid = parseAffiliatePostback({
+    platform: "ClickBank",
+    flat: { event_type: "order_impression", event_id: "EV3", tid: UUID },
+  });
+  assert.deepEqual(withTid.outcome, { kind: "funnel", step: "checkout" });
+
+  const withoutTid = parseAffiliatePostback({
+    platform: "ClickBank",
+    flat: { event_type: "order_impression", event_id: "EV4" },
+  });
+  assert.equal(withoutTid.outcome.kind, "ignore");
+  if (withoutTid.outcome.kind === "ignore") assert.equal(withoutTid.outcome.reason, "order_impression_sem_tid");
+
+  const payment = parseAffiliatePostback({
+    platform: "ClickBank",
+    flat: { event_type: "add_payment_info", event_id: "EV5", tid: UUID },
+  });
+  assert.equal(payment.outcome.kind, "ignore");
+
+  const unknown = parseAffiliatePostback({ platform: "ClickBank", flat: { event_type: "refund_requested", event_id: "EV6" } });
+  assert.equal(unknown.outcome.kind, "ignore");
+});
+
+test("ClickBank eventos: deteção automática sem rótulo de plataforma e INS continua a ter prioridade", () => {
+  const auto = parseAffiliatePostback({
+    flat: { event_type: "purchase", role_type: "AFFILIATE", receipt_id: "RCPT9", tid: UUID, affiliate_earnings: "12" },
+  });
+  assert.equal(auto.adapterId, "clickbank");
+  assert.equal(auto.outcome.kind, "approved");
+
+  const ins = parseAffiliatePostback({
+    platform: "ClickBank",
+    flat: { transactionType: "SALE", event_type: "purchase", receipt: "R7", totalAccountAmount: "15.00", tid: UUID },
+  });
+  assert.equal(Number(ins.amount), 15);
+  assert.equal(ins.externalId, "R7");
+});
+
 test("WarriorPlus e JVZoo não usam status=approved genérico", () => {
   const wp = parseAffiliatePostback({
     platform: "WarriorPlus",

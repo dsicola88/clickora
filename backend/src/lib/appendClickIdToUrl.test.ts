@@ -5,6 +5,23 @@ import { appendClickIdToAffiliateUrl } from "./appendClickIdToUrl";
 describe("appendClickIdToAffiliateUrl", () => {
   const uuid = "aaaaaaaa-bbbb-4ccc-dddd-eeeeeeeeeeee";
 
+  it("ClickBank: o tid leva o UUID sem hífens (a ClickBank descarta hífens) e clickora_click_id leva o UUID inteiro", () => {
+    const real = "16CC1494-8332-4BD5-B869-B97357194F12";
+    for (const url of ["https://aff.vendor.hop.clickbank.net/?x=1", "https://aff.vendor.hop.clickbank.net"]) {
+      const u = new URL(appendClickIdToAffiliateUrl(url, real));
+      assert.equal(u.searchParams.get("tid"), "16cc149483324bd5b869b97357194f12");
+      assert.match(u.searchParams.get("tid") ?? "", /^[0-9a-z_]{1,100}$/);
+      assert.equal(u.searchParams.get("clickora_click_id"), real);
+    }
+    const fromCb = new URL(appendClickIdToAffiliateUrl("https://offer.test/x", uuid, "ClickBank"));
+    assert.equal(fromCb.searchParams.get("tid"), "aaaaaaaabbbb4cccddddeeeeeeeeeeee");
+  });
+
+  it("outras redes continuam a receber o UUID com hífens", () => {
+    const u = new URL(appendClickIdToAffiliateUrl("https://x.warriorplus.com/o2/a/b/0", uuid));
+    assert.equal(u.searchParams.get("tid"), uuid);
+  });
+
   it("em domínio desconhecido escreve subid + subid1 + subid2", () => {
     const out = appendClickIdToAffiliateUrl("https://offer.test/buy?a=1", uuid);
     const u = new URL(out);

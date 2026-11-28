@@ -1,6 +1,7 @@
 import { canonicalPlatformId } from "./affiliatePlatforms/parseAffiliatePostback";
 import {
   outboundClickKeys,
+  outboundClickValue,
   platformIdFromOfferHost,
   UNKNOWN_OUTBOUND_KEYS,
 } from "./affiliatePlatforms/outboundClickParams";
@@ -58,12 +59,13 @@ export function appendClickIdToAffiliateUrl(destUrl: string, clickId: string, pl
   const platformId = platformFromUrl(destUrl, platform);
   const keys = outboundClickKeys(platformId);
   const networkKeys = keys.length > 0 ? keys : [...UNKNOWN_OUTBOUND_KEYS];
+  const networkValue = outboundClickValue(platformId, clickId);
   try {
     const u = new URL(destUrl);
     u.searchParams.set("clickora_click_id", clickId);
     for (const key of networkKeys) {
       if (shouldWriteNetworkParam(key, u.searchParams.get(key))) {
-        u.searchParams.set(key, clickId);
+        u.searchParams.set(key, networkValue);
       }
     }
     return u.toString();
@@ -75,7 +77,7 @@ export function appendClickIdToAffiliateUrl(destUrl: string, clickId: string, pl
       const m = re.exec(destUrl);
       const existing = m ? decodeURIComponent(m[1] || "") : null;
       if (shouldWriteNetworkParam(key, existing)) {
-        parts.push(`${key}=${encodeURIComponent(clickId)}`);
+        parts.push(`${key}=${encodeURIComponent(networkValue)}`);
       }
     }
     return `${destUrl}${sep}${parts.join("&")}`;

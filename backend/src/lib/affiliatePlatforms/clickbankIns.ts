@@ -34,7 +34,8 @@ export function decryptClickbankNotification(
   }
 }
 
-const UUID_IN_TRACKING = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+/** O hop escreve o UUID da Clickora sem hífens no `tid` (formato que a ClickBank guarda); aceita as duas formas. */
+const UUID_IN_TRACKING = /^(?:[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}|[0-9a-f]{32})$/i;
 
 const CLICKBANK_FIELDS = [
   "transactionType",

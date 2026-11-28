@@ -1,5 +1,6 @@
 import { createHash, timingSafeEqual } from "node:crypto";
 import { Prisma } from "@prisma/client";
+import { expandCompactClickId } from "./outboundClickParams";
 
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
 
@@ -341,13 +342,61 @@ function parseHotmartAffiliate(flat: Record<string, string>, body: unknown): Par
   return done("hotmart", flat, { ...base, outcome: { kind: "ignore", reason: eventNorm ? `event:${eventNorm}` : "evento_hotmart_desconhecido" } });
 }
 
+/** Tipos do postback de eventos da ClickBank (formato novo, separado do INS). */
+const CLICKBANK_EVENT_TYPES = new Set(["purchase", "upsell", "order_impression", "add_payment_info"]);
+
+function clickbankEventType(flat: Record<string, string>): string {
+  return norm(firstText(flat, ["event_type", "eventType"], 40));
+}
+
+/** O hop escreve o UUID sem hífens no `tid` (a ClickBank descarta hífens); aceita as duas formas. */
+function clickbankClickId(flat: Record<string, string>, keys: string[]): string | null {
+  for (const k of keys) {
+    const id = uuidOf(expandCompactClickId(flat[k]));
+    if (id) return id;
+  }
+  return null;
+}
+
+/**
+ * Postback de eventos da ClickBank (`event_type`).
+ * - Atribuição: só o Tracking ID (`tid`, onde o hop escreve o UUID da Clickora). O `click_id` da
+ *   ClickBank é um UUID gerado por eles e nunca pode ser lido como clique da Clickora.
+ * - Valor: `affiliate_earnings` (comissão, sempre em USD). `transaction_amount` é o que o cliente pagou
+ *   (com impostos e portes) e `order_currency` é a moeda dele — nenhum dos dois entra no valor da venda.
+ * - `purchase` e `upsell` são vendas; `order_impression` é visita ao order form (Checkout Visit) e só conta
+ *   com `tid`, porque sem ele não há clique e o IP é o da ClickBank; `add_payment_info` não é venda nem visita nova.
+ */
+function parseClickBankEvent(flat: Record<string, string>, event: string): ParsedAffiliatePostback {
+  const clickId = clickbankClickId(flat, ["clickora_click_id", "tid", "tracking_id", "trackingId"]);
+  const receipt = firstText(flat, ["receipt_id", "receiptId", "receipt"]);
+  const eventId = firstText(flat, ["event_id", "eventId"]);
+  const amount = moneyFrom(flat, ["affiliate_earnings", "affiliateEarnings"]);
+  const base = { clickId, externalId: receipt || eventId, amount, currency: "USD", statusRaw: event };
+
+  if (event === "purchase" || event === "upsell") {
+    return done("clickbank", flat, { ...base, outcome: { kind: "approved" } });
+  }
+  if (event === "order_impression") {
+    return clickId
+      ? done("clickbank", flat, { ...base, outcome: { kind: "funnel", step: "checkout" } })
+      : done("clickbank", flat, { ...base, outcome: { kind: "ignore", reason: "order_impression_sem_tid" } });
+  }
+  if (event === "add_payment_info") {
+    return done("clickbank", flat, { ...base, outcome: { kind: "ignore", reason: "add_payment_info" } });
+  }
+  return done("clickbank", flat, { ...base, outcome: { kind: "ignore", reason: `event_type:${event}` } });
+}
+
 function parseClickBank(flat: Record<string, string>, body: unknown): ParsedAffiliatePostback {
+  const eventType = clickbankEventType(flat);
+  if (eventType && !flat.transactionType && !flat.transaction_type) return parseClickBankEvent(flat, eventType);
   const envelope = asRecord(body);
   const encrypted = Boolean(envelope && (envelope.notification || envelope.iv) && !flat.transactionType && !flat.transaction_type);
   const tx = (flat.transactionType || flat.transaction_type || "").trim().toUpperCase();
   const clickId =
-    firstUuid(flat, ["clickora_click_id", "tid", "trackingId", "tracking_id"]) ||
-    uuidOf(flat.trackingCodes);
+    clickbankClickId(flat, ["clickora_click_id", "tid", "trackingId", "tracking_id"]) ||
+    uuidOf(expandCompactClickId(flat.trackingCodes));
   const externalId = firstText(flat, ["receipt", "transaction_id"]);
   const amount = moneyFrom(flat, ["totalAccountAmount", "affiliateCommission"]);
   const currency = currencyFrom(flat, ["currency"], "USD");
@@ -546,6 +595,12 @@ function fingerprint(flat: Record<string, string>, body: unknown): string | null
   if (flat.WP_ACTION || flat.wp_action || flat.WP_SALEID) return "warriorplus";
   if (flat.ctransaction || flat.cverify) return "jvzoo";
   if (flat.transactionType || flat.notification || flat.iv) return "clickbank";
+  if (
+    CLICKBANK_EVENT_TYPES.has(clickbankEventType(flat)) &&
+    (flat.role_type || flat.roleType || flat.event_id || flat.eventId || flat.affiliate_earnings || flat.affiliateEarnings || flat.tracking_type || flat.trackingType)
+  ) {
+    return "clickbank";
+  }
   if (flat.billing_status || flat.amount_affiliate || flat.order_billing_status) return "digistore24";
   if (flat.COMMISSION_AMOUNT || flat.PRODUCT_CODENAME) return null;
   if (flat.payout && (flat.sub3 || flat.transaction_id) && !flat.billing_status) return "smartadv";

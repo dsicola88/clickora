@@ -152,12 +152,12 @@ export const AFFILIATE_PLATFORM_DEFS: AffiliatePlatformDef[] = [
     tier: "native",
     preset: {
       hint:
-        "ClickBank INS chega cifrado (notification + iv). Sem a chave da conta este endpoint não decifra e ignora o aviso. Se os campos já vierem em claro, lê transactionType (SALE, BILL, RFND, CGBK), receipt, totalAccountAmount e tid. Não use macros {SUBID}.",
+        "ClickBank tem dois avisos. INS clássico: chega cifrado (notification + iv) e precisa da chave da conta; lê transactionType (SALE, BILL, RFND, CGBK), receipt, totalAccountAmount e tid. Postback de eventos (event_type): purchase e upsell contam como venda, order_impression é Checkout Visit (só com tid) e add_payment_info é ignorado. A atribuição vem do Tracking ID (tid): a Clickora escreve o UUID sem hífens no hoplink, porque a ClickBank descarta hífens. O Click ID da ClickBank é outro identificador e não atribui nada. O valor é o Affiliate Earnings (USD), nunca o Transaction Amount. Não use macros {SUBID}.",
       params: {},
     },
     funnel: SALE_ONLY(
-      "ClickBank → IPN / Hop Toolkit (pixels do vendor, se existirem)",
-      "ClickBank afiliado: IPN na venda. Pixels de order form só se o vendor/Hop Toolkit os disponibilizar — não inventamos checkout sem esse slot.",
+      "ClickBank → IPN (INS) ou Postback de eventos",
+      "ClickBank afiliado: a venda chega por IPN (INS) ou pelos eventos purchase e upsell. O evento order_impression só vira Checkout Visit quando traz o tid; sem ele não há clique para ligar.",
     ),
   },
   {

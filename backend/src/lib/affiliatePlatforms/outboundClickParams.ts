@@ -28,6 +28,28 @@ export const AFFILIATE_OUTBOUND_CLICK_KEYS: Record<string, readonly string[]> = 
   kiwify: ["src", "sck"],
 };
 
+/**
+ * ClickBank: o `tid` só guarda números, letras minúsculas e underscore (máx. 100). Um hífen faz a
+ * ClickBank descartar o valor, por isso o UUID vai sem hífens (32 hex minúsculos).
+ */
+const COMPACT_ID_PLATFORMS = new Set(["clickbank"]);
+
+const COMPACT_UUID_RE = /^[0-9a-f]{32}$/i;
+
+/** Valor do click id escrito no parâmetro da rede (o `clickora_click_id` leva sempre o UUID inteiro). */
+export function outboundClickValue(platformId: string | null | undefined, clickId: string): string {
+  if (platformId && COMPACT_ID_PLATFORMS.has(platformId)) return clickId.replace(/-/g, "").toLowerCase();
+  return clickId;
+}
+
+/** Volta ao UUID com hífens a partir do formato compacto; outros valores passam sem alteração. */
+export function expandCompactClickId(raw: string | null | undefined): string | null {
+  const t = (raw ?? "").trim();
+  if (!COMPACT_UUID_RE.test(t)) return t || null;
+  const h = t.toLowerCase();
+  return `${h.slice(0, 8)}-${h.slice(8, 12)}-${h.slice(12, 16)}-${h.slice(16, 20)}-${h.slice(20)}`;
+}
+
 /** Fallback quando o host não é reconhecido (CPA / MaxWeb em domínio próprio). */
 export const UNKNOWN_OUTBOUND_KEYS = ["subid", "subid1", "subid2"] as const;
 
