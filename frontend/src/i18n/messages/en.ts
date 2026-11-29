@@ -1826,6 +1826,7 @@ export const en = {
       copyNoticeLead: "Click Copy notice URL and paste it in",
       macrosHint: "Fields in braces are filled by the network on the sale. Campaigns already running keep the URL that was pasted.",
       copyNotice: "Copy notice URL",
+      secretsHidden: "Postback URLs with a token are only shown to the account owner and admins. As a member you can configure and test the integration, but you cannot view or copy these addresses.",
       testLink: "Test connection",
       testResult: "Test result",
       attention: "Attention",

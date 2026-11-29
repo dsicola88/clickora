@@ -1789,6 +1789,7 @@ export const es = {
       "copyNoticeLead": "Haz clic en Copiar URL de aviso y pégala en",
       "macrosHint": "Los campos entre llaves los rellena la red en la venta. Las campañas que ya están en marcha mantienen la URL que ya se pegó.",
       "copyNotice": "Copiar URL de aviso",
+      "secretsHidden": "Las URL de postback con token solo se muestran al propietario y a los administradores. Como miembro, puedes configurar y probar la integración, pero no ves ni copias estas direcciones.",
       "testLink": "Probar conexión",
       "testResult": "Resultado de la prueba",
       "attention": "Atención",

@@ -521,11 +521,16 @@ export async function denyIfCannotManageApiKeys(req: Request, res: Response): Pr
   return false;
 }
 
-export async function denyIfCannotReadIntegrationSecrets(req: Request, res: Response): Promise<boolean> {
+/** Dono/admin (ou sem workspace partilhado) pode ver segredos de integração. */
+export async function actorCanReadIntegrationSecrets(req: Request): Promise<boolean> {
   const wid = await resolveWorkspaceIdForRequest(req);
-  if (!wid) return false;
+  if (!wid) return true;
   const { role } = await loadActorWorkspaceMember(req);
-  if (!workspaceCanReadIntegrationSecrets(role)) {
+  return workspaceCanReadIntegrationSecrets(role);
+}
+
+export async function denyIfCannotReadIntegrationSecrets(req: Request, res: Response): Promise<boolean> {
+  if (!(await actorCanReadIntegrationSecrets(req))) {
     res.status(403).json({
       error: "Sem permissão para ver URLs de postback com token neste workspace.",
       code: "INTEGRATION_SECRETS_DENIED",

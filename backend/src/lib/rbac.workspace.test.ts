@@ -20,8 +20,10 @@ describe("workspace RBAC gaps fechados", () => {
     assert.equal(workspaceCanWriteCampaigns("owner"), true);
   });
 
-  it("segredos de postback: viewer bloqueado", () => {
+  it("segredos de postback: só owner/admin (viewer e member bloqueados)", () => {
+    assert.equal(workspaceCanReadIntegrationSecrets("owner"), true);
+    assert.equal(workspaceCanReadIntegrationSecrets("admin"), true);
+    assert.equal(workspaceCanReadIntegrationSecrets("member"), false);
     assert.equal(workspaceCanReadIntegrationSecrets("viewer"), false);
-    assert.equal(workspaceCanReadIntegrationSecrets("member"), true);
   });
 });

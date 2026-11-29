@@ -67,6 +67,10 @@ export function workspaceCanManageApiKeys(role: WorkspaceRole | undefined): bool
 }
 
 /** Ver URLs de postback com token: não para viewers. */
+/**
+ * Segredos de integração: URLs de postback com token, diagnóstico de vendas e geração de token.
+ * Um token destes permite registar vendas na conta, por isso só dono e admin.
+ */
 export function workspaceCanReadIntegrationSecrets(role: WorkspaceRole | undefined): boolean {
-  return role === "owner" || role === "admin" || role === "member";
+  return role === "owner" || role === "admin";
 }

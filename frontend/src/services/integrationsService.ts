@@ -12,12 +12,15 @@ function signalWithTimeout(ms: number): AbortSignal {
 
 export const integrationsService = {
   async getAffiliateWebhookInfo() {
+    /** Para membros o servidor devolve `hook_url`, `funnel` e `buygoods_funnel_pixels` a null (tokens só para dono/admin). */
     return apiClient.get<{
-      hook_url: string;
+      hook_url: string | null;
+      hook_configured?: boolean;
       sale_notify_email: string;
       sale_chime?: string;
       fallback_account_email: string;
       smtp_configured: boolean;
+      secrets_visible?: boolean;
       funnel?: {
         checkout_html: string;
         lander_html: string;
@@ -25,14 +28,14 @@ export const integrationsService = {
         lander_pixel_url: string;
         checkout_event_postback_url: string;
         lander_event_postback_url: string;
-      };
+      } | null;
       /** Alias legado */
       buygoods_funnel_pixels?: {
         checkout_html: string;
         lander_html: string;
         checkout_pixel_url: string;
         lander_pixel_url: string;
-      };
+      } | null;
     }>("/integrations/affiliate-webhook-info");
   },
 

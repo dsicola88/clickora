@@ -1789,6 +1789,7 @@ export const pt = {
       "copyNoticeLead": "Clique Copiar URL de aviso e cola em",
       "macrosHint": "Os campos entre chaves são preenchidos pela rede na venda. Campanhas que já estão a correr mantêm o URL que já foi colado.",
       "copyNotice": "Copiar URL de aviso",
+      "secretsHidden": "Os URLs com token de postback só são mostrados ao dono e aos administradores. Como membro, pode configurar e testar a integração, mas não vê nem copia estes endereços.",
       "testLink": "Testar ligação",
       "testResult": "Resultado do teste",
       "attention": "Atenção",

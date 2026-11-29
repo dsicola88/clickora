@@ -76,7 +76,7 @@ export default function Plataformas() {
     refetch,
   } = useQuery({
     queryKey: ["integrations-affiliate-webhook-info"],
-    enabled: !authLoading && !hookPlanDenied && canReadSecrets,
+    enabled: !authLoading && !hookPlanDenied,
     queryFn: async () => {
       const { data, error: err } = await integrationsService.getAffiliateWebhookInfo();
       if (err) throw new Error(err);
@@ -274,26 +274,6 @@ export default function Plataformas() {
   });
 
   if (authLoading) return <LoadingState message={t("pages.networkSales.loadingSession")} />;
-
-  if (!canReadSecrets) {
-    return (
-      <div className={PRO_PAGE_SHELL}>
-        <ProPageHeader
-          title={t("pages.networkSales.title")}
-          subtitle={t("pages.networkSales.subtitleShort")}
-        />
-        <div className="rounded-lg border border-amber-500/30 bg-amber-500/[0.08] px-4 py-4 text-sm text-foreground">
-          <p className="flex items-center gap-2 font-medium">
-            <AlertCircle className="h-4 w-4 shrink-0 text-amber-600" aria-hidden />
-            {t("pages.presells.noPermission")}
-          </p>
-          <p className="mt-2 text-muted-foreground text-xs leading-relaxed">
-            {t("pages.networkSales.readOnly")}
-          </p>
-        </div>
-      </div>
-    );
-  }
 
   if (hookPlanDenied) {
     return (
@@ -613,12 +593,20 @@ export default function Plataformas() {
               <p className="text-xs text-foreground/90 leading-snug rounded-lg bg-background/80 border border-border/50 px-3 py-2">
                 <span className="font-semibold text-foreground">{selected}:</span> {postbackPresetHint}
               </p>
+              {canReadSecrets ? (
+                <div className="flex flex-col gap-2 sm:flex-row sm:items-stretch sm:flex-wrap">
+                  <Input readOnly value={examplePostbackUrl} className="font-mono text-[11px] leading-snug bg-background h-auto min-h-[3rem] py-2 flex-1 min-w-[12rem]" />
+                  <Button type="button" className="gap-2 shrink-0 sm:self-start" onClick={handleCopyExample}>
+                    {copiedExample ? <Check className="h-4 w-4" /> : <Copy className="h-4 w-4" />}
+                    {t("pages.networkSales.copyNotice")}
+                  </Button>
+                </div>
+              ) : (
+                <p className="text-xs text-muted-foreground leading-relaxed rounded-lg border border-border/50 bg-muted/20 px-3 py-2">
+                  {t("pages.networkSales.secretsHidden")}
+                </p>
+              )}
               <div className="flex flex-col gap-2 sm:flex-row sm:items-stretch sm:flex-wrap">
-                <Input readOnly value={examplePostbackUrl} className="font-mono text-[11px] leading-snug bg-background h-auto min-h-[3rem] py-2 flex-1 min-w-[12rem]" />
-                <Button type="button" className="gap-2 shrink-0 sm:self-start" onClick={handleCopyExample}>
-                  {copiedExample ? <Check className="h-4 w-4" /> : <Copy className="h-4 w-4" />}
-                  {t("pages.networkSales.copyNotice")}
-                </Button>
                 <Button
                   type="button"
                   variant="secondary"
@@ -630,7 +618,7 @@ export default function Plataformas() {
                   {t("pages.networkSales.testLink")}
                 </Button>
               </div>
-              <PostbackMacroChecklist postbackUrl={examplePostbackUrl} platform={selected} />
+              {canReadSecrets ? <PostbackMacroChecklist postbackUrl={examplePostbackUrl} platform={selected} /> : null}
               {testPostback.data ? (
                 <div
                   className={`rounded-lg border px-3 py-2 text-xs leading-relaxed ${
@@ -822,11 +810,17 @@ export default function Plataformas() {
                     {t("pages.networkSales.baseTokenTail")}
                   </p>
                   <div className="flex flex-col gap-2 sm:flex-row sm:items-stretch">
-                    <Input readOnly value={displayHookUrl} className="font-mono text-xs bg-muted/30 h-11 sm:h-10 opacity-90" />
+                    {canReadSecrets ? (
+                      <Input readOnly value={displayHookUrl} className="font-mono text-xs bg-muted/30 h-11 sm:h-10 opacity-90" />
+                    ) : (
+                      <p className="text-xs text-muted-foreground leading-relaxed">{t("pages.networkSales.secretsHidden")}</p>
+                    )}
                     <div className="flex gap-2">
-                      <Button type="button" variant="outline" size="icon" onClick={handleCopyHook} title={t("pages.networkSales.copyHookTitle")}>
-                        {copied ? <Check className="h-4 w-4 text-success" /> : <Copy className="h-4 w-4" />}
-                      </Button>
+                      {canReadSecrets ? (
+                        <Button type="button" variant="outline" size="icon" onClick={handleCopyHook} title={t("pages.networkSales.copyHookTitle")}>
+                          {copied ? <Check className="h-4 w-4 text-success" /> : <Copy className="h-4 w-4" />}
+                        </Button>
+                      ) : null}
                       <Button
                         type="button"
                         variant="outline"

@@ -370,7 +370,7 @@ export default function SetupAssistantPage() {
           "postback",
           approvedSales > 0
             ? "done"
-            : webhook?.hook_url
+            : (webhook?.hook_url || webhook?.hook_configured)
               ? "warn"
               : webhookPlanBlocked || (postbackPlan.found && !postbackPlan.ok)
                 ? "warn"
@@ -388,7 +388,7 @@ export default function SetupAssistantPage() {
           postbackHealth.detail ||
           (webhookPlanBlocked || (postbackPlan.found && !postbackPlan.ok)
             ? t("pages.setup.postbackPlan")
-            : webhook?.hook_url
+            : (webhook?.hook_url || webhook?.hook_configured)
               ? approvedSales > 0
                 ? t("pages.setup.salesInPeriod")
                 : t("pages.setup.postbackReady")
@@ -457,6 +457,7 @@ export default function SetupAssistantPage() {
     conversions,
     approvedSales,
     webhook?.hook_url,
+    webhook?.hook_configured,
     webhookPlanBlocked,
     gaEnv,
     gaCanUpload,
@@ -480,7 +481,7 @@ export default function SetupAssistantPage() {
   const googleStatus = googleAdsStepStatus({ canUpload: gaCanUpload, hasOAuth: gaHasOAuth });
   const postbackStatus: StepStatus = approvedSales > 0
     ? "done"
-    : webhook?.hook_url
+    : (webhook?.hook_url || webhook?.hook_configured)
       ? "warn"
       : webhookPlanBlocked
         ? "warn"

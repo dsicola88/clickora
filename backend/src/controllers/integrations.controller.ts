@@ -67,7 +67,8 @@ import {
 import { actorUserId, billingUserId } from "../lib/requestContext";
 import { planAllowsAffiliateWebhook } from "../lib/planAffiliateWebhook";
 import { storedConversionStatus } from "../lib/conversionStoredStatus";
-import { denyIfCannotReadIntegrationSecrets } from "./workspace.controller";
+import { actorCanReadIntegrationSecrets, denyIfCannotReadIntegrationSecrets } from "./workspace.controller";
+import { affiliateWebhookMemberView } from "../lib/affiliateWebhookMemberView";
 
 const TEST_SALE_ORDER_PREFIX = "clickora-test-";
 
@@ -79,7 +80,7 @@ const profileNotifySchema = z.object({
 export const integrationsController = {
   /** URL do webhook + estado (autenticado). */
   async getAffiliateWebhookInfo(req: Request, res: Response) {
-    if (await denyIfCannotReadIntegrationSecrets(req, res)) return;
+    const canReadSecrets = await actorCanReadIntegrationSecrets(req);
     const userId = billingUserId(req);
     const sub = await subscriptionPlanForWebhookGate(userId);
     if (!planAllowsAffiliateWebhook(sub?.plan)) {
@@ -94,6 +95,17 @@ export const integrationsController = {
       select: { saleNotifyEmail: true, saleChime: true, email: true },
     });
     if (!user) return res.status(404).json({ error: "Utilizador não encontrado" });
+
+    if (!canReadSecrets) {
+      return res.json(
+        affiliateWebhookMemberView({
+          sale_notify_email: user.saleNotifyEmail ?? "",
+          sale_chime: user.saleChime ?? "kaching",
+          fallback_account_email: user.email,
+          smtp_configured: isTransactionalEmailConfigured(),
+        }),
+      );
+    }
 
     const token = createPostbackToken(userId);
     if (!token) {

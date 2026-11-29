@@ -60,9 +60,9 @@ export function userCanManageApiKeys(user: User | null | undefined): boolean {
   return r === "owner" || r === "admin";
 }
 
-/** Igual a `workspaceCanReadIntegrationSecrets` no servidor. */
+/** Igual a `workspaceCanReadIntegrationSecrets` no servidor (URLs de postback com token): só dono e admin. */
 export function userCanReadIntegrationSecrets(user: User | null | undefined): boolean {
   if (!user) return false;
   const r = user.workspace_role ?? "owner";
-  return r === "owner" || r === "admin" || r === "member";
+  return r === "owner" || r === "admin";
 }
