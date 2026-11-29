@@ -233,7 +233,7 @@ type UserWithRoles = User & { roles: UserRole[] };
  * Compra Hotmart → conta na app: 1 utilizador = 1 tenant (workspaceId único).
  * Utilizador novo recebe senha provisória por e-mail (se SMTP configurado).
  */
-async function findOrCreateUser(
+export async function findOrCreateUser(
   email: string,
   buyerName: string | null,
 ): Promise<{ user: UserWithRoles; created: boolean; provisionalPassword: string | null }> {
@@ -248,14 +248,30 @@ async function findOrCreateUser(
   const provisionalPassword = crypto.randomBytes(18).toString("base64url");
   const passwordHash = await hashPassword(provisionalPassword, passwordBcryptRounds());
 
-  const user = await systemPrisma.user.create({
-    data: {
-      email,
-      password: passwordHash,
-      fullName: buyerName || email.split("@")[0] || "Cliente",
-      roles: { create: { role: "user" } },
-    },
-    include: { roles: true },
+  /**
+   * Mesmo contrato do registo: utilizador + workspace próprio + membership de dono na mesma transação.
+   * Sem isto a conta fica sem workspace até ao primeiro login e um dono de outro workspace pode adicioná-la.
+   */
+  const fullName = buyerName || email.split("@")[0] || "Cliente";
+  const user = await systemPrisma.$transaction(async (tx) => {
+    const u = await tx.user.create({
+      data: {
+        email,
+        password: passwordHash,
+        fullName,
+        roles: { create: { role: "user" } },
+      },
+      include: { roles: true },
+    });
+    await tx.workspace.create({
+      data: {
+        id: u.workspaceId,
+        name: fullName.trim().slice(0, 200),
+        ownerUserId: u.id,
+        members: { create: { userId: u.id, role: "owner" } },
+      },
+    });
+    return u;
   });
 
   return { user, created: true, provisionalPassword };
