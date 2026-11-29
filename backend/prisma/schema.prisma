@@ -903,7 +903,7 @@ model Conversion {
 
   click   TrackingEvent? @relation(fields: [clickId], references: [id], onDelete: Cascade)
   user    User           @relation(fields: [userId], references: [id], onDelete: Cascade)
-  presell PresellPage?   @relation(fields: [presellId], references: [id], onDelete: Cascade)
+  presell PresellPage?   @relation(fields: [presellId], references: [id], onDelete: SetNull)
 
   @@unique([userId, externalOrderId])
   @@index([userId])

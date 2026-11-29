@@ -193,6 +193,40 @@ function parseHotmartPayload(body: unknown): HotmartEventData | null {
   };
 }
 
+/** Ordem comercial dos planos: compra de um plano inferior não pode baixar uma assinatura activa mais forte. */
+const PLAN_RANK: Record<string, number> = { free_trial: 0, monthly: 1, quarterly: 2, annual: 3 };
+
+export type HotmartActivationDecision =
+  | { apply: false; reason: "subscription_suspended" }
+  | { apply: true; planId: string; endsAt: Date | null; kept_current_plan: boolean };
+
+/**
+ * Compra aprovada Hotmart → como aplicar à subscrição existente.
+ * - Conta suspensa pelo admin nunca é reactivada por um webhook (a suspensão é uma decisão manual).
+ * - Assinatura activa de plano superior que ainda vigora mais tempo mantém o plano e o fim (ex.: recorrência
+ *   antiga do mensal a chegar depois do upgrade para anual). Compras novas com fim mais tarde aplicam-se.
+ */
+export function hotmartActivationDecision(input: {
+  current: { planId: string; planType: string; status: string; endsAt: Date | null } | null;
+  incoming: { planId: string; planType: string; endsAt: Date | null };
+}): HotmartActivationDecision {
+  const { current, incoming } = input;
+  if (current?.status === "suspended") return { apply: false, reason: "subscription_suspended" };
+  if (
+    current &&
+    current.status === "active" &&
+    current.planId !== incoming.planId &&
+    (PLAN_RANK[current.planType] ?? 0) > (PLAN_RANK[incoming.planType] ?? 0)
+  ) {
+    const currentEnd = current.endsAt ? current.endsAt.getTime() : Number.POSITIVE_INFINITY;
+    const incomingEnd = incoming.endsAt ? incoming.endsAt.getTime() : Number.POSITIVE_INFINITY;
+    if (currentEnd >= incomingEnd) {
+      return { apply: true, planId: current.planId, endsAt: current.endsAt, kept_current_plan: true };
+    }
+  }
+  return { apply: true, planId: incoming.planId, endsAt: incoming.endsAt, kept_current_plan: false };
+}
+
 type UserWithRoles = User & { roles: UserRole[] };
 
 /**
@@ -354,6 +388,33 @@ async function processHotmartEvent(payload: HotmartEventData, status: Subscripti
   }
 
   const endsAt = payload.endDate ?? periodEndByPlan(plan.type, startsAt);
+  const currentSub = await systemPrisma.subscription.findUnique({
+    where: { userId: user.id },
+    select: { planId: true, status: true, endsAt: true, plan: { select: { type: true } } },
+  });
+  const activation = hotmartActivationDecision({
+    current: currentSub
+      ? { planId: currentSub.planId, planType: currentSub.plan.type, status: currentSub.status, endsAt: currentSub.endsAt }
+      : null,
+    incoming: { planId: plan.id, planType: plan.type, endsAt },
+  });
+  if (!activation.apply) {
+    console.warn(
+      `[hotmart-webhook] approved ignorado (${activation.reason}) user=${user.id} key=${planResolution.lookupKey ?? "-"} — suspensão do admin mantém-se`,
+    );
+    return res.status(200).json({
+      ok: true,
+      user_id: user.id,
+      user_created: false,
+      ignored: true,
+      reason: activation.reason,
+      plan_type: planType,
+      plan_map_matched: planResolution.matched,
+    });
+  }
+  if (activation.kept_current_plan) {
+    console.info(`[hotmart-webhook] plano superior mantido user=${user.id} (compra de plano inferior não rebaixa)`);
+  }
   await systemPrisma.subscription.upsert({
     where: { userId: user.id },
     create: {
@@ -364,10 +425,11 @@ async function processHotmartEvent(payload: HotmartEventData, status: Subscripti
       endsAt,
     },
     update: {
-      planId: plan.id,
+      planId: activation.planId,
       status,
-      startsAt,
-      endsAt,
+      /** Plano superior mantido: preserva o início do período actual. */
+      ...(activation.kept_current_plan ? {} : { startsAt }),
+      endsAt: activation.endsAt,
     },
   });
 
