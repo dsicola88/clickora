@@ -18,6 +18,24 @@ export type WorkspaceMemberRow = {
   created_at: string;
 };
 
+export type WorkspaceInviteMine = {
+  invite_id: string;
+  workspace_id: string;
+  workspace_name: string;
+  role: "admin" | "member" | "viewer";
+  invited_by_email: string | null;
+  created_at: string;
+  expires_at: string;
+};
+
+export type WorkspaceInvitePending = {
+  invite_id: string;
+  email: string;
+  role: "admin" | "member" | "viewer";
+  created_at: string;
+  expires_at: string;
+};
+
 export type WorkspaceAuditRow = {
   id: string;
   action: string;
@@ -44,10 +62,36 @@ export const workspaceService = {
     return apiClient.get<WorkspaceMemberRow[]>(`/workspaces/${encodeURIComponent(workspaceId)}/members`);
   },
 
+  /** Cria um convite pendente; a pessoa só entra ao aceitar. */
   addMember(workspaceId: string, body: { email: string; role: "admin" | "member" | "viewer" }) {
-    return apiClient.post<{ ok: boolean; user_id: string; role: string }>(
+    return apiClient.post<{ ok: boolean; status: "pending"; invite_id: string; user_id: string; role: string; expires_at: string }>(
       `/workspaces/${encodeURIComponent(workspaceId)}/members`,
       body,
+    );
+  },
+
+  listMyInvites() {
+    return apiClient.get<WorkspaceInviteMine[]>("/workspaces/invites/mine");
+  },
+
+  acceptInvite(inviteId: string) {
+    return apiClient.post<{ ok: boolean; status: "accepted"; workspace_id: string; role: string }>(
+      `/workspaces/invites/${encodeURIComponent(inviteId)}/accept`,
+      {},
+    );
+  },
+
+  declineInvite(inviteId: string) {
+    return apiClient.post<{ ok: boolean; status: "declined" }>(`/workspaces/invites/${encodeURIComponent(inviteId)}/decline`, {});
+  },
+
+  listInvites(workspaceId: string) {
+    return apiClient.get<WorkspaceInvitePending[]>(`/workspaces/${encodeURIComponent(workspaceId)}/invites`);
+  },
+
+  revokeInvite(workspaceId: string, inviteId: string) {
+    return apiClient.delete<unknown>(
+      `/workspaces/${encodeURIComponent(workspaceId)}/invites/${encodeURIComponent(inviteId)}`,
     );
   },
 

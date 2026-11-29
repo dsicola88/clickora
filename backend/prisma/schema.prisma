@@ -285,9 +285,38 @@ model Workspace {
 
   owner    User                  @relation("WorkspaceOwner", fields: [ownerUserId], references: [id], onDelete: Cascade)
   members  WorkspaceMember[]
+  invites  WorkspaceInvite[]
   auditLog WorkspaceAuditLog[]
 
   @@map("workspaces")
+}
+
+enum WorkspaceInviteStatus {
+  pending
+  accepted
+  declined
+  revoked
+}
+
+/// Convite para entrar num workspace. Só vira `workspace_members` quando o próprio convidado aceita.
+model WorkspaceInvite {
+  id                String                @id @default(uuid())
+  workspaceId       String                @map("workspace_id")
+  /// E-mail normalizado (minúsculas) do convidado.
+  email             String
+  role              WorkspaceRole
+  status            WorkspaceInviteStatus @default(pending)
+  invitedByUserId   String                @map("invited_by_user_id")
+  respondedByUserId String?               @map("responded_by_user_id")
+  expiresAt         DateTime              @map("expires_at")
+  respondedAt       DateTime?             @map("responded_at")
+  createdAt         DateTime              @default(now()) @map("created_at")
+
+  workspace Workspace @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+
+  @@index([workspaceId, status])
+  @@index([email, status])
+  @@map("workspace_invites")
 }
 
 model WorkspaceMember {

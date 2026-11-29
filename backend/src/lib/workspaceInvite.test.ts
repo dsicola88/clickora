@@ -1,0 +1,82 @@
+import { readFileSync } from "node:fs";
+import { dirname, join } from "node:path";
+import { fileURLToPath } from "node:url";import assert from "node:assert/strict";
+import { describe, it } from "node:test";
+import {
+  inviteExpiresAt,
+  inviteRespondBlock,
+  isInviteActive,
+  normalizeInviteEmail,
+  WORKSPACE_INVITE_TTL_MS,
+} from "./workspaceInvite";
+
+const now = new Date("2026-11-29T10:00:00Z");
+const future = new Date(now.getTime() + 60_000);
+const past = new Date(now.getTime() - 1);
+
+describe("workspaceInvite", () => {
+  it("normaliza e-mail para comparar convites", () => {
+    assert.equal(normalizeInviteEmail("  Ana@Exemplo.COM "), "ana@exemplo.com");
+  });
+
+  it("expira em 7 dias", () => {
+    assert.equal(inviteExpiresAt(now).getTime() - now.getTime(), WORKSPACE_INVITE_TTL_MS);
+  });
+
+  it("convite de outro e-mail não se revela (not_found)", () => {
+    const block = inviteRespondBlock({
+      invite: { email: "ana@x.test", status: "pending", expiresAt: future },
+      userEmail: "bruno@x.test",
+      now,
+    });
+    assert.equal(block, "not_found");
+  });
+
+  it("convite inexistente → not_found", () => {
+    assert.equal(inviteRespondBlock({ invite: null, userEmail: "a@x.test", now }), "not_found");
+  });
+
+  it("só o convidado com o mesmo e-mail (sem diferença de maiúsculas) pode responder", () => {
+    assert.equal(
+      inviteRespondBlock({
+        invite: { email: "ana@x.test", status: "pending", expiresAt: future },
+        userEmail: "ANA@x.test",
+        now,
+      }),
+      null,
+    );
+  });
+
+  it("convite já respondido ou revogado → already_responded", () => {
+    for (const status of ["accepted", "declined", "revoked"]) {
+      assert.equal(
+        inviteRespondBlock({ invite: { email: "a@x.test", status, expiresAt: future }, userEmail: "a@x.test", now }),
+        "already_responded",
+      );
+    }
+  });
+
+  it("convite expirado → expired (mesmo se pendente)", () => {
+    assert.equal(
+      inviteRespondBlock({ invite: { email: "a@x.test", status: "pending", expiresAt: past }, userEmail: "a@x.test", now }),
+      "expired",
+    );
+  });
+
+  it("isInviteActive exige pendente e dentro do prazo", () => {
+    assert.equal(isInviteActive({ email: "a", status: "pending", expiresAt: future }, now), true);
+    assert.equal(isInviteActive({ email: "a", status: "pending", expiresAt: past }, now), false);
+    assert.equal(isInviteActive({ email: "a", status: "revoked", expiresAt: future }, now), false);
+  });
+});
+
+describe("convites: adicionar membro não cria acesso direto", () => {
+  it("addMember cria convite e não grava workspace_members", () => {
+    const src = readFileSync(
+      join(dirname(fileURLToPath(import.meta.url)), "..", "controllers", "workspace.controller.ts"),
+      "utf8",
+    );
+    assert.match(src, /workspaceInvite\.create\(/);
+    assert.doesNotMatch(src, /workspaceMember\.create\(/);
+  });
+});

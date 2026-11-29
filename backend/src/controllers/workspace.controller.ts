@@ -23,6 +23,7 @@ import {
 } from "../lib/planSeatRotatorLimits";
 import { findUserIdByEmail } from "../lib/userEmailLookup";
 import { serializeUser } from "./auth.controller";
+import { inviteExpiresAt, isInviteActive, normalizeInviteEmail } from "../lib/workspaceInvite";
 
 export function workspaceSeatGate(
   maxMembers: number | null,
@@ -45,7 +46,7 @@ export function workspaceSeatGate(
  * Quota do dono do workspace `:workspaceId`, não do tenant activo de quem convida.
  * systemPrisma: o cliente tenant-safe só vê o tenant da sessão.
  */
-async function assertWorkspaceSeatAvailable(workspaceId: string, ownerUserId: string) {
+export async function assertWorkspaceSeatAvailable(workspaceId: string, ownerUserId: string) {
   const sub = await systemPrisma.subscription.findUnique({
     where: { userId: ownerUserId },
     select: { plan: { select: { type: true, maxWorkspaceMembers: true } } },
@@ -247,29 +248,51 @@ export const workspaceController = {
     });
     if (dup) return res.status(409).json({ error: "Este utilizador já pertence ao workspace." });
 
+    const pendingInvite = await systemPrisma.workspaceInvite.findFirst({
+      where: { workspaceId: wid, email: normalizeInviteEmail(target.email), status: "pending" },
+      orderBy: { createdAt: "desc" },
+    });
+    if (pendingInvite && isInviteActive(pendingInvite, new Date())) {
+      return res.status(409).json({ error: "Já existe um convite pendente para este e-mail.", code: "invite_pending" });
+    }
+
     const seatGate = await assertWorkspaceSeatAvailable(wid, workspace.ownerUserId);
     if (!seatGate.ok) {
       return res.status(seatGate.status).json(seatGate.body);
     }
 
-    await systemPrisma.workspaceMember.create({
+    /**
+     * Convite com aceitação: o utilizador só entra quando aceitar (ver workspaceInvite.controller).
+     * A quota é revalidada no aceite, porque um convite pendente não ocupa lugar.
+     */
+    const now = new Date();
+    const invite = await systemPrisma.workspaceInvite.create({
       data: {
         workspaceId: wid,
-        userId: target.id,
+        email: normalizeInviteEmail(target.email),
         role: role as WorkspaceRole,
+        invitedByUserId: actor,
+        expiresAt: inviteExpiresAt(now),
       },
     });
 
     await appendWorkspaceAuditLog({
       workspaceId: wid,
       actorUserId: actor,
-      action: "workspace.member_added",
-      resourceType: "user",
-      resourceId: target.id,
+      action: "workspace.member_invited",
+      resourceType: "workspace_invite",
+      resourceId: invite.id,
       metadata: { email: target.email, role },
     });
 
-    res.status(201).json({ ok: true, user_id: target.id, role });
+    res.status(201).json({
+      ok: true,
+      status: "pending",
+      invite_id: invite.id,
+      user_id: target.id,
+      role,
+      expires_at: invite.expiresAt.toISOString(),
+    });
   },
 
   async removeMember(req: Request, res: Response) {

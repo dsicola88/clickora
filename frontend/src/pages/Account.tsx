@@ -57,6 +57,150 @@ function roleLabel(t: ReturnType<typeof useAppLocale>["t"], role: string) {
   return role;
 }
 
+/** Convites ainda por aceitar neste workspace (dono/admin). Monta só com o cartão aberto. */
+function WorkspacePendingInvites({ workspaceId }: { workspaceId: string }) {
+  const { t, locale } = useAppLocale();
+  const qc = useQueryClient();
+  const { data: invites = [], isPending } = useQuery({
+    queryKey: ["workspace-invites", workspaceId],
+    queryFn: async () => {
+      const { data, error } = await workspaceService.listInvites(workspaceId);
+      if (error) throw new Error(error);
+      return data ?? [];
+    },
+  });
+  const revokeMut = useMutation({
+    mutationFn: async (inviteId: string) => {
+      const { error } = await workspaceService.revokeInvite(workspaceId, inviteId);
+      if (error) throw new Error(error);
+    },
+    onSuccess: () => {
+      toast.success(t("pages.account.inviteRevoked"));
+      void qc.invalidateQueries({ queryKey: ["workspace-invites", workspaceId] });
+    },
+    onError: (e: Error) => toast.error(e.message),
+  });
+  return (
+    <div className="rounded-md border border-border/50 p-3 text-sm space-y-2">
+      <p className="text-xs font-medium text-muted-foreground">{t("pages.account.pendingInvitesTitle")}</p>
+      {isPending ? (
+        <Loader2 className="h-4 w-4 animate-spin text-muted-foreground" />
+      ) : invites.length === 0 ? (
+        <p className="text-xs text-muted-foreground">{t("pages.account.noPendingInvites")}</p>
+      ) : (
+        invites.map((inv) => (
+          <div key={inv.invite_id} className="flex flex-wrap items-center justify-between gap-2">
+            <span className="min-w-0 truncate">
+              {inv.email} · {roleLabel(t, inv.role)} ·{" "}
+              {fill(t("pages.account.expiresOn"), { date: new Date(inv.expires_at).toLocaleDateString(locale) })}
+            </span>
+            <Button
+              type="button"
+              variant="ghost"
+              size="sm"
+              className="h-7 shrink-0 text-xs"
+              disabled={revokeMut.isPending}
+              onClick={() => revokeMut.mutate(inv.invite_id)}
+            >
+              {t("pages.account.revokeInvite")}
+            </Button>
+          </div>
+        ))
+      )}
+    </div>
+  );
+}
+
+/** Convites dirigidos ao utilizador. Aceitar cria o acesso; recusar ou ignorar não dá acesso. */
+function MyInvitesCard({ userId }: { userId?: string }) {
+  const { t, locale } = useAppLocale();
+  const qc = useQueryClient();
+  const { data: invites = [] } = useQuery({
+    queryKey: ["workspace-invites-mine", userId],
+    queryFn: async () => {
+      const { data, error } = await workspaceService.listMyInvites();
+      if (error) throw new Error(error);
+      return data ?? [];
+    },
+    enabled: Boolean(userId),
+  });
+  const refresh = () => {
+    void qc.invalidateQueries({ queryKey: ["workspace-invites-mine"] });
+    void qc.invalidateQueries({ queryKey: ["workspaces-mine"] });
+    void qc.invalidateQueries({ queryKey: ["workspaces"] });
+  };
+  const acceptMut = useMutation({
+    mutationFn: async (inviteId: string) => {
+      const { error } = await workspaceService.acceptInvite(inviteId);
+      if (error) throw new Error(error);
+    },
+    onSuccess: () => {
+      toast.success(t("pages.account.inviteAccepted"));
+      refresh();
+    },
+    onError: (e: Error) => {
+      toast.error(e.message);
+      refresh();
+    },
+  });
+  const declineMut = useMutation({
+    mutationFn: async (inviteId: string) => {
+      const { error } = await workspaceService.declineInvite(inviteId);
+      if (error) throw new Error(error);
+    },
+    onSuccess: () => {
+      toast.success(t("pages.account.inviteDeclined"));
+      refresh();
+    },
+    onError: (e: Error) => {
+      toast.error(e.message);
+      refresh();
+    },
+  });
+  if (invites.length === 0) return null;
+  return (
+    <div className="rounded-md border border-primary/30 bg-primary/5 p-3 space-y-3">
+      <div>
+        <p className="text-sm font-medium">{t("pages.account.invitesForYouTitle")}</p>
+        <p className="text-xs text-muted-foreground">{t("pages.account.invitesForYouDesc")}</p>
+      </div>
+      {invites.map((inv) => (
+        <div key={inv.invite_id} className="flex flex-wrap items-center justify-between gap-2 text-sm">
+          <div className="min-w-0">
+            <p className="truncate font-medium">{inv.workspace_name}</p>
+            <p className="text-xs text-muted-foreground">
+              {roleLabel(t, inv.role)}
+              {inv.invited_by_email ? ` · ${fill(t("pages.account.invitedBy"), { email: inv.invited_by_email })}` : ""}
+              {` · ${fill(t("pages.account.expiresOn"), { date: new Date(inv.expires_at).toLocaleDateString(locale) })}`}
+            </p>
+          </div>
+          <div className="flex shrink-0 gap-2">
+            <Button
+              type="button"
+              size="sm"
+              className="h-7 text-xs"
+              disabled={acceptMut.isPending || declineMut.isPending}
+              onClick={() => acceptMut.mutate(inv.invite_id)}
+            >
+              {t("pages.account.acceptInvite")}
+            </Button>
+            <Button
+              type="button"
+              variant="outline"
+              size="sm"
+              className="h-7 text-xs"
+              disabled={acceptMut.isPending || declineMut.isPending}
+              onClick={() => declineMut.mutate(inv.invite_id)}
+            >
+              {t("pages.account.declineInvite")}
+            </Button>
+          </div>
+        </div>
+      ))}
+    </div>
+  );
+}
+
 function WorkspaceTeamCard({ row }: { row: WorkspaceMineRow }) {
   const { t, locale } = useAppLocale();
   const qc = useQueryClient();
@@ -113,9 +257,9 @@ function WorkspaceTeamCard({ row }: { row: WorkspaceMineRow }) {
       if (error) throw new Error(error);
     },
     onSuccess: () => {
-      toast.success(t("pages.account.memberAdded"));
+      toast.success(t("pages.account.inviteSent"));
       setInviteEmail("");
-      qc.invalidateQueries({ queryKey: ["workspace-members", row.workspace_id] });
+      void qc.invalidateQueries({ queryKey: ["workspace-invites", row.workspace_id] });
     },
     onError: (e: Error) => toast.error(e.message),
   });
@@ -191,6 +335,7 @@ function WorkspaceTeamCard({ row }: { row: WorkspaceMineRow }) {
         ) : null}
       </div>
       <CollapsibleContent className="px-4 pb-4 space-y-4">
+        {canManage ? <WorkspacePendingInvites workspaceId={row.workspace_id} /> : null}
         {loadingMembers ? (
           <div className="flex justify-center py-6 text-muted-foreground">
             <Loader2 className="h-6 w-6 animate-spin" />
@@ -825,6 +970,7 @@ export default function Account() {
             <CardDescription>{t("pages.account.teamDesc")}</CardDescription>
           </CardHeader>
           <CardContent className="space-y-3">
+            <MyInvitesCard userId={user?.id} />
             {workspacesLoading ? (
               <div className="flex justify-center py-8 text-muted-foreground">
                 <Loader2 className="h-8 w-8 animate-spin" />
