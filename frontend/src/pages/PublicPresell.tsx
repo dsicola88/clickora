@@ -141,6 +141,14 @@ import {
   tenantBrandingCssVars,
 } from "@/lib/tenantBrandingPublic";
 
+/** Rótulo acessível da miniatura na língua da página (não do painel). */
+function imageThumbLabel(lang: string, n: number): string {
+  const l = (lang || "").toLowerCase();
+  if (l.startsWith("pt")) return `Imagem ${n}`;
+  if (l.startsWith("es")) return `Imagen ${n}`;
+  return `Image ${n}`;
+}
+
 function queryParam(search: URLSearchParams, key: string) {
   return search.get(key) || undefined;
 }
@@ -1680,7 +1688,7 @@ export default function PublicPresell({ ownerPreview = false, presellId }: Publi
                 <a
                   href={href}
                   className={cn(
-                    "shrink-0 rounded border border-amber-400/90 px-2 sm:px-3 py-1.5 max-w-[min(11rem,42vw)] sm:max-w-[13rem] md:max-w-none truncate text-[10px] sm:text-xs font-bold uppercase tracking-wide text-amber-400 hover:bg-amber-400/10 transition-colors",
+                    "shrink-0 rounded border border-amber-400/90 px-2 sm:px-3 py-3.5 sm:py-1.5 max-w-[min(11rem,42vw)] sm:max-w-[13rem] md:max-w-none truncate text-[10px] sm:text-xs font-bold uppercase tracking-wide text-amber-400 hover:bg-amber-400/10 transition-colors",
                     !ctaEnabled && "pointer-events-none opacity-50",
                   )}
                 >
@@ -1731,7 +1739,7 @@ export default function PublicPresell({ ownerPreview = false, presellId }: Publi
                                 ? "border-amber-400 ring-2 ring-amber-400/35 shadow-sm"
                                 : "border-white/15 opacity-90 hover:opacity-100",
                             )}
-                            aria-label={`Imagem ${i + 1}`}
+                            aria-label={imageThumbLabel(uiLang, i + 1)}
                           >
                             <PresellSecondaryImage
                               src={src}
@@ -1816,7 +1824,7 @@ export default function PublicPresell({ ownerPreview = false, presellId }: Publi
                 <a
                   href={href}
                   className={cn(
-                    "shrink-0 rounded-lg bg-teal-500 px-2 sm:px-3 py-1.5 max-w-[min(11rem,42vw)] sm:max-w-[13rem] md:max-w-none truncate text-[10px] sm:text-xs font-bold text-white shadow-md hover:bg-teal-500 hover:brightness-110 transition-[filter]",
+                    "shrink-0 rounded-lg bg-teal-500 px-2 sm:px-3 py-3.5 sm:py-1.5 max-w-[min(11rem,42vw)] sm:max-w-[13rem] md:max-w-none truncate text-[10px] sm:text-xs font-bold text-white shadow-md hover:bg-teal-500 hover:brightness-110 transition-[filter]",
                     !ctaEnabled && "pointer-events-none opacity-50",
                   )}
                 >
@@ -1867,7 +1875,7 @@ export default function PublicPresell({ ownerPreview = false, presellId }: Publi
                                 ? "border-white ring-2 ring-white/50 shadow-md"
                                 : "border-white/40 opacity-95 hover:opacity-100",
                             )}
-                            aria-label={`Imagem ${i + 1}`}
+                            aria-label={imageThumbLabel(uiLang, i + 1)}
                           >
                             <PresellSecondaryImage
                               src={src}
@@ -1946,13 +1954,13 @@ export default function PublicPresell({ ownerPreview = false, presellId }: Publi
           <>
             <header className="sticky top-0 z-40 border-b border-white/10 bg-[#1b1e27]">
               <div className="mx-auto flex h-16 w-full max-w-6xl items-center justify-between gap-3 px-4 sm:px-6">
-                <span className="min-w-0 truncate text-lg font-extrabold uppercase tracking-[0.14em] text-white sm:text-2xl">
-                  {title}
+                <span className="min-w-0 truncate text-base font-extrabold uppercase tracking-[0.06em] text-white sm:text-2xl sm:tracking-[0.14em]">
+                  {productNameLabel || title}
                 </span>
                 <a
                   href={href}
                   className={cn(
-                    "inline-flex shrink-0 items-center gap-2 rounded-md bg-orange-500 px-3 py-2 text-xs font-bold text-white shadow-md sm:px-4 sm:text-sm",
+                    "inline-flex min-h-11 shrink-0 items-center gap-2 rounded-md bg-orange-500 px-3 py-2 text-xs font-bold text-white shadow-md sm:px-4 sm:text-sm",
                     !ctaEnabled && "pointer-events-none opacity-50",
                   )}
                 >

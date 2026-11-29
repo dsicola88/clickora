@@ -46,6 +46,8 @@ import { extractClientIp } from "../lib/clientIp";
 import { reconcileMirrorInPresellContent } from "../lib/presellMirrorRehost";
 import { sanitizeMirrorInContentRecord } from "../lib/presellMirrorSanitizeContent";
 import { assertPublishAllowed } from "../compliance/service";
+import { placeholderWarningsForPage } from "../compliance/templatePlaceholders";
+import { presellStatusBlock } from "../lib/presellPublicVisibility";
 import { shouldEnforceComplianceServeBlock } from "../compliance/evaluate";
 import { ensureShowAffiliateTrustFooterOnCreate } from "../lib/presellAffiliateTrustFooter";
 import {
@@ -304,15 +306,9 @@ export const presellController = {
     if (!access.ownerPreview && !(await assertPresellHostBindingAllowed(req, page.id))) {
       return sendPresellNotPublic(res, "host_mismatch", "json");
     }
-    if (page.status !== "published") {
-      const hint =
-        page.status === "draft"
-          ? "Esta página ainda não está publicada. No painel, altere o estado para «Publicada»."
-          : page.status === "paused"
-            ? "Esta página está em pausa. No painel, reativa ou publica de novo."
-            : "Esta página não está disponível publicamente.";
-      return res.status(404).json({ error: hint, code: "PRESHELL_NOT_PUBLISHED" });
-    }
+    // Visitantes: só publicada. O dono (pré-visualização privada) pode rever rascunho/pausa.
+    const statusBlock = presellStatusBlock(page.status, access.ownerPreview);
+    if (statusBlock) return res.status(404).json(statusBlock);
     if (
       shouldEnforceComplianceServeBlock({
         gate: page.complianceGate,
@@ -1667,6 +1663,8 @@ function mapPresell(
     tracking: p.tracking,
     compliance_gate: p.complianceGate ?? "unchecked",
     last_compliance_audit_at: p.lastComplianceAuditAt?.toISOString?.() ?? null,
+    /** Marcadores de modelo por editar (aviso não bloqueante no editor). Vazio quando não há. */
+    placeholder_warnings: placeholderWarningsForPage(p),
     created_at: p.createdAt?.toISOString?.() || p.createdAt,
     updated_at: p.updatedAt?.toISOString?.() || p.updatedAt,
   };

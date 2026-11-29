@@ -343,6 +343,11 @@ export interface Presell {
    * Ausente nas listagens e GETs normais.
    */
   compliance_blocked?: boolean;
+  /**
+   * Texto de modelo ainda presente no editor («Edit this…», testemunhos de exemplo). Vem do servidor
+   * (derivado do conteúdo guardado); vazio/ausente = nada por editar. Aviso não bloqueante.
+   */
+  placeholder_warnings?: string[];
   clicks: number;
   impressions: number;
   conversions: number;

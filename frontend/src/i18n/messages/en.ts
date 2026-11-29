@@ -4085,6 +4085,8 @@ export const en = {
       publishBlocked: "Publishing blocked by internal checks.",
       published: "Presell published.",
       publishedReady: "Page published — ready to use (links and tracking are on).",
+      placeholderTitle: "Published, but template text is still on the page",
+      placeholderBody: "Replace or remove it before you send traffic. Found:",
       publishError: "Could not publish.",
       noPermission: "No permission to save presells in this workspace.",
       preparing: "Preparing the editor…",

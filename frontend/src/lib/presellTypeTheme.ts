@@ -350,55 +350,55 @@ export function getPresellTypeEditorial(
           title: "How to use this page",
           points: [
             "Read the offer and decide if it matches your goal.",
-            "Price, shipping and guarantees are confirmed on the merchant site.",
-            "This is an independent page; we may earn a commission via the link.",
+            "Price, shipping and guarantees are confirmed on the seller’s site.",
+            "This is an independent page; we may earn a commission if you buy through the link.",
           ],
         },
         dtc: {
           title: "Clear next step",
           points: [
-            "Product name and images come from the offer source.",
-            "The button opens the merchant checkout — we do not process payments.",
-            "Check final terms on the destination before buying.",
+            "The product name and images come from the seller’s listing.",
+            "The button opens the seller’s checkout — we do not process payments.",
+            "Check the final terms before you buy.",
           ],
         },
         review: {
-          title: "Independent review framing",
+          title: "About this page",
           points: [
-            "This is not the brand’s official website.",
-            "Use the content to decide; verify details with the seller.",
-            "Ratings appear only when present in the source — we don’t invent scores.",
+            "This is an independent page, not the brand’s website.",
+            "Use this information to decide, and verify the details with the seller.",
+            "Ratings, where shown, come from the seller’s listing.",
           ],
         },
         advertorial: {
-          title: "Affiliate article angle",
+          title: "About this article",
           points: [
-            "Editorial / blog tone — not the brand’s official site.",
-            "Confirm price and terms on the merchant site.",
-            "Useful A/B variant versus classic review framing.",
+            "This is an independent article, not the brand’s website.",
+            "Confirm the price and terms with the seller before you buy.",
+            "Details can change, so check the seller’s page for the latest information.",
           ],
         },
         desconto: {
-          title: "About the promotion",
+          title: "About this offer",
           points: [
-            "We only surface discounts that were written on the source page.",
-            "Confirm price and validity on the merchant site.",
-            "Urgency UI does not change the real offer terms.",
+            "Any discount shown is taken from the seller’s page.",
+            "Confirm the price and how long the offer lasts with the seller.",
+            "The final price and terms are set by the seller.",
           ],
         },
         vsl: {
-          title: "Video sales letter",
+          title: "About this video",
           points: [
-            "Watch first, then confirm the offer on the destination.",
-            "We don’t replace the video with medical or guaranteed-result claims.",
-            "Affiliate / independent page disclosure applies.",
+            "Watch the video, then confirm the offer on the seller’s page.",
+            "We make no medical or guaranteed-result claims of our own.",
+            "This is an independent page.",
           ],
         },
         vsl_tsl: {
-          title: "Video + long copy",
+          title: "Video and details",
           points: [
-            "Video for overview; text below for context.",
-            "Verify conditions with the merchant before purchase.",
+            "Watch the video for an overview, then read the details below.",
+            "Verify the conditions with the seller before you buy.",
             "We are not the manufacturer or payment processor.",
           ],
         },
@@ -427,11 +427,11 @@ export function getPresellTypeEditorial(
           ],
         }
       : {
-          title: "Before the offer link",
+          title: "Before you continue",
           points: [
-            "We only ask what’s needed to qualify the experience.",
-            "You’ll continue to the merchant for price and payment.",
-            "Independent page — we may earn a commission via the link.",
+            "We only ask for what’s needed to show you relevant information.",
+            "You’ll continue to the seller for price and payment.",
+            "This is an independent page; we may earn a commission if you buy through the link.",
           ],
         };
   }

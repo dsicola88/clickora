@@ -1,5 +1,6 @@
 import { platformIdFromOfferHost } from "../lib/affiliatePlatforms/outboundClickParams";
 import { isThinBridgePage } from "./extractPresellSignals";
+import { findTemplatePlaceholders } from "./templatePlaceholders";
 import { RULES_VERSION, getPolicySource, isPolicyPackStale } from "./policySources";
 import type {
   AdsPlatform,
@@ -152,12 +153,19 @@ const RULES = [
     run: ({ signals }) => {
       const generic =
         /\b(lorem ipsum|click to edit|your (title|text) here|coming soon|under construction|texto de exemplo|descrição genérica|descricao generica)\b/i;
-      if (generic.test(signals.claimsText) || generic.test(signals.title)) {
+      const templateMarkers = findTemplatePlaceholders(`${signals.title}\n${signals.claimsText}`);
+      if (generic.test(signals.claimsText) || generic.test(signals.title) || templateMarkers.length > 0) {
         return {
           status: "FAIL",
           confidence: 0.9,
-          evidence: { summary: "Detetado placeholder ou texto genérico." },
-          remediation: "Substitua por conteúdo real e específico do produto.",
+          evidence: {
+            summary: "Detetado placeholder ou texto genérico.",
+            ...(templateMarkers.length > 0
+              ? { details: templateMarkers.map((m) => `marcador_de_modelo="${m}"`) }
+              : {}),
+          },
+          remediation:
+            "Substitua os marcadores de modelo (instruções «Edit this…» e testemunhos de exemplo) por conteúdo real, permitido e específico do produto — ou remova o bloco.",
         };
       }
       return {

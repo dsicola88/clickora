@@ -4,6 +4,9 @@ import { buildHealthPortalArticle } from "./presellHealthArticle";
 import { merchantFooterCopy } from "./presellMerchantFooterCopy";
 import { getPortalChromeCopy } from "./presellPortalCopy";
 import { getPresellUiStrings } from "./presellUiStrings";
+import { PRESELL_TYPE_OPTIONS } from "./presellTypeOptions";
+import { getPresellTypeEditorial } from "./presellTypeTheme";
+import { buildEditablePageDocument } from "./presellVisualEdit";
 
 /**
  * Texto em inglês que o comprador (EUA / Canadá / Austrália) lê na presell: sem vocabulário de
@@ -81,5 +84,43 @@ describe("presell: texto EN visível ao comprador (US/CA/AU)", () => {
     const ui = getPresellUiStrings("en");
     expect(ui.cookieBody).toContain(ui.cookieAllow);
     expect(ui.cookieFooter).toMatch(/essential cookies only/i);
+  });
+
+  /** Linguagem de bastidores que nunca deve chegar ao comprador no bloco editorial por tipo. */
+  const EDITORIAL_META = /\b(?:source|A\/B|variant|angle|framing|UI|invent\w*|surface|import\w*|extracted)\b/i;
+
+  it("bloco editorial por tipo (EN): texto ao comprador, sem meta-linguagem nem vocabulário de bastidores", () => {
+    let checked = 0;
+    for (const { id } of PRESELL_TYPE_OPTIONS) {
+      const block = getPresellTypeEditorial(id, "en");
+      if (!block) continue;
+      checked += 1;
+      for (const text of [block.title, ...block.points]) {
+        expect(text, `${id}: ${text}`).not.toMatch(LEAK);
+        expect(text, `${id}: ${text}`).not.toMatch(EDITORIAL_META);
+        expect(text, `${id}: ${text}`).not.toMatch(BRITISH);
+      }
+    }
+    expect(checked).toBeGreaterThan(8);
+  });
+
+  it("VSL sem vídeo: o documento não leva nota de operador para o visitante", () => {
+    for (const lang of ["en", "pt-BR"]) {
+      const doc = buildEditablePageDocument({
+        title: "Aurora Kettle",
+        type: "vsl",
+        language: lang,
+        content: {
+          title: "Aurora Kettle",
+          subtitle: "Stainless steel kettle.",
+          salesText: "A simple kettle for daily use.",
+          ctaText: "See the Offer",
+          affiliateLink: "https://offer.example/buy",
+          productName: "Aurora Kettle",
+        },
+      });
+      const html = JSON.stringify(doc);
+      expect(html).not.toMatch(/add a video URL|adicione a URL do v[ií]deo/i);
+    }
   });
 });

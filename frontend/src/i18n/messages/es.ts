@@ -4032,6 +4032,8 @@ export const es = {
       "publishBlocked": "Publicación bloqueada por las verificaciones internas.",
       "published": "Presell publicada.",
       "publishedReady": "Página publicada — lista para usar (enlaces y rastreo activos).",
+      "placeholderTitle": "Publicada, pero aún hay texto de plantilla en la página",
+      "placeholderBody": "Sustitúyelo o elimínalo antes de enviar tráfico. Encontrado:",
       "publishError": "Error al publicar.",
       "noPermission": "Sin permiso para guardar presells en este espacio de trabajo.",
       "preparing": "Preparando el editor…",

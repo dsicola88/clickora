@@ -428,25 +428,8 @@ function pushEditorialArticleSections(args: {
 
   // VSL: vídeo antes do texto. VSL puro: kicker+título+CTA, sem carta longa.
   if (vslFocus) pushVideoSection();
-  if (vslFocus && !videoUrl) {
-    const note = createWidget("text");
-    const pt = (portalLang || "").toLowerCase().startsWith("pt");
-    note.content = {
-      ...note.content,
-      html: pt
-        ? "<p><strong>Vídeo:</strong> adicione a URL do vídeo na presell para o visitante ver a VSL completa.</p>"
-        : "<p><strong>Video:</strong> add a video URL on this presell so visitors see the full VSL.</p>",
-    };
-    const noteSec = createSection(1);
-    noteSec.contentWidth = 720;
-    noteSec.styles = {
-      ...noteSec.styles,
-      padding: { desktop: { top: 12, right: 28, bottom: 8, left: 28, unit: "px" } },
-      background: mode === "black" ? "#0f172a" : "#ffffff",
-    };
-    noteSec.columns[0].widgets = [note];
-    sections.push(noteSec);
-  }
+  // VSL sem vídeo: não inserimos nota de operador no documento — o visitante nunca deve ler
+  // instruções internas («adicione a URL do vídeo…»).
 
   const articleSec = createSection(1);
   articleSec.layout = "full";

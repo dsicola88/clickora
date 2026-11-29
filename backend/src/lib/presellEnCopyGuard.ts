@@ -8,7 +8,7 @@
 
 /** Vocabulário de bastidores que nunca deve aparecer no texto visível (black e white). */
 const EN_BUYER_LEAK_RE =
-  /\b(?:ads?|adverts?|advertis(?:e|es|ed|ing|ement|ements)|landing(?:\s+pages?)?|presells?|pre-sells?|funnels?|tracked\s+links?|tracking\s+links?|hop\s?links?|campaigns?|clickora|bridge\s+pages?|google\s+ads|adwords|ppc)\b/i;
+  /\b(?:ads?|adverts?|advertis(?:e|es|ed|ing|ement|ements)|landing(?:\s+pages?)?|presells?|pre-sells?|funnels?|tracked\s+links?|tracking\s+links?|hop\s?links?|campaigns?|clickora|bridge\s+pages?|google\s+ads|adwords|ppc|source\s+(?:page|site|url|material|text))\b/i;
 
 /**
  * White (Super Presell): o corpo é uma página de produto limpa — a divulgação vive só na linha

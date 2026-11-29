@@ -310,7 +310,7 @@ function buildEnWhiteArticle(
   price: string,
 ): { article: PresellArticleBlocks; subtitle: string } {
   const factsLine = facts ? ` ${facts}` : "";
-  const priceLine = price ? ` The price shown on the source page is ${price}; confirm it at checkout.` : "";
+  const priceLine = price ? ` The listed price is ${price}; confirm it at checkout.` : "";
   const intro = facts
     ? `${name}.${factsLine}${priceLine}`
     : `${name}. Key product details are listed below. Confirm the full specifications, sizing and availability at checkout.${priceLine}`;

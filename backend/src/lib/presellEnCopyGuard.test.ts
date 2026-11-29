@@ -41,6 +41,7 @@ describe("presellEnCopyGuard", () => {
       "our presell",
       "a sales funnel",
       "Clickora",
+      "The price shown on the source page is $49.",
     ]) {
       assert.ok(findEnBuyerLeaks(bad).length > 0, bad);
     }
@@ -52,6 +53,8 @@ describe("presellEnCopyGuard", () => {
       "GPS tracking and heart-rate sensors.",
       "Add the item to your cart and review the shipping address.",
       "Read the return policy before you pay.",
+      "The listed price is $49; confirm it at checkout.",
+      "Open-source firmware and a power source indicator.",
     ]) {
       assert.deepEqual(findEnBuyerLeaks(ok), [], ok);
     }

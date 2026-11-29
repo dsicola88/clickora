@@ -499,6 +499,21 @@ export default function PresellManualBuilderPage() {
         setSlugDraft(saved.slug);
         lastSlugRef.current = saved.slug;
       }
+      /**
+       * Texto de modelo ainda na página (instruções «Edit this…», testemunhos de exemplo): a página
+       * já está no ar (publicação imediata), mas não dizemos «pronta a usar» nem copiamos o URL de
+       * anúncios. Ficamos no editor para corrigir — com o id guardado, para o próximo Publicar atualizar
+       * esta página em vez de criar outra.
+       */
+      const placeholders = (saved.placeholder_warnings ?? []).filter(Boolean);
+      if (placeholders.length > 0) {
+        toast.warning(t("pages.manualBuilder.placeholderTitle"), {
+          description: `${t("pages.manualBuilder.placeholderBody")} ${placeholders.map((p) => `“${p}”`).join(", ")}`,
+          duration: 20000,
+        });
+        if (!routeId) navigate(`/presell/builder/${saved.id}`, { replace: true });
+        return;
+      }
       const publicUrl = getPublicPresellFullUrl(
         customDomains,
         saved.custom_domain_id ?? customDomainId ?? null,

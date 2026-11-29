@@ -16,6 +16,12 @@ export default function OwnerPresellPreview() {
   const [ctaNotice, setCtaNotice] = useState(false);
 
   useEffect(() => {
+    if (!ctaNotice) return;
+    const t = window.setTimeout(() => setCtaNotice(false), 6000);
+    return () => window.clearTimeout(t);
+  }, [ctaNotice]);
+
+  useEffect(() => {
     const onClick = (e: MouseEvent) => {
       const a = (e.target as Element | null)?.closest?.("a[href]");
       const href = a?.getAttribute("href") || "";
@@ -37,19 +43,26 @@ export default function OwnerPresellPreview() {
 
   return (
     <>
+      <div
+        role="status"
+        className="border-b border-amber-300 bg-amber-50 px-4 py-2 text-center text-xs text-amber-900 sm:text-sm"
+      >
+        <strong>Pré-visualização privada</strong> — só visível com a sua sessão. Impressões e cliques não são
+        contabilizados e os botões não abrem a oferta neste domínio.
+      </div>
       <HtmlSandboxPolicyContext.Provider value={OWNER_PREVIEW_SANDBOX_POLICY}>
         <Suspense fallback={<div className="min-h-screen bg-background" aria-busy="true" />}>
           <PublicPresell ownerPreview />
         </Suspense>
       </HtmlSandboxPolicyContext.Provider>
-      <div
-        role="status"
-        className="fixed inset-x-0 bottom-0 z-[2147483000] border-t border-amber-300 bg-amber-50 px-4 py-2 text-center text-xs text-amber-900 shadow-lg sm:text-sm"
-      >
-        <strong>Pré-visualização privada</strong> — só visível com a sua sessão. Impressões e cliques não são
-        contabilizados e os botões não abrem a oferta neste domínio.
-        {ctaNotice ? <span className="block font-medium">{PUBLIC_DOMAIN_REQUIRED_MESSAGE}</span> : null}
-      </div>
+      {ctaNotice ? (
+        <div
+          role="alert"
+          className="fixed inset-x-3 top-3 z-[2147483000] rounded-md border border-amber-300 bg-amber-50 px-4 py-2 text-center text-xs font-medium text-amber-900 shadow-lg sm:inset-x-auto sm:left-1/2 sm:max-w-xl sm:-translate-x-1/2 sm:text-sm"
+        >
+          {PUBLIC_DOMAIN_REQUIRED_MESSAGE}
+        </div>
+      ) : null}
     </>
   );
 }

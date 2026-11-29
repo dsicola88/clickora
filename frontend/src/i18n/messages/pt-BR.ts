@@ -4032,6 +4032,8 @@ export const ptBR = {
       "publishBlocked": "Publicação bloqueada pelas verificações internas.",
       "published": "Presell publicada.",
       "publishedReady": "Página publicada — pronta a usar (links e rastreamento ativos).",
+      "placeholderTitle": "Publicada, mas ainda há texto de modelo na página",
+      "placeholderBody": "Substitua ou remova antes de enviar tráfego. Encontrado:",
       "publishError": "Erro ao publicar.",
       "noPermission": "Sem permissão para salvar presells neste workspace.",
       "preparing": "Preparando o editor…",
