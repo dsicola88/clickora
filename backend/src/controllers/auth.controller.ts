@@ -1028,9 +1028,13 @@ export const authController = {
       return res.status(400).json({ error: "Este link de recuperação já foi utilizado. Peça um novo." });
     }
 
+    /** Usar o link enviado para o e-mail prova o controlo da caixa de correio: confirma o e-mail também. */
     await systemPrisma.user.update({
       where: { id: user.id },
-      data: { password: await hashPassword(parsed.data.password, passwordBcryptRounds()) },
+      data: {
+        password: await hashPassword(parsed.data.password, passwordBcryptRounds()),
+        ...(user.emailVerifiedAt ? {} : { emailVerifiedAt: new Date() }),
+      },
     });
     await revokeUserSessions(user.id);
 

@@ -5,9 +5,15 @@ import { actorUserId } from "../lib/requestContext";
 import { appendWorkspaceAuditLog } from "../lib/workspaceAudit";
 import { workspaceCanManageMembers } from "../lib/rbac";
 import { inviteRespondBlock } from "../lib/workspaceInvite";
-import { assertWorkspaceSeatAvailable } from "./workspace.controller";
+import { workspaceMaxMembersForOwner, workspaceSeatGate } from "./workspace.controller";
 
 class InviteAlreadyHandledError extends Error {}
+
+class SeatLimitError extends Error {
+  constructor(readonly body: Record<string, unknown>) {
+    super("workspace member limit");
+  }
+}
 
 async function actorEmail(userId: string): Promise<string | null> {
   const u = await systemPrisma.user.findUnique({ where: { id: userId }, select: { email: true } });
@@ -79,14 +85,24 @@ export const workspaceInviteController = {
     });
     if (!workspace) return res.status(404).json({ error: "Workspace não encontrado." });
 
-    const already = await actorMembership(workspace.id, actor);
-    if (!already) {
-      const seatGate = await assertWorkspaceSeatAvailable(workspace.id, workspace.ownerUserId);
-      if (!seatGate.ok) return res.status(seatGate.status).json(seatGate.body);
-    }
+    const maxMembers = await workspaceMaxMembersForOwner(workspace.ownerUserId);
 
     try {
       await systemPrisma.$transaction(async (tx) => {
+        /**
+         * Lock por workspace antes de contar: dois aceites simultâneos não passam os dois
+         * pelo mesmo último lugar (a contagem fora da transação deixava essa corrida aberta).
+         */
+        await tx.$queryRaw`SELECT id FROM "workspaces" WHERE id = ${workspace.id} FOR UPDATE`;
+        const already = await tx.workspaceMember.findUnique({
+          where: { workspaceId_userId: { workspaceId: workspace.id, userId: actor } },
+          select: { userId: true },
+        });
+        if (!already) {
+          const used = await tx.workspaceMember.count({ where: { workspaceId: workspace.id } });
+          const seatGate = workspaceSeatGate(maxMembers, used);
+          if (!seatGate.ok) throw new SeatLimitError(seatGate.body);
+        }
         const claimed = await tx.workspaceInvite.updateMany({
           where: { id: invite.id, status: "pending" },
           data: { status: "accepted", respondedAt: now, respondedByUserId: actor },
@@ -99,6 +115,9 @@ export const workspaceInviteController = {
         }
       });
     } catch (e) {
+      if (e instanceof SeatLimitError) {
+        return res.status(403).json(e.body);
+      }
       if (e instanceof InviteAlreadyHandledError) {
         return res.status(409).json({ error: "Este convite já foi respondido.", code: "invite_closed" });
       }

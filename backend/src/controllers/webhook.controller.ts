@@ -259,6 +259,8 @@ export async function findOrCreateUser(
         email,
         password: passwordHash,
         fullName,
+        /** A compra Hotmart é feita com este e-mail e a senha provisória é-lhe enviada para ele. */
+        emailVerifiedAt: new Date(),
         roles: { create: { role: "user" } },
       },
       include: { roles: true },

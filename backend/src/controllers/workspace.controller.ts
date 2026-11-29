@@ -46,14 +46,19 @@ export function workspaceSeatGate(
  * Quota do dono do workspace `:workspaceId`, não do tenant activo de quem convida.
  * systemPrisma: o cliente tenant-safe só vê o tenant da sessão.
  */
-export async function assertWorkspaceSeatAvailable(workspaceId: string, ownerUserId: string) {
+/** Limite de membros do plano do dono (null = ilimitado). */
+export async function workspaceMaxMembersForOwner(ownerUserId: string): Promise<number | null> {
   const sub = await systemPrisma.subscription.findUnique({
     where: { userId: ownerUserId },
     select: { plan: { select: { type: true, maxWorkspaceMembers: true } } },
   });
-  const maxMembers = sub?.plan
+  return sub?.plan
     ? effectiveMaxWorkspaceMembersFromPlan(sub.plan)
     : fallbackMaxWorkspaceMembers(null);
+}
+
+export async function assertWorkspaceSeatAvailable(workspaceId: string, ownerUserId: string) {
+  const maxMembers = await workspaceMaxMembersForOwner(ownerUserId);
   const used = await systemPrisma.workspaceMember.count({ where: { workspaceId } });
   return workspaceSeatGate(maxMembers, used);
 }

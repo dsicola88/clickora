@@ -80,3 +80,33 @@ describe("convites: adicionar membro não cria acesso direto", () => {
     assert.doesNotMatch(src, /workspaceMember\.create\(/);
   });
 });
+
+describe("convites: quota do aceite é atómica por workspace", () => {
+  const controllersDir = join(dirname(fileURLToPath(import.meta.url)), "..", "controllers");
+
+  it("aceite bloqueia a linha do workspace antes de contar membros dentro da transação", () => {
+    const src = readFileSync(join(controllersDir, "workspaceInvite.controller.ts"), "utf8");
+    const lock = src.indexOf('FOR UPDATE');
+    const count = src.indexOf("tx.workspaceMember.count");
+    const create = src.indexOf("tx.workspaceMember.create");
+    assert.ok(lock > 0, "lock FOR UPDATE em falta");
+    assert.ok(lock < count && count < create, "lock deve vir antes da contagem e da criação");
+    assert.doesNotMatch(src, /assertWorkspaceSeatAvailable/, "contagem fora da transação não pode voltar");
+  });
+});
+
+describe("verificação de e-mail: caminhos que já provam o endereço", () => {
+  const controllersDir = join(dirname(fileURLToPath(import.meta.url)), "..", "controllers");
+
+  it("recuperação de senha confirma o e-mail", () => {
+    const src = readFileSync(join(controllersDir, "auth.controller.ts"), "utf8");
+    const reset = src.slice(src.indexOf("async resetPassword"));
+    assert.match(reset, /emailVerifiedAt: new Date\(\)/);
+  });
+
+  it("utilizador criado pela compra Hotmart nasce com e-mail confirmado", () => {
+    const src = readFileSync(join(controllersDir, "webhook.controller.ts"), "utf8");
+    const create = src.slice(src.indexOf("await tx.user.create"), src.indexOf("await tx.user.create") + 300);
+    assert.match(create, /emailVerifiedAt: new Date\(\)/);
+  });
+});
