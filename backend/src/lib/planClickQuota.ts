@@ -26,3 +26,21 @@ export async function countPlanClicksThisMonth(userId: string, now = new Date())
   `);
   return Number(rows[0]?.cnt ?? 0);
 }
+
+const SOFT_CAP_CACHE_MS = 5 * 60 * 1000;
+const softCapCache = new Map<string, { at: number; count: number }>();
+
+/**
+ * Hot path do hop/pixel: o soft-cap só gera aviso, por isso um valor com até 5 min serve.
+ * Evita um COUNT(*) do mês inteiro em cada clique/pageview.
+ */
+export async function cachedPlanClicksThisMonth(userId: string, now = new Date()): Promise<number> {
+  const hit = softCapCache.get(userId);
+  if (hit && now.getTime() - hit.at < SOFT_CAP_CACHE_MS && utcMonthStart(new Date(hit.at)).getTime() === utcMonthStart(now).getTime()) {
+    return hit.count;
+  }
+  const count = await countPlanClicksThisMonth(userId, now);
+  softCapCache.set(userId, { at: now.getTime(), count });
+  if (softCapCache.size > 10_000) softCapCache.clear();
+  return count;
+}

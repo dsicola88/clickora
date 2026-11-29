@@ -11,7 +11,41 @@ import { PRESELL_CREATION_LANGUAGES } from "@/lib/presellUiStrings.types";
 import type { PresellUiMode } from "@/lib/presellUiLanguage";
 import { overrideToMode } from "@/lib/presellUiLanguage";
 
+/** Nomes nativos: o visitante reconhece a própria língua sem depender do idioma da página. */
+const ENDONYMS: Record<string, string> = {
+  pl: "Polski",
+  tr: "Türkçe",
+  hi: "हिन्दी",
+  ar: "العربية",
+  nl: "Nederlands",
+  sv: "Svenska",
+  no: "Norsk",
+  da: "Dansk",
+  fr: "Français",
+  it: "Italiano",
+  "pt-BR": "Português (BR)",
+  en: "English",
+  es: "Español",
+  de: "Deutsch",
+};
+
+const LABELS: Record<string, { aria: string; placeholder: string; pageDefault: string; auto: string }> = {
+  pt: { aria: "Idioma da interface", placeholder: "Idioma", pageDefault: "Idioma da página", auto: "Automático (navegador)" },
+  es: { aria: "Idioma de la interfaz", placeholder: "Idioma", pageDefault: "Idioma de la página", auto: "Automático (navegador)" },
+  fr: { aria: "Langue de l’interface", placeholder: "Langue", pageDefault: "Langue de la page", auto: "Automatique (navigateur)" },
+  de: { aria: "Sprache der Oberfläche", placeholder: "Sprache", pageDefault: "Sprache der Seite", auto: "Automatisch (Browser)" },
+  it: { aria: "Lingua dell’interfaccia", placeholder: "Lingua", pageDefault: "Lingua della pagina", auto: "Automatico (browser)" },
+  en: { aria: "Interface language", placeholder: "Language", pageDefault: "Page language", auto: "Automatic (browser)" },
+};
+
+function labelsFor(language: string | undefined) {
+  const base = (language || "en").toLowerCase().split(/[-_]/)[0];
+  return LABELS[base] ?? LABELS.en;
+}
+
 type Props = {
+  /** Idioma em uso na presell (ex.: `en`, `pt-BR`) — rótulos do controlo seguem-no. */
+  language?: string;
   override: string | null;
   onModeChange: (mode: PresellUiMode) => void;
   className?: string;
@@ -21,8 +55,9 @@ type Props = {
  * Controlo compacto: por defeito segue o idioma da presell; o visitante pode escolher
  * automático (navegador) ou um dos idiomas suportados pela interface.
  */
-export function PresellLanguageSelector({ override, onModeChange, className }: Props) {
+export function PresellLanguageSelector({ language, override, onModeChange, className }: Props) {
   const mode = overrideToMode(override);
+  const l = labelsFor(language);
 
   return (
     <div
@@ -32,7 +67,7 @@ export function PresellLanguageSelector({ override, onModeChange, className }: P
       }
     >
       <Label htmlFor="presell-ui-lang" className="sr-only">
-        Idioma da interface
+        {l.aria}
       </Label>
       <div className="flex items-center gap-1.5 text-muted-foreground">
         <Languages className="h-3.5 w-3.5 shrink-0" aria-hidden />
@@ -41,18 +76,18 @@ export function PresellLanguageSelector({ override, onModeChange, className }: P
             id="presell-ui-lang"
             className="h-8 border-0 bg-transparent px-1 text-xs font-medium shadow-none focus:ring-0"
           >
-            <SelectValue placeholder="Idioma" />
+            <SelectValue placeholder={l.placeholder} />
           </SelectTrigger>
           <SelectContent position="popper" side="top" align="start" className="max-h-[min(70vh,360px)]">
             <SelectItem value="default" className="text-xs">
-              Idioma da página
+              {l.pageDefault}
             </SelectItem>
             <SelectItem value="auto" className="text-xs">
-              Automático (navegador)
+              {l.auto}
             </SelectItem>
             {PRESELL_CREATION_LANGUAGES.map(({ id, name }) => (
               <SelectItem key={id} value={id} className="text-xs">
-                {name}
+                {ENDONYMS[id] ?? name}
               </SelectItem>
             ))}
           </SelectContent>

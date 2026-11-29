@@ -105,6 +105,7 @@ import { isEmbedPlayerVideoUrl, isYoutubeUrl, resolveVideoEmbedSrc } from "@/lib
 import { applyPublicPresellHeadMetadata } from "@/lib/publicPresellSeo";
 import { getPresellSeoPrimaryTitle } from "@/lib/publicPresellDocumentTitle";
 import { normalizeCtaLabel } from "@/lib/presellCtaLabel";
+import { presellVisitorShellCopy } from "@/lib/presellVisitorShellCopy";
 import { usePresellUiLanguage } from "@/lib/presellUiLanguage";
 import { PresellLanguageSelector } from "@/components/presell/PresellLanguageSelector";
 import { ImportedPageMirrorIframe } from "@/components/presell/ImportedPageMirrorIframe";
@@ -1097,15 +1098,16 @@ export default function PublicPresell({ ownerPreview = false, presellId }: Publi
     return resolveVideoEmbedSrc(page.video_url);
   }, [page?.video_url]);
 
+  const shellCopy = presellVisitorShellCopy();
   if (isLoading) {
     return (
       <div
         className="min-h-screen bg-background flex flex-col items-center justify-center gap-3"
         aria-busy="true"
-        aria-label="A carregar página"
+        aria-label={shellCopy.loadingAria}
       >
         <div className="h-8 w-8 rounded-full border-2 border-muted-foreground/30 border-t-foreground animate-spin" />
-        <p className="text-sm text-muted-foreground">A abrir a página…</p>
+        <p className="text-sm text-muted-foreground">{shellCopy.loading}</p>
       </div>
     );
   }
@@ -1114,23 +1116,23 @@ export default function PublicPresell({ ownerPreview = false, presellId }: Publi
       loadError instanceof Error ? loadError.message : "Página indisponível.";
     let msg = raw;
     if (/Failed to fetch|NetworkError|load failed/i.test(raw)) {
-      msg = "Não foi possível carregar a página. Verifique a ligação e tente de novo.";
+      msg = shellCopy.network;
     } else if (
       raw.trim() === "Página não encontrada" ||
       /^Página não encontrada\.?$/i.test(raw.trim())
     ) {
-      msg = "Esta página não está disponível.";
+      msg = shellCopy.unavailable;
     } else if (/domínio personalizado|PRESHELL_SLUG|identificador \(UUID\)/i.test(raw)) {
-      msg = "Esta página não está disponível.";
+      msg = shellCopy.unavailable;
     }
     /** Texto destes códigos é para o operador (painel); o visitante vê só a mensagem neutra. */
     if (!ownerPreview && visitorUnavailableCode(loadError)) {
-      msg = "Esta página não está disponível.";
+      msg = shellCopy.unavailable;
     }
     const isNotFound =
       raw.trim() === "Página não encontrada" ||
       /^Página não encontrada\.?$/i.test(raw.trim()) ||
-      msg === "Esta página não está disponível.";
+      msg === shellCopy.unavailable;
     return <ErrorState message={msg} onRetry={isNotFound ? undefined : () => refetch()} />;
   }
 
@@ -1528,7 +1530,7 @@ export default function PublicPresell({ ownerPreview = false, presellId }: Publi
             />
           ) : null}
           {suppressMirrorChrome ? null : (
-            <PresellLanguageSelector override={override} onModeChange={setMode} />
+            <PresellLanguageSelector language={uiLang} override={override} onModeChange={setMode} />
           )}
           <div
             ref={bodyCodeMountRef}
@@ -2269,7 +2271,7 @@ export default function PublicPresell({ ownerPreview = false, presellId }: Publi
         <CookieSettingsChip language={complianceLang} onClick={reopenCookieSettings} />
       ) : null}
       {!useHealthArticleBody ? (
-        <PresellLanguageSelector override={override} onModeChange={setMode} />
+        <PresellLanguageSelector language={uiLang} override={override} onModeChange={setMode} />
       ) : null}
       {/* Montagem de scripts “início do corpo” (pixels, scripts de terceiros, etc.) */}
       <div

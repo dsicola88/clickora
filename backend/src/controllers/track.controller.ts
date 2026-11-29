@@ -47,7 +47,7 @@ import { billingUserId } from "../lib/requestContext";
 import { parseLenientHopQuery } from "../lib/lenientHopQuery";
 import { hopTrafficSource } from "../lib/hopTrafficSource";
 import { denyIfCannotReadIntegrationSecrets } from "./workspace.controller";
-import { countPlanClicksThisMonth } from "../lib/planClickQuota";
+import { cachedPlanClicksThisMonth } from "../lib/planClickQuota";
 import {
   voluumStyleMetadata,
   voluumStyleMetadataFromExpressQuery,
@@ -76,7 +76,8 @@ import {
   resolveEffectiveOfferForPresell,
   type LinkedOfferSnapshot,
 } from "../lib/offerValidation";
-import { resolveTrackEdgeDest } from "../lib/trackEdgeDestCache";
+import { getCachedTrackEdgeDest, resolveTrackEdgeDest } from "../lib/trackEdgeDestCache";
+import { lastKnownHopDest, pickFallbackHopTarget, rememberHopDest } from "../lib/hopLastKnownDest";
 import {
   cloudflareVisitorCountryFromRequest,
   requestFromTrustedTrackEdge,
@@ -420,312 +421,345 @@ function expressWildcardPathSuffix(req: Request): string | undefined {
   return typeof t === "string" && t.length > 0 ? t : undefined;
 }
 
-export const trackController = {
-  async redirect(req: Request, res: Response) {
-    const t0 = performance.now();
-    /** Soft: CGNAT Ads nunca recebe JSON 429 no hop de oferta. */
-    if (await earlyTrackRateLimit(req, res, { softForOfferHop: true })) return;
-    const presellId = req.params.presellId;
-    const parsed = parseLenientHopQuery(redirectSchema, req.query as Record<string, unknown>);
-    if (parsed.dropped.length) console.info("[track/r] parâmetros inválidos ignorados", { presellId, keys: parsed.dropped });
-    const {
-      to: toRaw,
-      source,
-      medium: mediumRaw,
-      campaign: campaignRaw,
-      referrer,
+async function redirectToOffer(req: Request, res: Response) {
+  const t0 = performance.now();
+  /** Soft: CGNAT Ads nunca recebe JSON 429 no hop de oferta. */
+  if (await earlyTrackRateLimit(req, res, { softForOfferHop: true })) return;
+  const presellId = req.params.presellId;
+  const parsed = parseLenientHopQuery(redirectSchema, req.query as Record<string, unknown>);
+  if (parsed.dropped.length) console.info("[track/r] parâmetros inválidos ignorados", { presellId, keys: parsed.dropped });
+  const {
+    to: toRaw,
+    source,
+    medium: mediumRaw,
+    campaign: campaignRaw,
+    referrer,
+    gclid,
+    gbraid,
+    wbraid,
+    gad_source,
+    gad_campaignid,
+    fbclid,
+    fbp: fbpRaw,
+    ttp: ttpRaw,
+    ttclid,
+    utm_term: utmTermRaw,
+    utm_content: utmContentRaw,
+    msclkid,
+    utm_source,
+    utm_medium: utmMediumRaw,
+    utm_campaign: utmCampaignRaw,
+    sub1: qSub1,
+    sub2: qSub2,
+    sub3: qSub3,
+    parent_click_id: parentClickIdRaw,
+    network: queryNetwork,
+  } = parsed.data;
+  const utm_term = realUtmDimensionBody(utmTermRaw);
+  const utm_content = realUtmDimensionBody(utmContentRaw);
+  /** Preferir utm_* (URL Builder / ads) — igual ao pixel; descartar macros literais. */
+  const medium =
+    realUtmDimensionBody(utmMediumRaw) || realUtmDimensionBody(mediumRaw) || mediumRaw || undefined;
+  const campaign =
+    realUtmDimensionBody(utmCampaignRaw) || realUtmDimensionBody(campaignRaw) || campaignRaw || undefined;
+
+  const pathTail = expressWildcardPathSuffix(req);
+  const pathSub = parsePublicPathSubTail(pathTail);
+  if (pathTail != null && pathTail.trim() !== "" && !pathSub) {
+    console.info("[track/r] sufixo de caminho inválido ignorado — hop segue", { presellId });
+  }
+  const { sub1, sub2, sub3, pathMeta } = mergeSubIdsWithPath(
+    { sub1: qSub1, sub2: qSub2, sub3: qSub3 },
+    pathSub,
+  );
+  const pathMetaJson = pathSubForMetadata(pathMeta) as Record<string, string | string[]>;
+  const voluumMeta = voluumStyleMetadata(parsed.data);
+  const fbp = (typeof fbpRaw === "string" && fbpRaw.trim()) || requestCookieValue(req, "_fbp");
+  const ttp = (typeof ttpRaw === "string" && ttpRaw.trim()) || requestCookieValue(req, "_ttp");
+
+  const page = await findPresellWithOfferById(presellId);
+  if (!page) return res.status(404).json({ error: "Página não encontrada" });
+  if (!(await assertPresellAllowedOnRequestHost(req, page.userId))) {
+    return res.status(404).json({ error: "Página não encontrada" });
+  }
+  if (page.status !== "published") {
+    console.warn("[track.redirect] presell não publicada → sem oferta", { presellId, status: page.status });
+    return sendSafeVisitorPage(res, page.settings);
+  }
+  if (
+    shouldEnforceComplianceServeBlock({
+      gate: page.complianceGate,
+      pageType: page.type,
+    })
+  ) {
+    console.warn("[track.redirect] compliance blocked → sem oferta", {
+      presellId,
+      gate: page.complianceGate,
+      type: page.type,
+    });
+    return sendSafeVisitorPage(res, page.settings);
+  }
+  const resolvedOffer = resolveEffectiveOfferForPresell({
+    offer: page.offer ?? null,
+    content: page.content,
+    tracking: page.tracking,
+  });
+  if (!resolvedOffer.ok) {
+    console.warn("[track.redirect] oferta indisponível/bloqueada → sem oferta", {
+      presellId,
+      reason: resolvedOffer.reason,
+    });
+    return sendSafeVisitorPage(res, page.settings);
+  }
+  const configuredOffer = resolvedOffer.destination;
+  let to = (toRaw && toRaw.trim()) || configuredOffer;
+  if (
+    to !== configuredOffer &&
+    !isRedirectAllowedForEffectiveOffer(
+      to,
+      configuredOffer,
+      resolvedOffer.backupDestination,
+      resolvedOffer.alternateDestinations,
+    )
+  ) {
+    /** Como o edge: `to` antigo (hoplink editado, HTML/CDN em cache) segue para o destino configurado. */
+    console.warn("[track.redirect] parâmetro to não autorizado → destino configurado", {
+      presellId,
+      host: (() => {
+        try {
+          return new URL(to).hostname;
+        } catch {
+          return "?";
+        }
+      })(),
+    });
+    to = configuredOffer;
+  }
+  if (!to || !/^https?:\/\//i.test(to)) {
+    console.warn("[track.redirect] sem hoplink configurado", { presellId });
+    return sendSafeVisitorPage(res, page.settings);
+  }
+  rememberHopDest(presellId, {
+    destination: configuredOffer,
+    backupDestination: resolvedOffer.backupDestination ?? null,
+    alternateDestinations: [...(resolvedOffer.alternateDestinations ?? [])],
+  });
+  const accessCheck = await validateOwnerCanTrack(page.userId);
+  if (!accessCheck.ok) {
+    console.warn("[track.redirect] owner sem acesso → sem oferta", { presellId });
+    return sendSafeVisitorPage(res, page.settings);
+  }
+
+  const ip = extractClientIp(req);
+  const seen = visitorClickPlace(req, ip);
+  const place = seen.place;
+  const userAgent = req.headers["user-agent"] || "";
+  const guard = await enforceTrackingRules({
+    ownerUserId: page.userId,
+    presellPageId: page.id,
+    ip,
+    userAgent,
+    headers: req.headers as Record<string, string | string[] | undefined>,
+    channel: "redirect",
+    recordedEventType: "click",
+    skipRateLimit: true,
+  });
+  if (!guard.ok) {
+    const paidProxyBypass = shouldBypassProxyBlockForPaidClick({
+      guardReason: guard.reason,
       gclid,
       gbraid,
       wbraid,
-      gad_source,
-      gad_campaignid,
-      fbclid,
-      fbp: fbpRaw,
-      ttp: ttpRaw,
-      ttclid,
-      utm_term: utmTermRaw,
-      utm_content: utmContentRaw,
       msclkid,
-      utm_source,
-      utm_medium: utmMediumRaw,
-      utm_campaign: utmCampaignRaw,
-      sub1: qSub1,
-      sub2: qSub2,
-      sub3: qSub3,
-      parent_click_id: parentClickIdRaw,
-      network: queryNetwork,
-    } = parsed.data;
-    const utm_term = realUtmDimensionBody(utmTermRaw);
-    const utm_content = realUtmDimensionBody(utmContentRaw);
-    /** Preferir utm_* (URL Builder / ads) — igual ao pixel; descartar macros literais. */
-    const medium =
-      realUtmDimensionBody(utmMediumRaw) || realUtmDimensionBody(mediumRaw) || mediumRaw || undefined;
-    const campaign =
-      realUtmDimensionBody(utmCampaignRaw) || realUtmDimensionBody(campaignRaw) || campaignRaw || undefined;
-
-    const pathTail = expressWildcardPathSuffix(req);
-    const pathSub = parsePublicPathSubTail(pathTail);
-    if (pathTail != null && pathTail.trim() !== "" && !pathSub) {
-      console.info("[track/r] sufixo de caminho inválido ignorado — hop segue", { presellId });
-    }
-    const { sub1, sub2, sub3, pathMeta } = mergeSubIdsWithPath(
-      { sub1: qSub1, sub2: qSub2, sub3: qSub3 },
-      pathSub,
-    );
-    const pathMetaJson = pathSubForMetadata(pathMeta) as Record<string, string | string[]>;
-    const voluumMeta = voluumStyleMetadata(parsed.data);
-    const fbp = (typeof fbpRaw === "string" && fbpRaw.trim()) || requestCookieValue(req, "_fbp");
-    const ttp = (typeof ttpRaw === "string" && ttpRaw.trim()) || requestCookieValue(req, "_ttp");
-
-    const page = await findPresellWithOfferById(presellId);
-    if (!page) return res.status(404).json({ error: "Página não encontrada" });
-    if (!(await assertPresellAllowedOnRequestHost(req, page.userId))) {
-      return res.status(404).json({ error: "Página não encontrada" });
-    }
-    if (page.status !== "published") {
-      console.warn("[track.redirect] presell não publicada → sem oferta", { presellId, status: page.status });
-      return sendSafeVisitorPage(res, page.settings);
-    }
-    if (
-      shouldEnforceComplianceServeBlock({
-        gate: page.complianceGate,
-        pageType: page.type,
-      })
-    ) {
-      console.warn("[track.redirect] compliance blocked → sem oferta", {
-        presellId,
-        gate: page.complianceGate,
-        type: page.type,
-      });
-      return sendSafeVisitorPage(res, page.settings);
-    }
-    const resolvedOffer = resolveEffectiveOfferForPresell({
-      offer: page.offer ?? null,
-      content: page.content,
-      tracking: page.tracking,
+      fbclid,
+      ttclid,
+      gad_source,
     });
-    if (!resolvedOffer.ok) {
-      console.warn("[track.redirect] oferta indisponível/bloqueada → sem oferta", {
-        presellId,
-        reason: resolvedOffer.reason,
-      });
+    if (!paidProxyBypass) {
+      console.warn("[track.redirect] bloqueado sem oferta", { presellId, reason: guard.reason, ip });
       return sendSafeVisitorPage(res, page.settings);
     }
-    const configuredOffer = resolvedOffer.destination;
-    let to = (toRaw && toRaw.trim()) || configuredOffer;
-    if (
-      to !== configuredOffer &&
-      !isRedirectAllowedForEffectiveOffer(
-        to,
-        configuredOffer,
-        resolvedOffer.backupDestination,
-        resolvedOffer.alternateDestinations,
-      )
-    ) {
-      /** Como o edge: `to` antigo (hoplink editado, HTML/CDN em cache) segue para o destino configurado. */
-      console.warn("[track.redirect] parâmetro to não autorizado → destino configurado", {
-        presellId,
-        host: (() => {
-          try {
-            return new URL(to).hostname;
-          } catch {
-            return "?";
-          }
-        })(),
-      });
-      to = configuredOffer;
-    }
-    if (!to || !/^https?:\/\//i.test(to)) {
-      console.warn("[track.redirect] sem hoplink configurado", { presellId });
-      return sendSafeVisitorPage(res, page.settings);
-    }
-    const accessCheck = await validateOwnerCanTrack(page.userId);
-    if (!accessCheck.ok) {
-      console.warn("[track.redirect] owner sem acesso → sem oferta", { presellId });
-      return sendSafeVisitorPage(res, page.settings);
-    }
-
-    const ip = extractClientIp(req);
-    const seen = visitorClickPlace(req, ip);
-    const place = seen.place;
-    const userAgent = req.headers["user-agent"] || "";
-    const guard = await enforceTrackingRules({
-      ownerUserId: page.userId,
-      presellPageId: page.id,
+    console.info("[track.redirect] proxy bypass com click-id pago", {
+      presellId,
+      reason: guard.reason,
       ip,
-      userAgent,
-      headers: req.headers as Record<string, string | string[] | undefined>,
-      channel: "redirect",
-      recordedEventType: "click",
-      skipRateLimit: true,
     });
-    if (!guard.ok) {
-      const paidProxyBypass = shouldBypassProxyBlockForPaidClick({
-        guardReason: guard.reason,
-        gclid,
-        gbraid,
-        wbraid,
-        msclkid,
-        fbclid,
-        ttclid,
-        gad_source,
-      });
-      if (!paidProxyBypass) {
-        console.warn("[track.redirect] bloqueado sem oferta", { presellId, reason: guard.reason, ip });
-        return sendSafeVisitorPage(res, page.settings);
-      }
-      console.info("[track.redirect] proxy bypass com click-id pago", {
-        presellId,
-        reason: guard.reason,
-        ip,
-      });
-    }
-    const { device, botMeta } = deviceAndBotMeta(userAgent, { headers: req.headers as Record<string, string | string[] | undefined>, ip });
+  }
+  const { device, botMeta } = deviceAndBotMeta(userAgent, { headers: req.headers as Record<string, string | string[] | undefined>, ip });
 
-    let rotatorParentMeta: Record<string, unknown> = {};
-    let parentMetadata: unknown = null;
-    if (parentClickIdRaw) {
-      const parentEv = await systemPrisma.trackingEvent.findFirst({
-        where: { id: parentClickIdRaw, eventType: "click" },
-        select: { id: true, userId: true, metadata: true },
+  let rotatorParentMeta: Record<string, unknown> = {};
+  let parentMetadata: unknown = null;
+  if (parentClickIdRaw) {
+    const parentEv = await systemPrisma.trackingEvent.findFirst({
+      where: { id: parentClickIdRaw, eventType: "click" },
+      select: { id: true, userId: true, metadata: true },
+    });
+    /**
+     * Herdar gclid/fbclid/… de qualquer clique pai do mesmo tenant (lander com
+     * `?clickora_click_id=` → `parent_click_id`). O bloco rotator_* só se o pai
+     * foi hop de rotador (`rotator_id` no metadata).
+     */
+    if (parentEv && parentEv.userId === page.userId) {
+      parentMetadata = parentEv.metadata;
+      rotatorParentMeta = {
+        parent_click_id: parentEv.id,
+      };
+      const linked = rotatorMetaFromParentClick({
+        parentId: parentEv.id,
+        parentUserId: parentEv.userId,
+        ownerUserId: page.userId,
+        parentMetadata: parentEv.metadata,
       });
-      /**
-       * Herdar gclid/fbclid/… de qualquer clique pai do mesmo tenant (lander com
-       * `?clickora_click_id=` → `parent_click_id`). O bloco rotator_* só se o pai
-       * foi hop de rotador (`rotator_id` no metadata).
-       */
-      if (parentEv && parentEv.userId === page.userId) {
-        parentMetadata = parentEv.metadata;
+      if (linked) {
         rotatorParentMeta = {
-          parent_click_id: parentEv.id,
+          ...rotatorParentMeta,
+          parent_rotator_click_id: linked.parent_rotator_click_id,
+          rotator_id: linked.rotator_id,
+          ...(linked.rotator_arm_id ? { rotator_arm_id: linked.rotator_arm_id } : {}),
         };
-        const linked = rotatorMetaFromParentClick({
-          parentId: parentEv.id,
-          parentUserId: parentEv.userId,
-          ownerUserId: page.userId,
-          parentMetadata: parentEv.metadata,
-        });
-        if (linked) {
-          rotatorParentMeta = {
-            ...rotatorParentMeta,
-            parent_rotator_click_id: linked.parent_rotator_click_id,
-            rotator_id: linked.rotator_id,
-            ...(linked.rotator_arm_id ? { rotator_arm_id: linked.rotator_arm_id } : {}),
-          };
-        }
       }
     }
-    const adIds = fillMissingAdClickIds(
-      {
-        gclid: cleanAdClickId(gclid),
-        gbraid: cleanAdClickId(gbraid),
-        wbraid: cleanAdClickId(wbraid),
-        msclkid: cleanAdClickId(msclkid),
-        fbclid: cleanAdClickId(fbclid),
-        ttclid: cleanAdClickId(ttclid),
-      },
-      parentMetadata,
-    );
-    const traffic = hopTrafficSource({ source, medium, ...adIds });
-    /** UTMs para o hoplink: só valores reais, nunca inferidos do click ID. */
-    const forwardedUtm = hopTrafficSource({ source: utm_source ?? source, medium });
+  }
+  const adIds = fillMissingAdClickIds(
+    {
+      gclid: cleanAdClickId(gclid),
+      gbraid: cleanAdClickId(gbraid),
+      wbraid: cleanAdClickId(wbraid),
+      msclkid: cleanAdClickId(msclkid),
+      fbclid: cleanAdClickId(fbclid),
+      ttclid: cleanAdClickId(ttclid),
+    },
+    parentMetadata,
+  );
+  const traffic = hopTrafficSource({ source, medium, ...adIds });
+  /** UTMs para o hoplink: só valores reais, nunca inferidos do click ID. */
+  const forwardedUtm = hopTrafficSource({ source: utm_source ?? source, medium });
 
-    /** O visitante pago segue para a oferta mesmo se a BD falhar; o ID já vai no hoplink. */
-    const click = { id: randomUUID() };
-    let clickRecorded = true;
-    await systemPrisma.$transaction(async (tx) => {
-      await tx.trackingEvent.create({
-        data: {
-          id: click.id,
-          userId: page.userId,
-          presellPageId: page.id,
-          eventType: "click",
+  /** O visitante pago segue para a oferta mesmo se a BD falhar; o ID já vai no hoplink. */
+  const click = { id: randomUUID() };
+  let clickRecorded = true;
+  await systemPrisma.$transaction(async (tx) => {
+    await tx.trackingEvent.create({
+      data: {
+        id: click.id,
+        userId: page.userId,
+        presellPageId: page.id,
+        eventType: "click",
+        source: traffic.source,
+        medium: traffic.medium,
+        campaign,
+        referrer,
+        country: seen.country ?? undefined,
+        ipAddress: ip,
+        userAgent,
+        device,
+        metadata: {
+          gclid: adIds.gclid,
+          gbraid: adIds.gbraid,
+          wbraid: adIds.wbraid,
+          gad_source: typeof gad_source === "string" && gad_source.trim() ? gad_source.trim() : undefined,
+          gad_campaignid:
+            typeof gad_campaignid === "string" && gad_campaignid.trim()
+              ? gad_campaignid.trim()
+              : undefined,
+          fbclid: adIds.fbclid,
+          fbp,
+          ttclid: adIds.ttclid,
+          ttp,
+          msclkid: adIds.msclkid,
+          utm_term,
+          utm_content,
+          utm_campaign: campaign || undefined,
+          utm_source: forwardedUtm.source,
           source: traffic.source,
           medium: traffic.medium,
           campaign,
-          referrer,
-          country: seen.country ?? undefined,
-          ipAddress: ip,
-          userAgent,
-          device,
-          metadata: {
-            gclid: adIds.gclid,
-            gbraid: adIds.gbraid,
-            wbraid: adIds.wbraid,
-            gad_source: typeof gad_source === "string" && gad_source.trim() ? gad_source.trim() : undefined,
-            gad_campaignid:
-              typeof gad_campaignid === "string" && gad_campaignid.trim()
-                ? gad_campaignid.trim()
-                : undefined,
-            fbclid: adIds.fbclid,
-            fbp,
-            ttclid: adIds.ttclid,
-            ttp,
-            msclkid: adIds.msclkid,
-            utm_term,
-            utm_content,
-            utm_campaign: campaign || undefined,
-            utm_source: forwardedUtm.source,
-            source: traffic.source,
-            medium: traffic.medium,
-            campaign,
-            redirect_to: to,
-            // Cloud/datacenter → exclude_from_kpi (Situação Cloud alinhada ao KPI). Sem auto-blacklist.
-            ...(place ? datacenterClickMeta(ip) : reportCloudClickMeta(ip)),
-            ...seen.countryMeta,
-            ...(sub1 ? { sub1 } : {}),
-            ...(sub2 ? { sub2 } : {}),
-            ...(sub3 ? { sub3 } : {}),
-            ...pathMetaJson,
-            ...voluumMeta,
-            ...botMeta,
-            ...rotatorParentMeta,
-          } as Prisma.InputJsonValue,
-        },
-      });
-      await tx.presellPage.update({
-        where: { id: page.id },
-        data: { clicks: { increment: 1 } },
-      });
-    }).catch((err) => {
-      clickRecorded = false;
-      console.error("[track.redirect] clique não gravado — hop segue", { presellId, clickId: click.id, err });
+          redirect_to: to,
+          // Cloud/datacenter → exclude_from_kpi (Situação Cloud alinhada ao KPI). Sem auto-blacklist.
+          ...(place ? datacenterClickMeta(ip) : reportCloudClickMeta(ip)),
+          ...seen.countryMeta,
+          ...(sub1 ? { sub1 } : {}),
+          ...(sub2 ? { sub2 } : {}),
+          ...(sub3 ? { sub3 } : {}),
+          ...pathMetaJson,
+          ...voluumMeta,
+          ...botMeta,
+          ...rotatorParentMeta,
+        } as Prisma.InputJsonValue,
+      },
     });
+    await tx.presellPage.update({
+      where: { id: page.id },
+      data: { clicks: { increment: 1 } },
+    });
+  }).catch((err) => {
+    clickRecorded = false;
+    console.error("[track.redirect] clique não gravado — hop segue", { presellId, clickId: click.id, err });
+  });
 
-    if (clickRecorded) {
-      notifyTelegramClick(page.userId, {
-        presellTitle: page.title,
-        clickId: click.id,
-        campaign,
-      });
+  if (clickRecorded) {
+    notifyTelegramClick(page.userId, {
+      presellTitle: page.title,
+      clickId: click.id,
+      campaign,
+    });
+  }
+
+  const offerNetwork = await affiliateNetworkForRedirect({
+    queryNetwork,
+    userId: page.userId,
+    presellId: page.id,
+    offerNetwork: resolvedOffer.network,
+  }).catch(() => resolvedOffer.network);
+  /**
+   * Encaminhar ads IDs / UTM para o hoplink (igual ao hop `/rot`).
+   * Não sobrescreve chaves já presentes no `to` (ex. FE já fez merge).
+   */
+  const landed = forwardAdQueryToUrl(to, {
+    gclid: adIds.gclid,
+    gbraid: adIds.gbraid,
+    wbraid: adIds.wbraid,
+    msclkid: adIds.msclkid,
+    fbclid: adIds.fbclid,
+    ttclid: adIds.ttclid,
+    utm_source: forwardedUtm.source,
+    utm_medium: forwardedUtm.medium,
+    utm_campaign: campaign,
+    utm_term,
+    utm_content,
+  });
+  const redirectTo = appendClickIdToAffiliateUrl(landed, click.id, offerNetwork);
+  recordTrackRedirectLatency(performance.now() - t0);
+  return res.redirect(302, redirectTo);
+}
+
+/**
+ * BD/rede falhou antes do 302: o visitante pago segue para o último destino validado
+ * (memória do processo ou cache do edge). Sem destino conhecido, mantém o erro original.
+ */
+async function hopFallbackAfterError(req: Request, res: Response, err: unknown) {
+  const presellId = req.params.presellId;
+  if (res.headersSent) return;
+  const toRaw = typeof req.query.to === "string" ? req.query.to : undefined;
+  let dest = lastKnownHopDest(presellId);
+  if (!dest) {
+    const cached = await getCachedTrackEdgeDest(presellId).catch(() => null);
+    if (cached?.destination) {
+      dest = { destination: cached.destination, backupDestination: null, alternateDestinations: [] };
     }
+  }
+  if (!dest) throw err;
+  console.error("[track.redirect] erro antes do redirect — fallback para destino conhecido", { presellId, err });
+  return res.redirect(302, pickFallbackHopTarget(toRaw, dest));
+}
 
-    const offerNetwork = await affiliateNetworkForRedirect({
-      queryNetwork,
-      userId: page.userId,
-      presellId: page.id,
-      offerNetwork: resolvedOffer.network,
-    }).catch(() => resolvedOffer.network);
-    /**
-     * Encaminhar ads IDs / UTM para o hoplink (igual ao hop `/rot`).
-     * Não sobrescreve chaves já presentes no `to` (ex. FE já fez merge).
-     */
-    const landed = forwardAdQueryToUrl(to, {
-      gclid: adIds.gclid,
-      gbraid: adIds.gbraid,
-      wbraid: adIds.wbraid,
-      msclkid: adIds.msclkid,
-      fbclid: adIds.fbclid,
-      ttclid: adIds.ttclid,
-      utm_source: forwardedUtm.source,
-      utm_medium: forwardedUtm.medium,
-      utm_campaign: campaign,
-      utm_term,
-      utm_content,
-    });
-    const redirectTo = appendClickIdToAffiliateUrl(landed, click.id, offerNetwork);
-    recordTrackRedirectLatency(performance.now() - t0);
-    return res.redirect(302, redirectTo);
+export const trackController = {
+  async redirect(req: Request, res: Response) {
+    try {
+      return await redirectToOffer(req, res);
+    } catch (err) {
+      return hopFallbackAfterError(req, res, err);
+    }
   },
 
   async rotatorRedirect(req: Request, res: Response) {
@@ -1373,7 +1407,7 @@ export const trackController = {
     if (isForbiddenPublicTrackEventType(event_type)) {
       return res.status(403).json({
         error:
-          "Conversões não são aceites em POST /track/event. Use o postback da rede de afiliados ou Integrações.",
+          "POST /track/event só aceita pageview/impression. Cliques passam pelo hop /track/r/; vendas e leads pelo postback da rede ou Integrações.",
       });
     }
 
@@ -2433,7 +2467,7 @@ async function validateOwnerCanTrack(userId: string): Promise<{ ok: true } | { o
   }
 
   if (owner.subscription?.plan.maxClicksPerMonth != null) {
-    const clicksThisMonth = await countPlanClicksThisMonth(userId);
+    const clicksThisMonth = await cachedPlanClicksThisMonth(userId);
     /**
      * Soft-cap: nunca devolver 429 no track — ads a pagar não podem falhar no redirect.
      * O painel (click_quota) mostra overage; upgrade/alerta comercial trata o excesso.
