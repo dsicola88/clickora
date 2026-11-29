@@ -110,3 +110,34 @@ describe("verificação de e-mail: caminhos que já provam o endereço", () => {
     assert.match(create, /emailVerifiedAt: new Date\(\)/);
   });
 });
+
+describe("convites: responder não exige subscrição ativa", () => {
+  const routesFile = join(dirname(fileURLToPath(import.meta.url)), "..", "routes", "workspace.routes.ts");
+
+  it("rotas de convite ficam antes do gate de subscrição e o restante continua protegido", () => {
+    const src = readFileSync(routesFile, "utf8");
+    const gate = src.indexOf("workspaceRouter.use(requireActiveSubscription)");
+    assert.ok(gate > 0, "gate de subscrição em falta");
+    for (const route of [
+      'workspaceRouter.get("/invites/mine"',
+      'workspaceRouter.post("/invites/:inviteId/accept"',
+      'workspaceRouter.post("/invites/:inviteId/decline"',
+    ]) {
+      const at = src.indexOf(route);
+      assert.ok(at > 0 && at < gate, `${route} deve estar antes do gate`);
+    }
+    for (const route of ['workspaceRouter.get("/", ', 'workspaceRouter.post("/:workspaceId/members"']) {
+      assert.ok(src.indexOf(route) > gate, `${route} deve continuar atrás do gate`);
+    }
+  });
+
+  it("aceite com limite atingido não pede upgrade a quem aceita", () => {
+    const src = readFileSync(
+      join(dirname(fileURLToPath(import.meta.url)), "..", "controllers", "workspaceInvite.controller.ts"),
+      "utf8",
+    );
+    assert.match(src, /Peça ao dono para libertar um lugar/);
+    const accept = src.slice(src.indexOf("async accept("), src.indexOf("async decline("));
+    assert.doesNotMatch(accept, /Faça upgrade/);
+  });
+});

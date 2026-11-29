@@ -101,7 +101,15 @@ export const workspaceInviteController = {
         if (!already) {
           const used = await tx.workspaceMember.count({ where: { workspaceId: workspace.id } });
           const seatGate = workspaceSeatGate(maxMembers, used);
-          if (!seatGate.ok) throw new SeatLimitError(seatGate.body);
+          if (!seatGate.ok) {
+            /** Quem aceita não é o dono: a mensagem não lhe pede upgrade. */
+            throw new SeatLimitError({
+              error: "O workspace atingiu o limite de membros do plano. Peça ao dono para libertar um lugar.",
+              code: "WORKSPACE_MEMBER_LIMIT",
+              max_members: maxMembers,
+              used,
+            });
+          }
         }
         const claimed = await tx.workspaceInvite.updateMany({
           where: { id: invite.id, status: "pending" },
