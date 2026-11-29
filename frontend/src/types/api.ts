@@ -273,6 +273,8 @@ export interface User {
   role: "super_admin" | "admin" | "moderator" | "user";
   avatar_url?: string;
   created_at: string;
+  /** Confirmação do e-mail (link do registo). `false` = pendente. */
+  email_verified?: boolean;
   /** E-mail para alertas de venda (postback de afiliados). Vazio = usa `email`. */
   sale_notify_email?: string;
   /** Som de venda com a app aberta: kaching | chaching | registradora | moedas | chuva | sino. */

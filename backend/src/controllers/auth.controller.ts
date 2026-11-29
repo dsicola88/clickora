@@ -95,6 +95,7 @@ type SerialUser = {
   createdAt: Date;
   updatedAt: Date;
   mfaEnabled?: boolean;
+  emailVerifiedAt?: Date | null;
   roles: { role: string }[];
   subscription: {
     status: SubscriptionStatus;
@@ -149,6 +150,7 @@ export function serializeUser(
     sale_notify_email: user.saleNotifyEmail ?? "",
     sale_chime: user.saleChime || "kaching",
     mfa_enabled: Boolean((user as { mfaEnabled?: boolean }).mfaEnabled),
+    email_verified: Boolean(user.emailVerifiedAt),
     /** Espelho de `requireActiveSubscription` (admins de plataforma ignoram). */
     subscription_status: planFrom.subscription?.status ?? null,
     subscription_allowed: actorIsPlatformAdmin || subAccess.allowed,
@@ -205,6 +207,34 @@ async function serializeUserWithSession(user: SerialUser, req: Request) {
     workspaceRole: sess.workspaceRole,
     workspacePermissions: sess.workspacePermissions,
     planSource,
+  });
+}
+
+/**
+ * Envia o link de confirmação (válido 48 h). Não bloqueia o registo: sem SMTP a conta fica
+ * pendente de confirmação e o utilizador pode reenviar mais tarde.
+ */
+async function sendEmailVerification(user: { id: string; email: string }): Promise<{ sent: boolean; reason?: string }> {
+  if (!isTransactionalEmailConfigured()) return { sent: false, reason: "not_configured" };
+  const token = signToken({ userId: user.id, email: user.email, purpose: "email_verify" }, "48h");
+  const frontendBase =
+    process.env.PUBLIC_APP_URL?.replace(/\/$/, "") ||
+    process.env.FRONTEND_URL?.replace(/\/$/, "") ||
+    "http://localhost:8080";
+  const url = `${frontendBase}/verify-email?token=${encodeURIComponent(token)}`;
+  return sendTransactionalEmail({
+    to: user.email,
+    subject: "Confirme o seu e-mail — dclickora",
+    text: [
+      "Bem-vindo à dclickora.",
+      "",
+      `Confirme o seu e-mail neste link (válido por 48 horas): ${url}`,
+      "",
+      "Se não criou esta conta, ignore este e-mail.",
+    ].join("\n"),
+    html: `<p>Bem-vindo à <strong>dclickora</strong>.</p>
+<p><a href="${url}">Confirmar e-mail</a> (válido por 48 horas)</p>
+<p style="color:#666;font-size:13px">Se não criou esta conta, ignore este e-mail.</p>`,
   });
 }
 
@@ -563,6 +593,13 @@ export const authController = {
       })
     )?.name;
 
+    try {
+      const mail = await sendEmailVerification({ id: user.id, email: user.email });
+      if (!mail.sent && mail.reason !== "not_configured") console.warn("[auth] verificação de e-mail não enviada:", mail.reason);
+    } catch (e) {
+      console.error("[auth] erro ao enviar verificação de e-mail:", e);
+    }
+
     res.status(201).json({
       token,
       user: serializeUser(user, req, {
@@ -853,6 +890,49 @@ export const authController = {
 
   async logout(_req: Request, res: Response) {
     res.json({ message: "Logout realizado" });
+  },
+
+  /** Confirma o e-mail com o token do link. Idempotente. */
+  async verifyEmail(req: Request, res: Response) {
+    const token = typeof req.body?.token === "string" ? req.body.token.trim() : "";
+    if (!token) return res.status(400).json({ error: "Link de confirmação em falta." });
+    let payload: JwtPayload;
+    try {
+      payload = verifyToken(token);
+    } catch {
+      return res.status(400).json({ error: "Link inválido ou expirado. Peça um novo na sua conta." });
+    }
+    if (payload.purpose !== "email_verify" || !payload.userId) {
+      return res.status(400).json({ error: "Link inválido ou expirado. Peça um novo na sua conta." });
+    }
+    const user = await systemPrisma.user.findUnique({ where: { id: payload.userId }, select: { id: true, email: true, emailVerifiedAt: true } });
+    if (!user || user.email !== payload.email) {
+      return res.status(400).json({ error: "Link inválido ou expirado. Peça um novo na sua conta." });
+    }
+    if (!user.emailVerifiedAt) {
+      await systemPrisma.user.update({ where: { id: user.id }, data: { emailVerifiedAt: new Date() } });
+    }
+    res.json({ ok: true, email_verified: true });
+  },
+
+  /** Reenvia o link para a conta autenticada (se ainda não confirmada). */
+  async resendEmailVerification(req: Request, res: Response) {
+    const user = await systemPrisma.user.findUnique({
+      where: { id: req.user!.userId },
+      select: { id: true, email: true, emailVerifiedAt: true },
+    });
+    if (!user) return res.status(401).json({ error: "Usuário não encontrado" });
+    if (user.emailVerifiedAt) return res.json({ ok: true, already_verified: true });
+    const mail = await sendEmailVerification(user);
+    if (!mail.sent) {
+      return res.status(503).json({
+        error:
+          mail.reason === "not_configured"
+            ? "Confirmação de e-mail indisponível: o servidor não tem e-mail (SMTP/Resend) configurado."
+            : `Não foi possível enviar o e-mail de confirmação: ${mail.reason}`,
+      });
+    }
+    res.json({ ok: true, sent: true });
   },
 
   async resetPassword(req: Request, res: Response) {

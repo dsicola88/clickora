@@ -18,6 +18,7 @@ const AppLayout = lazy(() =>
 );
 const Auth = lazy(() => import("./pages/Auth"));
 const ResetPassword = lazy(() => import("./pages/ResetPassword"));
+const VerifyEmail = lazy(() => import("./pages/VerifyEmail"));
 const Home = lazy(() => import("./pages/Home"));
 const PresellDashboard = lazy(() => import("./pages/PresellDashboard"));
 const PresellManualPagesPage = lazy(() => import("./pages/PresellManualPagesPage"));
@@ -243,6 +244,7 @@ function AuthenticatedAppShell() {
             <Route path="/aviso-medico" element={<LegalMedicalDisclaimerPage />} />
             <Route path="/aviso-cookies" element={<LegalPresellCookiesPage />} />
             <Route path="/reset-password" element={<ResetPassword />} />
+            <Route path="/verify-email" element={<VerifyEmail />} />
             <Route path="/p/:id" element={<PublicPresell />} />
             <Route path="/l/:id" element={<LitePresellEntry />} />
             <Route

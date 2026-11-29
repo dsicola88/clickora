@@ -36,4 +36,6 @@ authRouter.post("/sessions/revoke-others", authenticate, authController.revokeOt
 authRouter.post("/avatar", authenticate, tenantIsolation, handleAvatarUpload, authController.uploadAvatar);
 authRouter.delete("/avatar", authenticate, tenantIsolation, authController.deleteAvatar);
 authRouter.post("/reset-password", authCredentialLimiter, authController.resetPassword);
+authRouter.post("/verify-email", authCredentialLimiter, authController.verifyEmail);
+authRouter.post("/resend-verification", authenticate, authCredentialLimiter, authController.resendEmailVerification);
 authRouter.post("/update-password", authCredentialLimiter, authController.updatePassword);

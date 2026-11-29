@@ -50,13 +50,20 @@ export const workspaceInviteController = {
     );
   },
 
-  /** Aceitar: cria a membership só agora, com quota revalidada e confirmação única. */
+  /** Aceitar: cria a membership só agora, com quota revalidada e confirmação única. Exige e-mail confirmado. */
   async accept(req: Request, res: Response) {
     const inviteId = req.params.inviteId?.trim();
     if (!inviteId) return res.status(400).json({ error: "Convite em falta." });
     const actor = actorUserId(req);
-    const email = await actorEmail(actor);
-    if (!email) return res.status(401).json({ error: "Sessão inválida." });
+    const me = await systemPrisma.user.findUnique({
+      where: { id: actor },
+      select: { email: true, emailVerifiedAt: true },
+    });
+    if (!me) return res.status(401).json({ error: "Sessão inválida." });
+    if (!me.emailVerifiedAt) {
+      return res.status(403).json({ error: "Confirme o seu e-mail antes de aceitar convites.", code: "email_not_verified" });
+    }
+    const email = me.email;
 
     const invite = await systemPrisma.workspaceInvite.findUnique({ where: { id: inviteId } });
     const now = new Date();

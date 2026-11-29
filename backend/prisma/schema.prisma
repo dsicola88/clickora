@@ -156,6 +156,8 @@ enum DomainRoutingEventType {
 model User {
   id          String   @id @default(uuid())
   email       String   @unique
+  /** Confirmação do e-mail (link enviado no registo). Nulo = ainda não confirmado. */
+  emailVerifiedAt DateTime? @map("email_verified_at")
   password    String   // bcrypt hash
   fullName    String?  @map("full_name")
   /** Google OAuth `sub` — opcional; login Google usa o mesmo e-mail da conta. */

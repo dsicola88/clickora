@@ -484,6 +484,30 @@ function WorkspaceTeamCard({ row }: { row: WorkspaceMineRow }) {
   );
 }
 
+/** Aviso enquanto o e-mail não está confirmado (não bloqueia o uso; bloqueia só aceitar convites). */
+function EmailVerificationNotice({ email }: { email: string }) {
+  const { t } = useAppLocale();
+  const resendMut = useMutation({
+    mutationFn: async () => {
+      const { error } = await authService.resendVerification();
+      if (error) throw new Error(error);
+    },
+    onSuccess: () => toast.success(t("pages.account.verificationSent")),
+    onError: (e: Error) => toast.error(e.message),
+  });
+  return (
+    <div className="max-w-3xl rounded-md border border-amber-500/40 bg-amber-500/10 p-4 text-sm flex flex-wrap items-center justify-between gap-3">
+      <div>
+        <p className="font-medium">{t("pages.account.emailNotVerifiedTitle")}</p>
+        <p className="text-xs text-muted-foreground">{fill(t("pages.account.emailNotVerifiedBody"), { email })}</p>
+      </div>
+      <Button type="button" variant="outline" size="sm" disabled={resendMut.isPending} onClick={() => resendMut.mutate()}>
+        {resendMut.isPending ? <Loader2 className="h-4 w-4 animate-spin" /> : t("pages.account.resendVerification")}
+      </Button>
+    </div>
+  );
+}
+
 export default function Account() {
   const { t } = useAppLocale();
   const { user, refreshUser, signOut, isAdmin } = useAuth();
@@ -665,6 +689,8 @@ export default function Account() {
           </>
         }
       />
+
+      {user.email_verified === false ? <EmailVerificationNotice email={user.email} /> : null}
 
       <SupportContactsCard className="max-w-3xl" compact title={t("pages.account.needHelp")} />
 

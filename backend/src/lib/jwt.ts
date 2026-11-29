@@ -27,8 +27,8 @@ export interface JwtPayload {
   workspaceRole?: WorkspaceRole;
   /** Permissões extra do membro (ex.: rotators:write). Tokens antigos podem omitir. */
   workspacePermissions?: string[];
-  /** `mfa` = token temporário até verificar TOTP; `password_reset` = link de recuperação. */
-  purpose?: "mfa" | "session" | "password_reset";
+  /** `mfa` = token temporário até verificar TOTP; `password_reset` = link de recuperação; `email_verify` = link de confirmação de e-mail (não autentica a API). */
+  purpose?: "mfa" | "session" | "password_reset" | "email_verify";
   /** Preenchido por `jsonwebtoken` ao assinar (segundos). */
   iat?: number;
   /** Emissão em milissegundos: a revogação de sessões compara ao ms (`iat` só tem segundos). */

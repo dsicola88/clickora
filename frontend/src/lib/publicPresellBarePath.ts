@@ -28,6 +28,7 @@ const RESERVED_BARE_SEGMENTS = new Set(
     "aviso-medico",
     "aviso-cookies",
     "reset-password",
+    "verify-email",
     "presell-para-afiliados",
     "super-presell",
     "rastreamento-afiliados",

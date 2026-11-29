@@ -166,6 +166,14 @@ export const authService = {
     return apiClient.post("/auth/update-password", { token, password });
   },
 
+  async verifyEmail(token: string) {
+    return apiClient.post<{ ok: boolean; email_verified: boolean }>("/auth/verify-email", { token });
+  },
+
+  async resendVerification() {
+    return apiClient.post<{ ok: boolean; sent?: boolean; already_verified?: boolean }>("/auth/resend-verification", {});
+  },
+
   async exportMyDataJson(): Promise<{ data: unknown | null; error: string | null }> {
     const token = localStorage.getItem("clickora_token");
     try {

@@ -45,6 +45,7 @@ const RESERVED_SINGLE_SEGMENTS = new Set([
   "planos",
   "plans",
   "reset-password",
+  "verify-email",
   "presell-para-afiliados",
   "super-presell",
   "rastreamento-afiliados",
