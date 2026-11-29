@@ -20,7 +20,7 @@ export function normalizeCtaLabel(raw: string): string {
 }
 
 const DEFAULT_CTA: Record<string, string> = {
-  en: "Visit the Official Website",
+  en: "See the Offer",
   pt: "Visitar o Site Oficial",
   es: "Visitar el Sitio Oficial",
   fr: "Visiter le Site Officiel",

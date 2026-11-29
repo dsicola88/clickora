@@ -18,10 +18,10 @@ describe("normalizeCtaLabel", () => {
 
 describe("defaultPresellCtaLabel", () => {
   it("segue o idioma da presell e cai para inglês", () => {
-    expect(defaultPresellCtaLabel("en-US")).toBe("Visit the Official Website");
+    expect(defaultPresellCtaLabel("en-US")).toBe("See the Offer");
     expect(defaultPresellCtaLabel("pt-BR")).toBe("Visitar o Site Oficial");
     expect(defaultPresellCtaLabel("es")).toBe("Visitar el Sitio Oficial");
-    expect(defaultPresellCtaLabel(undefined)).toBe("Visit the Official Website");
-    expect(defaultPresellCtaLabel("ja")).toBe("Visit the Official Website");
+    expect(defaultPresellCtaLabel(undefined)).toBe("See the Offer");
+    expect(defaultPresellCtaLabel("ja")).toBe("See the Offer");
   });
 });

@@ -108,7 +108,9 @@ describe("presellReviewCopy", () => {
 
   it("black EN mantém o pack editorial (não muda com o white)", () => {
     const c = buildDeterministicReviewCopy({ productName: "Tea", language: "en", generationNiche: "black", angle: "landing" });
-    assert.match(c.article.intro, /independent affiliate/i);
+    assert.match(c.article.intro, /independent page/i);
+    assert.match(c.article.intro, /affiliate, not the manufacturer/i);
+    assert.match(c.article.productNote, /commission/i);
   });
 });
 

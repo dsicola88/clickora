@@ -24,12 +24,12 @@ const PORTAL: Record<PresellLocaleKey, PortalChromeCopy> = {
     affiliateBody:
       "This site works independently as an informational page. We are not the manufacturer or the payment processor. If you follow the links and a purchase is made on the offer site, we may earn a referral commission, at no extra cost to you.",
     disclaimer:
-      "Disclaimer: this content is informational and does not replace medical, nutritional, or legal advice. Confirm ingredients, notices, and terms only on the official product site and label.",
+      "Disclaimer: this content is for information only and is not professional advice (medical, nutritional or legal). Confirm product details, notices and terms with the seller and on the product label.",
     operator: "Operator:",
     document: "Document:",
     contact: "Contact:",
     platformContact: "Platform contact:",
-    completeOperator: "Add the operator name and document in the presell settings before you advertise.",
+    completeOperator: "Add the operator name and document in the page settings before you publish.",
     policies: "Policies",
     medical: "Medical disclaimer",
   },

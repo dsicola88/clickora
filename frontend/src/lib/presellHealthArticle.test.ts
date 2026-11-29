@@ -25,9 +25,9 @@ describe("presellHealthArticle", () => {
       salesText: "See today's offer.\nPrice written on the offer page: $780.",
       ctaText: "See the offer",
     });
-    expect(a.headline).toMatch(/review the TryVisivra offer/i);
-    expect(a.ctaLabel).toBe("Continue to the official offer page");
-    expect(a.kicker).toBe("Informational page");
+    expect(a.headline).toMatch(/TryVisivra: what to check before you order/i);
+    expect(a.ctaLabel).toBe("Continue to the seller’s offer page");
+    expect(a.kicker).toBe("Independent review");
     expect(a.productNote).toContain("TryVisivra");
     expect(a.intro).not.toMatch(/carotenoides|mácula|luz azul/i);
     expect(a.pillars).toHaveLength(3);

@@ -12,13 +12,13 @@ type MerchantFooterCopy = {
 
 const COPY: Record<PresellLocaleKey, MerchantFooterCopy> = {
   en: {
-    section: "Merchant site (official — for reference before you buy)",
-    privacy: "Merchant privacy policy",
-    terms: "Merchant terms",
-    refund: "Merchant refunds",
-    shipping: "Merchant shipping",
-    operatorPrivacy: "Privacy (this affiliate page)",
-    operatorTerms: "Terms (this affiliate page)",
+    section: "Seller’s policies (for reference before you buy)",
+    privacy: "Seller’s privacy policy",
+    terms: "Seller’s terms",
+    refund: "Seller’s refund policy",
+    shipping: "Seller’s shipping policy",
+    operatorPrivacy: "Privacy Policy (this site)",
+    operatorTerms: "Terms of Use (this site)",
   },
   "pt-BR": {
     section: "Site do comerciante (oficial — só para consulta antes de comprar)",

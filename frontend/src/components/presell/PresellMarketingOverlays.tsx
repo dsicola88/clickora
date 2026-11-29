@@ -12,9 +12,9 @@ function stringsFor(lang: Lang) {
     exitDismiss: "Fechar",
   };
   const en = {
-    exitTitle: "Wait — don’t miss this offer",
-    exitBody: "Continue to see the offer.",
-    exitCta: "Go to the offer",
+    exitTitle: "Before you go",
+    exitBody: "Take another look at the offer before you decide.",
+    exitCta: "See the offer",
     exitDismiss: "Close",
   };
   const es = {

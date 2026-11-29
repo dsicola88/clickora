@@ -151,7 +151,7 @@ describe("buildEditablePageDocument", () => {
     expect(doc.sections[0].columns[0].widgets[0].type).toBe("html");
     expect(String(doc.sections[0].columns[0].widgets[0].content.code)).toContain("StopWatt");
     expect(String(doc.sections[0].columns[0].widgets[0].content.code)).toMatch(/Independent information|Informação independente/i);
-    expect(String(doc.sections[0].columns[0].widgets[0].content.code)).toContain("Official offer");
+    expect(String(doc.sections[0].columns[0].widgets[0].content.code)).toContain("Product offer");
     const articleWidgets = doc.sections[1].columns[0].widgets;
     const media = articleWidgets.find((w) => w.type === "html");
     expect(String(media?.content.code)).toContain("https://cdn.example/pack.jpg");
@@ -163,7 +163,8 @@ describe("buildEditablePageDocument", () => {
     expect(headline).not.toContain("milagrosa");
     const bodyHtml = String(articleWidgets[3].content.html).toLowerCase();
     expect(bodyHtml).not.toContain("milagrosa");
-    expect(bodyHtml).toContain("official");
+    expect(bodyHtml).toContain("what to confirm with the seller");
+    expect(bodyHtml).not.toContain("official");
     const ctaTypes = doc.sections[2].columns[0].widgets.map((w) => w.type);
     expect(ctaTypes).toEqual(["html", "text", "button"]);
     expect(doc.sections[2].columns[0].widgets[2].content.href).toBe("https://offer.example/buy");

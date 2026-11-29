@@ -15,28 +15,28 @@ const seller = (title: string, body: string) => ({ title, body });
 
 export const HEALTH_ARTICLE_PACKS: Record<PresellLocaleKey, HealthArticlePack> = {
   en: {
-    kicker: "Informational page",
-    headline: "How to review the {name} offer with transparency",
+    kicker: "Independent review",
+    headline: "{name}: what to check before you order",
     intro:
-      "This page is independent information about {name}. We are not the manufacturer, we do not process payments, and we do not replace the product sheet, the label, or the seller’s support. The goal is to help you decide calmly before you continue to the offer site.",
-    pillarsTitle: "What to confirm on the official site",
+      "This page is independent information about {name}. We are not the manufacturer, we do not process payments, and we do not replace the product details, the label, or the seller’s support. The goal is to help you decide with confidence before you continue to the seller’s site.",
+    pillarsTitle: "What to confirm with the seller",
     pillars: [
       seller(
         "Seller identity",
-        "Confirm the business name, contact, and published policies on the offer destination before you complete any purchase.",
+        "Confirm the business name, contact details, and published policies on the seller’s site before you complete any purchase.",
       ),
       seller(
         "Price, shipping, and guarantee",
-        "Amounts, timelines, returns, and payment terms are valid only when shown at the merchant’s official checkout.",
+        "The price, delivery time, returns, and payment terms apply only when they are shown at the seller’s checkout.",
       ),
       seller(
-        "Ingredients and product notices",
-        "Ingredients, how to use, and health notices must be read on the manufacturer’s page and label. This page does not copy or invent that information.",
+        "Product details and notices",
+        "Specifications, directions, ingredients where they apply, and any safety notices should be read on the seller’s page and on the product label. This page does not replace them.",
       ),
     ],
     productNote:
-      "If you want to see the commercial offer for {name}, use the button below to open the official offer page. We may earn a referral commission if a purchase is made, at no extra cost to you.",
-    ctaLabel: "Continue to the official offer page",
+      "To see the current offer for {name}, use the button below to open the seller’s page. Disclosure: we may earn a commission if you buy through links on this page, at no extra cost to you.",
+    ctaLabel: "Continue to the seller’s offer page",
   },
   es: {
     kicker: "Página informativa",

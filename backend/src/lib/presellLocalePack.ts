@@ -38,15 +38,15 @@ export function normalizeImporterLang(raw: string | undefined): string {
 
 const RICH: Record<string, RichLocalePack> = {
   en: {
-    subtitleFallback: "A clear look at the offer before you decide on the merchant site.",
+    subtitleFallback: "A clear look at the offer before you visit the seller’s site.",
     cta: "See the offer",
     sectionWhy: "What this page covers",
     sectionWhat: "What happens next",
-    sectionFromPage: "From the merchant listing",
-    bullet1: "Product name and photos come from the merchant listing — not invented here.",
-    bullet2: "Final price, shipping and guarantees are confirmed only on the seller’s checkout.",
-    bullet3: "You stay in control: continue only if the offer still makes sense for you.",
-    urgency: "Availability and terms can change — verify details on the official offer page.",
+    sectionFromPage: "From the seller’s listing",
+    bullet1: "The product name and photos come from the seller’s own listing.",
+    bullet2: "Final price, shipping and guarantees are confirmed only at the seller’s checkout.",
+    bullet3: "Continue only if the offer is right for you.",
+    urgency: "Availability and terms can change, so check the details on the seller’s page.",
     richFooter: "This page is independent of the brand and does not process payments.",
   },
   es: {
