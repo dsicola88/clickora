@@ -1,6 +1,7 @@
 import { fill } from "@/i18n";
 import { useAppLocale } from "@/i18n/AppLocaleProvider";
 import { useBuilder, resolveResponsive } from "../store";
+import { isHtmlWidgetSandboxEnabled } from "../sandboxedHtml";
 import type {
   BaseStyles,
   ColumnNode,
@@ -757,6 +758,8 @@ function WidgetContentTab({
     case "html":
       return (
         <>
+          {/* No sandbox não há selecção de elementos no canvas — edição só pelo código. */}
+          {!isHtmlWidgetSandboxEnabled() && (
           <Section title={t("pages.pageBuilder.widgets.content.faithful")}>
             <p className="text-[10px] leading-relaxed text-editor-fg-muted -mt-1">
               {t("pages.pageBuilder.widgets.content.faithfulHint")}
@@ -818,6 +821,7 @@ function WidgetContentTab({
               </div>
             )}
           </Section>
+          )}
           <Section title={t("pages.pageBuilder.widgets.content.advancedHtml")}>
             {onConvertHtmlToBlocks ? (
               <button

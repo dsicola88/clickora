@@ -8,6 +8,8 @@
  *  - `page_view` (on initial load)
  */
 
+import { HTML_FRAME_DOM_EVENT } from "./sandboxedHtml";
+
 export interface PageTracking {
   gtmId?: string;
   ga4Id?: string;
@@ -246,12 +248,19 @@ fbq('init','${escapeJs(t.metaPixelId)}');fbq('track','PageView');`);
   };
   const trackForms = t.trackFormSubmits !== false;
   const trackButtons = t.trackButtonClicks !== false;
+  const onFrameEvent = (e: Event) => {
+    const detail = (e as CustomEvent<{ name?: string; params?: Record<string, unknown> }>).detail;
+    if (detail?.name === "button_click" && trackButtons) trackEvent("button_click", detail.params ?? {});
+    if (detail?.name === "form_submit" && trackForms) trackEvent("form_submit", detail.params ?? {});
+  };
   if (trackForms) document.addEventListener("submit", onSubmit, true);
   if (trackButtons) document.addEventListener("click", onClick, true);
+  window.addEventListener(HTML_FRAME_DOM_EVENT, onFrameEvent);
 
   return () => {
     if (trackForms) document.removeEventListener("submit", onSubmit, true);
     if (trackButtons) document.removeEventListener("click", onClick, true);
+    window.removeEventListener(HTML_FRAME_DOM_EVENT, onFrameEvent);
     created.forEach((el) => el.parentNode?.removeChild(el));
     document
       .querySelectorAll("[data-page-tracking]")

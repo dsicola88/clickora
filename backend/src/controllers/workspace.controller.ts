@@ -412,6 +412,21 @@ export async function denyIfCannotWritePresells(req: Request, res: Response): Pr
  * dono da conta. Admins e membros com permissão de presells mantêm o que existe, mas não o introduzem
  * nem alteram. Chamar depois de `denyIfCannotWritePresells`.
  */
+/**
+ * API key autentica sempre como o dono; conta como dono só se foi o dono a criá-la.
+ * Chaves sem criador registado só podiam ser criadas pelo dono ou por admins → dono se não houver admins.
+ */
+async function requestActsAsAccountOwner(req: Request): Promise<boolean> {
+  const owner = billingUserId(req);
+  if (actorUserId(req) !== owner) return false;
+  if (!req.apiKeyId) return true;
+  if (req.apiKeyCreatedByUserId) return req.apiKeyCreatedByUserId === owner;
+  const admins = await systemPrisma.workspaceMember.count({
+    where: { role: "admin", userId: { not: owner }, workspace: { ownerUserId: owner } },
+  });
+  return admins === 0;
+}
+
 export async function denyRestrictedPresellHtml(
   req: Request,
   res: Response,
@@ -422,13 +437,16 @@ export async function denyRestrictedPresellHtml(
     previous: RestrictedHtmlBlobs | null;
   },
 ): Promise<boolean> {
-  const actor = actorUserId(req);
-  if (actor === billingUserId(req)) return false;
+  if (await requestActsAsAccountOwner(req)) return false;
   const violations = findRestrictedHtmlChanges(args.next, args.previous);
   if (violations.length === 0) return false;
 
+  const viaApiKey = Boolean(req.apiKeyId);
+  const actor = (viaApiKey && req.apiKeyCreatedByUserId) || actorUserId(req);
   const kinds = [...new Set(violations.map((v) => v.kind))];
-  const { workspaceId, role } = await loadActorWorkspaceMember(req);
+  const { workspaceId, role } = viaApiKey
+    ? { workspaceId: await resolveWorkspaceIdForRequest(req), role: "api_key" }
+    : await loadActorWorkspaceMember(req);
   if (workspaceId) {
     await appendWorkspaceAuditLog({
       workspaceId,
@@ -436,7 +454,13 @@ export async function denyRestrictedPresellHtml(
       action: "presell.restricted_html_denied",
       resourceType: "presell",
       resourceId: args.presellId ?? null,
-      metadata: { operation: args.operation, role, kinds, count: violations.length },
+      metadata: {
+        operation: args.operation,
+        role,
+        kinds,
+        count: violations.length,
+        ...(viaApiKey ? { api_key_id: req.apiKeyId } : {}),
+      },
     });
   }
   console.warn(

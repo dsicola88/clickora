@@ -1095,6 +1095,8 @@ model ApiKey {
   lastUsedAt DateTime? @map("last_used_at")
   revokedAt  DateTime? @map("revoked_at")
   createdAt  DateTime  @default(now()) @map("created_at")
+  /** Actor que criou a chave (dono ou admin); null em chaves anteriores ao registo. */
+  createdByUserId String? @map("created_by_user_id")
 
   user User @relation(fields: [userId], references: [id], onDelete: Cascade)
 

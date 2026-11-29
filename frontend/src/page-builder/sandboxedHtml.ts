@@ -19,6 +19,11 @@ export const HTML_SANDBOX_ALLOW = "autoplay; encrypted-media; fullscreen; pictur
 
 export const HTML_FRAME_HEIGHT_MESSAGE = "clickora:html-frame-height";
 
+export const HTML_FRAME_EVENT_MESSAGE = "clickora:html-frame-event";
+
+/** CustomEvent no `window` da página-mãe, só emitido após validar a origem da mensagem do frame. */
+export const HTML_FRAME_DOM_EVENT = "clickora:html-frame-event";
+
 export const HTML_FRAME_MAX_HEIGHT = 20000;
 
 export function isHtmlWidgetSandboxEnabled(): boolean {
@@ -45,23 +50,77 @@ function heightReporterScript(frameId: string): string {
   );
 }
 
+export type SandboxFramePolicy = {
+  /** Pré-visualização do dono: CTAs/formulários para `/track/r|rot/` não navegam (cliques não contam). */
+  blockTrackNavigation?: boolean;
+};
+
+/**
+ * Os listeners de documento da página-mãe (eventos automáticos dos pixels, bloqueio de CTAs na
+ * pré-visualização) não vêem dentro do iframe — o frame reencaminha-os por postMessage.
+ * No `<head>` para registar antes dos listeners do HTML do utilizador.
+ */
+function eventBridgeScript(frameId: string, policy: SandboxFramePolicy): string {
+  const id = JSON.stringify(safeFrameId(frameId));
+  const type = JSON.stringify(HTML_FRAME_EVENT_MESSAGE);
+  const block = policy.blockTrackNavigation ? "true" : "false";
+  return (
+    "<script>(function(){" +
+    `var id=${id},type=${type},block=${block},TRACK=/\\/track\\/(r|rot)\\//i;` +
+    "function post(name,data){try{parent.postMessage({type:type,id:id,name:name,data:data},'*');}catch(e){}}" +
+    "function txt(s){s=String(s||'').trim().slice(0,80);return s||null;}" +
+    "document.addEventListener('click',function(e){var t=e.target;if(!t||!t.closest)return;" +
+    "var a=t.closest('a[href]');if(block&&a&&TRACK.test(a.getAttribute('href')||'')){e.preventDefault();post('cta_blocked',{});return;}" +
+    "var b=t.closest('button, a[role=\"button\"], a.btn, [data-track-click]');" +
+    "if(b)post('button_click',{button_text:txt(b.innerText),button_id:b.id||null,button_href:b.getAttribute('href')||null});},true);" +
+    "document.addEventListener('submit',function(e){var f=e.target;if(!f||!f.getAttribute)return;" +
+    "if(block&&TRACK.test(f.getAttribute('action')||'')){e.preventDefault();post('cta_blocked',{});return;}" +
+    "post('form_submit',{form_id:f.id||null,form_name:f.getAttribute('name')||null});},true);" +
+    "})();</script>"
+  );
+}
+
 const HEAD_BITS =
   '<meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">' +
   '<base target="_top"><style>html,body{margin:0;padding:0;}</style>';
 
 /** Documento completo para `srcdoc`, com alvo de navegação no topo e reporte de altura. */
-export function buildSandboxSrcDoc(code: string, frameId: string): string {
+export function buildSandboxSrcDoc(code: string, frameId: string, policy: SandboxFramePolicy = {}): string {
   const reporter = heightReporterScript(frameId);
+  const head = HEAD_BITS + eventBridgeScript(frameId, policy);
   const raw = code ?? "";
   if (/<html[\s>]/i.test(raw)) {
     let doc = raw;
-    if (/<head[^>]*>/i.test(doc)) doc = doc.replace(/<head[^>]*>/i, (m) => `${m}${HEAD_BITS}`);
-    else doc = doc.replace(/<html[^>]*>/i, (m) => `${m}<head>${HEAD_BITS}</head>`);
+    if (/<head[^>]*>/i.test(doc)) doc = doc.replace(/<head[^>]*>/i, (m) => `${m}${head}`);
+    else doc = doc.replace(/<html[^>]*>/i, (m) => `${m}<head>${head}</head>`);
     if (/<\/body>/i.test(doc)) doc = doc.replace(/<\/body>/i, `${reporter}</body>`);
     else doc = `${doc}${reporter}`;
     return /^\s*<!doctype/i.test(doc) ? doc : `<!doctype html>${doc}`;
   }
-  return `<!doctype html><html><head>${HEAD_BITS}</head><body>${raw}${reporter}</body></html>`;
+  return `<!doctype html><html><head>${head}</head><body>${raw}${reporter}</body></html>`;
+}
+
+export type FrameEventName = "button_click" | "form_submit" | "cta_blocked";
+
+const FRAME_EVENT_NAMES = new Set<FrameEventName>(["button_click", "form_submit", "cta_blocked"]);
+const FRAME_EVENT_KEYS = ["button_text", "button_id", "button_href", "form_id", "form_name"] as const;
+
+export function parseFrameEventMessage(
+  data: unknown,
+  frameId: string,
+): { name: FrameEventName; params: Record<string, string | null> } | null {
+  if (!data || typeof data !== "object") return null;
+  const d = data as { type?: unknown; id?: unknown; name?: unknown; data?: unknown };
+  if (d.type !== HTML_FRAME_EVENT_MESSAGE || d.id !== safeFrameId(frameId)) return null;
+  if (typeof d.name !== "string" || !FRAME_EVENT_NAMES.has(d.name as FrameEventName)) return null;
+  const raw = d.data && typeof d.data === "object" ? (d.data as Record<string, unknown>) : {};
+  const params: Record<string, string | null> = {};
+  for (const k of FRAME_EVENT_KEYS) {
+    if (!(k in raw)) continue;
+    const v = raw[k];
+    params[k] = typeof v === "string" ? v.slice(0, 200) : null;
+  }
+  return { name: d.name as FrameEventName, params };
 }
 
 /**

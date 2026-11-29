@@ -1,7 +1,7 @@
 import { Request, Response } from "express";
 import { z } from "zod";
 import { systemPrisma } from "../lib/prisma";
-import { billingUserId } from "../lib/requestContext";
+import { actorUserId, billingUserId } from "../lib/requestContext";
 import { generateApiKeyPlain, hashApiKey } from "../lib/apiKeys";
 import { normalizeApiKeyScopes } from "../lib/apiKeyScopes";
 import { denyIfCannotManageApiKeys } from "./workspace.controller";
@@ -59,6 +59,7 @@ export const apiKeysController = {
         keyPrefix: prefix,
         keyHash,
         scopes,
+        createdByUserId: actorUserId(req),
       },
     });
     res.status(201).json({

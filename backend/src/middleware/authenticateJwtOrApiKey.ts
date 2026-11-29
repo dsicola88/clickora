@@ -11,6 +11,8 @@ declare global {
     interface Request {
       user?: JwtPayload;
       apiKeyId?: string;
+      /** Quem criou a API key; null em chaves anteriores ao registo do criador. */
+      apiKeyCreatedByUserId?: string | null;
       authVia?: "jwt" | "api_key";
       /** Scopes da API key (vazio se JWT). */
       apiKeyScopes?: ApiKeyScope[];
@@ -72,6 +74,7 @@ export async function authenticateJwtOrApiKey(req: Request, res: Response, next:
       workspacePermissions: [],
     };
     req.apiKeyId = matched.id;
+    req.apiKeyCreatedByUserId = matched.createdByUserId ?? null;
     req.apiKeyScopes = scopes;
     req.authVia = "api_key";
     return next();

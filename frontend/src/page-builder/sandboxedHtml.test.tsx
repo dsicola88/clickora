@@ -1,6 +1,8 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { act, render } from "@testing-library/react";
 import {
+  HTML_FRAME_DOM_EVENT,
+  HTML_FRAME_EVENT_MESSAGE,
   HTML_FRAME_HEIGHT_MESSAGE,
   HTML_FRAME_MAX_HEIGHT,
   HTML_SANDBOX_FLAGS,
@@ -9,12 +11,15 @@ import {
   extractTrustedEmbeds,
   isHtmlWidgetSandboxEnabled,
   isTrustedEmbedSrc,
+  parseFrameEventMessage,
   parseFrameHeightMessage,
   safeFrameId,
 } from "./sandboxedHtml";
-import { SandboxedHtmlFrame } from "./widgets/SandboxedHtmlFrame";
+import { HtmlSandboxPolicyContext, SandboxedHtmlFrame } from "./widgets/SandboxedHtmlFrame";
 import { HtmlWidget } from "./widgets/HtmlWidget";
-import type { WidgetNode } from "./types";
+import { applyTrackingToDocument } from "./tracking";
+import { exportPageToHtml } from "./export-html";
+import type { PageDocument, WidgetNode } from "./types";
 
 const FORM = '<form action="/track/r/abc" method="get"><input name="email"><button>Go</button></form>';
 
@@ -128,6 +133,77 @@ describe("SandboxedHtmlFrame", () => {
       );
     });
     expect(frame.style.height).toBe("480px");
+  });
+});
+
+describe("ponte de eventos do sandbox", () => {
+  afterEach(() => vi.unstubAllEnvs());
+
+  it("script da ponte no <head>, antes do HTML do utilizador; bloqueio só com política", () => {
+    const doc = buildSandboxSrcDoc(FORM, "w1");
+    expect(doc.indexOf(HTML_FRAME_EVENT_MESSAGE)).toBeLessThan(doc.indexOf(FORM));
+    expect(doc.indexOf(HTML_FRAME_EVENT_MESSAGE)).toBeLessThan(doc.indexOf("</head>"));
+    expect(doc).toContain("block=false");
+    expect(buildSandboxSrcDoc(FORM, "w1", { blockTrackNavigation: true })).toContain("block=true");
+  });
+
+  it("parseFrameEventMessage valida tipo, id, nome e campos", () => {
+    const ok = parseFrameEventMessage(
+      { type: HTML_FRAME_EVENT_MESSAGE, id: "w1", name: "button_click", data: { button_text: "Comprar", evil: "x", button_id: 5 } },
+      "w1",
+    );
+    expect(ok).toEqual({ name: "button_click", params: { button_text: "Comprar", button_id: null } });
+    expect(parseFrameEventMessage({ type: HTML_FRAME_EVENT_MESSAGE, id: "w2", name: "button_click" }, "w1")).toBeNull();
+    expect(parseFrameEventMessage({ type: HTML_FRAME_EVENT_MESSAGE, id: "w1", name: "purchase" }, "w1")).toBeNull();
+    expect(parseFrameEventMessage({ type: "x", id: "w1", name: "form_submit" }, "w1")).toBeNull();
+  });
+
+  it("o frame só reencaminha eventos vindos do próprio iframe", () => {
+    const { container } = render(<SandboxedHtmlFrame code={FORM} frameId="w1" title="x" />);
+    const frame = container.querySelector("iframe")!;
+    const seen: unknown[] = [];
+    const onEv = (e: Event) => seen.push((e as CustomEvent).detail);
+    window.addEventListener(HTML_FRAME_DOM_EVENT, onEv);
+    const data = { type: HTML_FRAME_EVENT_MESSAGE, id: "w1", name: "form_submit", data: { form_id: "lead" } };
+    act(() => {
+      window.dispatchEvent(new MessageEvent("message", { data, source: window }));
+      window.dispatchEvent(new MessageEvent("message", { data, source: frame.contentWindow }));
+    });
+    window.removeEventListener(HTML_FRAME_DOM_EVENT, onEv);
+    expect(seen).toEqual([{ name: "form_submit", params: { form_id: "lead" } }]);
+  });
+
+  it("pré-visualização do dono: política bloqueia /track/r/ dentro do sandbox", () => {
+    const { container } = render(
+      <HtmlSandboxPolicyContext.Provider value={{ blockTrackNavigation: true }}>
+        <SandboxedHtmlFrame code={FORM} frameId="w1" title="x" />
+      </HtmlSandboxPolicyContext.Provider>,
+    );
+    expect(container.querySelector("iframe")!.getAttribute("srcdoc")).toContain("block=true");
+  });
+
+  it("eventos reencaminhados chegam aos pixels (dataLayer) respeitando as opções", () => {
+    window.dataLayer = [];
+    const cleanup = applyTrackingToDocument({ trackButtonClicks: true, trackFormSubmits: false });
+    window.dispatchEvent(new CustomEvent(HTML_FRAME_DOM_EVENT, { detail: { name: "button_click", params: { button_text: "Comprar" } } }));
+    window.dispatchEvent(new CustomEvent(HTML_FRAME_DOM_EVENT, { detail: { name: "form_submit", params: {} } }));
+    cleanup();
+    window.dispatchEvent(new CustomEvent(HTML_FRAME_DOM_EVENT, { detail: { name: "button_click", params: {} } }));
+    expect(window.dataLayer).toEqual([{ event: "button_click", button_text: "Comprar" }]);
+  });
+
+  it("HTML exportado com sandbox inclui o ajuste de altura; sem flag não", () => {
+    const doc = {
+      name: "x",
+      sections: [{ id: "s", styles: {}, columns: [{ id: "c", width: 100, styles: {}, widgets: [{ id: "w", type: "html", content: { code: FORM }, styles: {} }] }] }],
+    } as unknown as PageDocument;
+    vi.stubEnv("VITE_HTML_WIDGET_SANDBOX", "1");
+    const withFlag = exportPageToHtml(doc);
+    expect(withFlag).toContain("data-presell-html-sandbox");
+    expect(withFlag).toContain(`d.type!==${JSON.stringify(HTML_FRAME_HEIGHT_MESSAGE)}`);
+    expect(withFlag).toContain("fs[i].contentWindow!==e.source");
+    vi.stubEnv("VITE_HTML_WIDGET_SANDBOX", "");
+    expect(exportPageToHtml(doc)).not.toContain("contentWindow!==e.source");
   });
 });
 

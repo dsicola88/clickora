@@ -8,6 +8,7 @@ import { htmlLangForLocale, normalizePresellLocale } from "@/lib/presellUiString
 import { buildDocumentResponsiveCss } from "./builderPublicCss";
 import { normalizePageDocumentResponsive } from "./normalizeResponsive";
 import { resolvePageBackgroundStyle } from "./page-background";
+import { HTML_FRAME_HEIGHT_MESSAGE, HTML_FRAME_MAX_HEIGHT } from "./sandboxedHtml";
 
 /**
  * Build a fully self-contained HTML document for download or external hosting.
@@ -109,10 +110,14 @@ ${body}
 <script type="application/json" id="${EXPORTED_HTML_SCRIPT_ID}">
 ${embeddedDocJson}
 </script>
+${body.includes("data-presell-html-sandbox") ? SANDBOX_FRAME_HEIGHT_SCRIPT : ""}
 ${trackingBody}
 </body>
 </html>`;
 }
+
+/** Sem React no HTML exportado: ajusta a altura dos iframes sandbox (só mensagens do próprio iframe). */
+const SANDBOX_FRAME_HEIGHT_SCRIPT = `<script>(function(){window.addEventListener("message",function(e){var d=e.data;if(!d||d.type!==${JSON.stringify(HTML_FRAME_HEIGHT_MESSAGE)})return;var fs=document.querySelectorAll("iframe[data-presell-html-sandbox]");for(var i=0;i<fs.length;i++){if(fs[i].contentWindow!==e.source)continue;var h=Math.min(Math.ceil(Number(d.height)||0),${HTML_FRAME_MAX_HEIGHT});if(h>0)fs[i].style.height=h+"px";}});})();</script>`;
 
 function escapeHtml(s: string): string {
   return s

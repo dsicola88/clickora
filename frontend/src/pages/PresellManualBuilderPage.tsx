@@ -110,6 +110,8 @@ export default function PresellManualBuilderPage() {
   const { user } = useAuth();
   const tenantKey = tenantQueryKey(user);
   const canEditCustomHtml = userCanEditPresellCustomHtml(user);
+  const canEditCustomHtmlRef = useRef(canEditCustomHtml);
+  canEditCustomHtmlRef.current = canEditCustomHtml;
 
   useEffect(() => {
     useBuilder.setState({ canEditCustomHtml });
@@ -264,7 +266,13 @@ export default function PresellManualBuilderPage() {
         });
       }
       // HTML monolítico → expandir em blocos editáveis (títulos, imagens, botões, texto).
-      if (doc && isMonolithicHtmlFold(doc) && doc.settings?.htmlFoldMode !== "faithful") {
+      // Sem permissão de HTML não converte: os fragmentos gerados seriam HTML novo e o servidor recusaria a gravação.
+      if (
+        doc &&
+        canEditCustomHtmlRef.current &&
+        isMonolithicHtmlFold(doc) &&
+        doc.settings?.htmlFoldMode !== "faithful"
+      ) {
         const expanded = expandMonolithicHtmlDocument(doc);
         if (expanded !== doc) {
           doc = { ...expanded, settings: { ...expanded.settings, htmlFoldMode: "blocks" } };

@@ -187,8 +187,21 @@ describe("presell HTML só pelo dono: ligação nas rotas", () => {
   it("o gate deixa passar só o dono e regista a recusa na auditoria", () => {
     const start = workspace.indexOf("export async function denyRestrictedPresellHtml");
     const body = workspace.slice(start, start + 2000);
-    assert.match(body, /actor === billingUserId\(req\)\) return false/);
+    assert.match(body, /if \(await requestActsAsAccountOwner\(req\)\) return false/);
     assert.match(body, /presell\.restricted_html_denied/);
     assert.match(body, /presell_html_owner_only/);
+  });
+
+  it("API key só conta como dono se foi o dono a criá-la (admins não contornam pela API)", () => {
+    const start = workspace.indexOf("async function requestActsAsAccountOwner");
+    const body = workspace.slice(start, start + 900);
+    assert.match(body, /if \(actorUserId\(req\) !== owner\) return false/);
+    assert.match(body, /if \(!req\.apiKeyId\) return true/);
+    assert.match(body, /req\.apiKeyCreatedByUserId === owner/);
+    assert.match(body, /role: "admin"/);
+    const apiKeys = readFileSync(join(controllers, "apiKeys.controller.ts"), "utf8");
+    assert.match(apiKeys, /createdByUserId: actorUserId\(req\)/);
+    const auth = readFileSync(join(controllers, "..", "middleware", "authenticateJwtOrApiKey.ts"), "utf8");
+    assert.match(auth, /req\.apiKeyCreatedByUserId = matched\.createdByUserId \?\? null/);
   });
 });

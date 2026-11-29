@@ -1,12 +1,17 @@
-import { useEffect, useMemo, useRef, useState, type CSSProperties } from "react";
+import { createContext, useContext, useEffect, useMemo, useRef, useState, type CSSProperties } from "react";
 import {
+  HTML_FRAME_DOM_EVENT,
   HTML_SANDBOX_ALLOW,
   HTML_SANDBOX_FLAGS,
   TRUSTED_EMBED_SANDBOX,
   buildSandboxSrcDoc,
+  parseFrameEventMessage,
   parseFrameHeightMessage,
+  type SandboxFramePolicy,
   type TrustedEmbed,
 } from "../sandboxedHtml";
+
+export const HtmlSandboxPolicyContext = createContext<SandboxFramePolicy>({});
 
 /** Embeds de vídeo/mapas confiáveis, responsivos, fora do sandbox opaco (ver `extractTrustedEmbeds`). */
 export function TrustedEmbedFrames({ embeds, interactive = true }: { embeds: TrustedEmbed[]; interactive?: boolean }) {
@@ -60,13 +65,22 @@ export function SandboxedHtmlFrame({
 }) {
   const ref = useRef<HTMLIFrameElement>(null);
   const [height, setHeight] = useState<number | null>(null);
-  const srcDoc = useMemo(() => buildSandboxSrcDoc(code, frameId), [code, frameId]);
+  const { blockTrackNavigation } = useContext(HtmlSandboxPolicyContext);
+  const srcDoc = useMemo(
+    () => buildSandboxSrcDoc(code, frameId, { blockTrackNavigation }),
+    [code, frameId, blockTrackNavigation],
+  );
 
   useEffect(() => {
     const onMessage = (event: MessageEvent) => {
       if (!ref.current || event.source !== ref.current.contentWindow) return;
       const next = parseFrameHeightMessage(event.data, frameId);
-      if (next !== null) setHeight(next);
+      if (next !== null) {
+        setHeight(next);
+        return;
+      }
+      const ev = parseFrameEventMessage(event.data, frameId);
+      if (ev) window.dispatchEvent(new CustomEvent(HTML_FRAME_DOM_EVENT, { detail: ev }));
     };
     window.addEventListener("message", onMessage);
     return () => window.removeEventListener("message", onMessage);

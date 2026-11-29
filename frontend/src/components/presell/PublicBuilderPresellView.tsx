@@ -104,7 +104,7 @@ export function PublicBuilderPresellView({
       data-interaction-locked={interactionLocked ? "1" : undefined}
       className={
         interactionLocked
-          ? "[&_a:not([data-clickora-cookie-allow-offer])]:pointer-events-none [&_a:not([data-clickora-cookie-allow-offer])]:opacity-50 [&_button:not([data-testid=presell-cookie-allow]):not([data-testid=presell-cookie-close])]:pointer-events-none [&_button:not([data-testid=presell-cookie-allow]):not([data-testid=presell-cookie-close])]:opacity-50"
+          ? "[&_a:not([data-clickora-cookie-allow-offer])]:pointer-events-none [&_a:not([data-clickora-cookie-allow-offer])]:opacity-50 [&_button:not([data-testid=presell-cookie-allow]):not([data-testid=presell-cookie-close])]:pointer-events-none [&_button:not([data-testid=presell-cookie-allow]):not([data-testid=presell-cookie-close])]:opacity-50 [&_iframe[data-presell-html-sandbox]]:pointer-events-none [&_iframe[data-presell-html-sandbox]]:opacity-50"
           : "[&_[data-presell-portal-photo]_img]:object-contain [&_[data-clickora-offer-primary='1']]:hover:brightness-105 [&_[data-clickora-offer-primary='1']]:active:scale-[0.99]"
       }
     >
