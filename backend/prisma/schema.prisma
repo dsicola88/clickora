@@ -674,7 +674,7 @@ model Offer {
   isActive            Boolean               @default(true) @map("is_active")
   metadata            Json?
   createdAt           DateTime              @default(now()) @map("created_at")
-  updatedAt           DateTime              @updatedAt @map("updated_at")
+  updatedAt           DateTime              @default(now()) @updatedAt @map("updated_at")
 
   user               User                 @relation(fields: [userId], references: [id], onDelete: Cascade)
   presellPages       PresellPage[]
@@ -698,7 +698,7 @@ model PresellDomainBinding {
   isActive       Boolean           @default(true) @map("is_active")
   lastUsedAt     DateTime?         @map("last_used_at")
   createdAt      DateTime          @default(now()) @map("created_at")
-  updatedAt      DateTime          @updatedAt @map("updated_at")
+  updatedAt      DateTime          @default(now()) @updatedAt @map("updated_at")
 
   user         User         @relation(fields: [userId], references: [id], onDelete: Cascade)
   presell      PresellPage  @relation(fields: [presellId], references: [id], onDelete: Cascade)
@@ -720,7 +720,7 @@ model OfferDomainBinding {
   priority       Int               @default(100)
   isActive       Boolean           @default(true) @map("is_active")
   createdAt      DateTime          @default(now()) @map("created_at")
-  updatedAt      DateTime          @updatedAt @map("updated_at")
+  updatedAt      DateTime          @default(now()) @updatedAt @map("updated_at")
 
   user         User         @relation(fields: [userId], references: [id], onDelete: Cascade)
   offer        Offer        @relation(fields: [offerId], references: [id], onDelete: Cascade)
@@ -957,17 +957,17 @@ model ConversionSyncJob {
   conversionId String    @map("conversion_id")
   userId       String    @map("user_id")
   /** google_ads | meta_capi | tiktok_events */
-  channel      String    @db.VarChar(32)
+  channel      String
   /** pending | processing | sent | failed | dead | skipped */
-  status       String    @default("pending") @db.VarChar(24)
+  status       String    @default("pending")
   attempts     Int       @default(0)
   maxAttempts  Int       @default(5) @map("max_attempts")
   runAfter     DateTime  @default(now()) @map("run_after")
   leaseOwner   String?   @map("lease_owner")
   leaseUntil   DateTime? @map("lease_until")
-  lastError    String?   @map("last_error") @db.VarChar(500)
+  lastError    String?   @map("last_error")
   createdAt    DateTime  @default(now()) @map("created_at")
-  updatedAt    DateTime  @updatedAt @map("updated_at")
+  updatedAt    DateTime  @default(now()) @updatedAt @map("updated_at")
 
   conversion Conversion @relation(fields: [conversionId], references: [id], onDelete: Cascade)
   user       User       @relation(fields: [userId], references: [id], onDelete: Cascade)
@@ -1077,7 +1077,7 @@ model TenantBranding {
   primaryColor   String?  @map("primary_color") @db.VarChar(32)
   accentColor    String?  @map("accent_color") @db.VarChar(32)
   hidePoweredBy  Boolean  @default(true) @map("hide_powered_by")
-  updatedAt      DateTime @updatedAt @map("updated_at")
+  updatedAt      DateTime @default(now()) @updatedAt @map("updated_at")
 
   user User @relation(fields: [userId], references: [id], onDelete: Cascade)
 
@@ -1161,7 +1161,7 @@ model AcademyLesson {
   sortOrder      Int      @default(0) @map("sort_order")
   published      Boolean  @default(false)
   createdAt      DateTime @default(now()) @map("created_at")
-  updatedAt      DateTime @updatedAt @map("updated_at")
+  updatedAt      DateTime @default(now()) @updatedAt @map("updated_at")
 
   @@index([published, moduleName, sortOrder], map: "academy_lessons_published_module_name_sort_order_idx")
   @@map("academy_lessons")
