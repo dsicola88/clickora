@@ -11,6 +11,7 @@ const textareaCls = `${inputCls} min-h-[80px] resize-y`;
 
 export function TrackingModal({ open, onClose }: { open: boolean; onClose: () => void }) {
   const { t } = useAppLocale();
+  const canEditCustomHtml = useBuilder((s) => s.canEditCustomHtml);
   const doc = useBuilder((s) => s.doc);
   const updateTracking = useBuilder((s) => s.updateTracking);
 
@@ -133,6 +134,8 @@ export function TrackingModal({ open, onClose }: { open: boolean; onClose: () =>
                 onChange={(e) => set("customHeadCode", e.target.value || undefined)}
                 className={textareaCls}
                 placeholder={t("pages.pageBuilder.tracking.headPlaceholder")}
+                disabled={!canEditCustomHtml}
+                readOnly={!canEditCustomHtml}
               />
             </div>
             <div>
@@ -142,8 +145,13 @@ export function TrackingModal({ open, onClose }: { open: boolean; onClose: () =>
                 onChange={(e) => set("customBodyCode", e.target.value || undefined)}
                 className={textareaCls}
                 placeholder={t("pages.pageBuilder.tracking.bodyPlaceholder")}
+                disabled={!canEditCustomHtml}
+                readOnly={!canEditCustomHtml}
               />
             </div>
+            {!canEditCustomHtml ? (
+              <p className="text-[11px] text-editor-fg-muted">{t("pages.pageBuilder.customHtmlOwnerOnly")}</p>
+            ) : null}
             <p className="text-[11px] text-editor-fg-muted">
               {t("pages.pageBuilder.tracking.warning")}
             </p>

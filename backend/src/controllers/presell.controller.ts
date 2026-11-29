@@ -38,7 +38,7 @@ import { importPresellFromProductUrl } from "../lib/presellImporter";
 import { mergeAccountPixelsIntoSettings } from "../lib/accountPixelsMerge";
 import { billingUserId } from "../lib/requestContext";
 import { assertCanCreatePresellPages } from "../lib/presellPageLimits";
-import { denyIfCannotWritePresells } from "./workspace.controller";
+import { denyIfCannotWritePresells, denyRestrictedPresellHtml } from "./workspace.controller";
 import { resolvePublicFooterBranding } from "../lib/publicFooterBranding";
 import { enforceTrackingRules } from "../lib/trackGuard";
 import { preferredTrackApiBaseForUser, sameOriginTrackApiBase } from "../lib/publicApiBase";
@@ -760,6 +760,16 @@ export const presellController = {
       recordCreateStage("02_validate", Date.now() - tValidate);
       if (!parsed.success) return res.status(400).json({ error: "Dados inválidos", details: parsed.error.flatten() });
 
+      if (
+        await denyRestrictedPresellHtml(req, res, {
+          operation: "create",
+          next: { content: parsed.data.content, settings: parsed.data.settings, tracking: parsed.data.tracking },
+          previous: null,
+        })
+      ) {
+        return;
+      }
+
       const userId = billingUserId(req);
 
       // Domínio + quota + identidade do operador em paralelo (caminho crítico).
@@ -957,6 +967,22 @@ export const presellController = {
       where: { id: req.params.id, userId },
     });
     if (!page) return res.status(404).json({ error: "Página não encontrada" });
+
+    const bodyBlob = (v: unknown) => (v && typeof v === "object" && !Array.isArray(v) ? v : undefined);
+    if (
+      await denyRestrictedPresellHtml(req, res, {
+        operation: "update",
+        presellId: page.id,
+        next: {
+          content: bodyBlob(req.body.content),
+          settings: bodyBlob(req.body.settings),
+          tracking: bodyBlob(req.body.tracking),
+        },
+        previous: { content: page.content, settings: page.settings, tracking: page.tracking },
+      })
+    ) {
+      return;
+    }
 
     let nextContent: Record<string, unknown> | undefined;
     let mirrorRehosted = 0;
@@ -1183,6 +1209,17 @@ export const presellController = {
       where: { id: req.params.id, userId },
     });
     if (!page) return res.status(404).json({ error: "Página não encontrada" });
+
+    if (
+      await denyRestrictedPresellHtml(req, res, {
+        operation: "duplicate",
+        presellId: page.id,
+        next: { content: page.content || {}, settings: page.settings || {}, tracking: page.tracking || {} },
+        previous: null,
+      })
+    ) {
+      return;
+    }
 
     const pageLimit = await assertCanCreatePresellPages(userId, 1);
     if (!pageLimit.ok) {

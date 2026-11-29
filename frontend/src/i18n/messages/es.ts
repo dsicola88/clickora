@@ -4159,6 +4159,7 @@ export const es = {
       "footerTracking": "Tracking y medición",
     },
     "pageBuilder": {
+      "customHtmlOwnerOnly": "Solo el propietario de la cuenta puede crear o editar HTML personalizado y código de seguimiento. El contenido existente se conserva.",
       "section": "Sección",
       "column": "Columna",
       "columnN": "Columna {n}",

@@ -4212,6 +4212,7 @@ export const en = {
       footerTracking: "Tracking and measurement",
     },
     pageBuilder: {
+      customHtmlOwnerOnly: "Only the account owner can create or edit custom HTML and tracking code. Existing content is kept as is.",
       section: "Section",
       column: "Column",
       columnN: "Column {n}",

@@ -27,7 +27,7 @@ import { PresellBuilderEmbedProvider } from "@/contexts/PresellBuilderEmbedConte
 import { useAuth } from "@/contexts/AuthContext";
 import { resolveTrackApiBaseForPanelEmbed } from "@/lib/apiOrigin";
 import { tenantQueryKey } from "@/lib/tenantQueryKey";
-import { userCanWritePresells } from "@/lib/workspaceCapabilities";
+import { userCanEditPresellCustomHtml, userCanWritePresells } from "@/lib/workspaceCapabilities";
 import { buildClickoraEmbedScriptHtml } from "@/lib/clickoraEmbedScript";
 import { mergeClickoraTrackingIntoHeader } from "@/lib/presellTrackingMerge";
 import { computePresellTrackingHealth } from "@/lib/presellTrackingHealth";
@@ -109,6 +109,12 @@ export default function PresellManualBuilderPage() {
   const queryClient = useQueryClient();
   const { user } = useAuth();
   const tenantKey = tenantQueryKey(user);
+  const canEditCustomHtml = userCanEditPresellCustomHtml(user);
+
+  useEffect(() => {
+    useBuilder.setState({ canEditCustomHtml });
+    return () => useBuilder.setState({ canEditCustomHtml: true });
+  }, [canEditCustomHtml]);
 
   const [editorReady, setEditorReady] = useState(false);
   const [slugDraft, setSlugDraft] = useState("");

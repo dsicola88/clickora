@@ -15,6 +15,8 @@ import { Switch } from "@/components/ui/switch";
 import { Textarea } from "@/components/ui/textarea";
 import { toast } from "sonner";
 import { useAppLocale } from "@/i18n/AppLocaleProvider";
+import { useAuth } from "@/contexts/AuthContext";
+import { userCanEditPresellCustomHtml } from "@/lib/workspaceCapabilities";
 import { CONSENT_MARKET_COUNTRY_OPTIONS } from "@/lib/consentMarketPolicy";
 import { cn } from "@/lib/utils";
 import type { PresellConfigSettings } from "@/lib/presellConfigDefaults";
@@ -49,6 +51,8 @@ export function PresellAdvancedTrackingCollapsible({
   triggerLabel,
 }: Props) {
   const { t } = useAppLocale();
+  const { user } = useAuth();
+  const canEditCustomCode = userCanEditPresellCustomHtml(user);
   const resolvedTrigger = triggerLabel ?? t("pages.presells.advanced.triggerDefault");
   const [copiedTrackingScript, setCopiedTrackingScript] = useState(false);
   const isEditor = surface === "editor";
@@ -352,6 +356,7 @@ export function PresellAdvancedTrackingCollapsible({
                     rows={7}
                     placeholder={t("pages.presells.advanced.fullScriptPlaceholder")}
                     value={String(configSettings.conversionTrackingScript ?? "")}
+                    disabled={!canEditCustomCode}
                     onChange={(e) =>
                       setConfigSettings((p) => ({ ...p, conversionTrackingScript: e.target.value }))
                     }
@@ -372,6 +377,11 @@ export function PresellAdvancedTrackingCollapsible({
                 <p className={cn("text-xs mt-1", isEditor ? "text-editor-fg-muted" : "text-muted-foreground")}>
                   {t("pages.presells.advanced.scriptsHint")}
                 </p>
+                {!canEditCustomCode ? (
+                  <p className={cn("text-xs mt-2 font-medium", isEditor ? "text-editor-fg" : "text-card-foreground")}>
+                    {t("pages.pageBuilder.customHtmlOwnerOnly")}
+                  </p>
+                ) : null}
               </div>
 
               {String(configSettings.adPixelsMode ?? "auto").toLowerCase() !== "manual" ? (
@@ -391,6 +401,7 @@ export function PresellAdvancedTrackingCollapsible({
                     rows={3}
                     placeholder={t("pages.presells.advanced.extraConvPlaceholder")}
                     value={String(configSettings.conversionTrackingScript ?? "")}
+                    disabled={!canEditCustomCode}
                     onChange={(e) =>
                       setConfigSettings((p) => ({ ...p, conversionTrackingScript: e.target.value }))
                     }
@@ -463,6 +474,7 @@ export function PresellAdvancedTrackingCollapsible({
                     rows={3}
                     placeholder={`<script src="…/track/v2/trk.min.js" data-id="…"></script>`}
                     value={String(configSettings.headerCode ?? "")}
+                    disabled={!canEditCustomCode}
                     onChange={(e) => setConfigSettings((p) => ({ ...p, headerCode: e.target.value }))}
                     className={cn(
                       "font-mono text-xs min-h-[4.5rem]",
@@ -478,6 +490,7 @@ export function PresellAdvancedTrackingCollapsible({
                   rows={2}
                   placeholder={t("pages.presells.advanced.bodyPlaceholder")}
                   value={String(configSettings.bodyCode ?? "")}
+                  disabled={!canEditCustomCode}
                   onChange={(e) => setConfigSettings((p) => ({ ...p, bodyCode: e.target.value }))}
                   className={cn(
                     "font-mono text-xs min-h-[3.5rem]",
@@ -492,6 +505,7 @@ export function PresellAdvancedTrackingCollapsible({
                   rows={3}
                   placeholder={t("pages.presells.advanced.footerPlaceholder")}
                   value={String(configSettings.footerCode ?? "")}
+                  disabled={!canEditCustomCode}
                   onChange={(e) => setConfigSettings((p) => ({ ...p, footerCode: e.target.value }))}
                   className={cn(
                     "font-mono text-xs min-h-[4.5rem]",

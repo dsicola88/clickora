@@ -3,7 +3,7 @@ import { z } from "zod";
 import type { Prisma } from "@prisma/client";
 import prisma, { systemPrisma } from "../lib/prisma";
 import { billingUserId, actorUserId } from "../lib/requestContext";
-import { denyIfCannotWritePresells } from "./workspace.controller";
+import { denyIfCannotWritePresells, denyRestrictedPresellHtml } from "./workspace.controller";
 import { assertPresellAiQuotaAvailable } from "../lib/presellAiQuota";
 import { assertCanCreatePresellPages } from "../lib/presellPageLimits";
 import {
@@ -27,6 +27,16 @@ function slugifyPack(base: string, suffix: string): string {
     .slice(0, 48);
   return `${root || "presell"}-${suffix}-${Date.now().toString(36).slice(-4)}`;
 }
+
+/** Documentos da base que as variantes não herdam (espelho e builder). */
+const VARIANT_SHARED_DOC_KEYS = [
+  "importMirrorSrcDoc",
+  "import_mirror_src_doc",
+  "pageDocument",
+  "page_document",
+  "workingDocument",
+  "publishedDocument",
+] as const;
 
 function applyCopyToContent(
   content: Record<string, unknown>,
@@ -65,12 +75,7 @@ function applyCopyToContent(
   if (options.isolateVariant) {
     // Variantes do pacote: texto distinto — sem espelho/pageDocument partilhado da base
     // (senão landing/review/advertorial ficam iguais no /l/ e na SPA).
-    delete next.importMirrorSrcDoc;
-    delete next.import_mirror_src_doc;
-    delete next.pageDocument;
-    delete next.page_document;
-    delete next.workingDocument;
-    delete next.publishedDocument;
+    for (const key of VARIANT_SHARED_DOC_KEYS) delete next[key];
   }
   return next;
 }
@@ -321,6 +326,19 @@ export const presellAiController = {
     const userId = billingUserId(req);
     const base = await prisma.presellPage.findFirst({ where: { id: req.params.id, userId } });
     if (!base) return res.status(404).json({ error: "Página não encontrada" });
+
+    const variantBaseContent = { ...asContent(base.content) };
+    for (const key of VARIANT_SHARED_DOC_KEYS) delete variantBaseContent[key];
+    if (
+      await denyRestrictedPresellHtml(req, res, {
+        operation: "variant_pack",
+        presellId: base.id,
+        next: { content: variantBaseContent, settings: base.settings || {}, tracking: base.tracking || {} },
+        previous: null,
+      })
+    ) {
+      return;
+    }
 
     // Pack cria até 2 irmãs (os ângulos ≠ tipo da base); a base só é actualizada.
     const siblingCreates = (["tsl", "review", "advertorial"] as const).filter((t) => t !== base.type).length;

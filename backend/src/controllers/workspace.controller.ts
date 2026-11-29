@@ -2,7 +2,8 @@ import type { Request, Response } from "express";
 import { z } from "zod";
 import { Prisma, WorkspaceRole } from "@prisma/client";
 import { systemPrisma } from "../lib/prisma";
-import { actorUserId } from "../lib/requestContext";
+import { actorUserId, billingUserId } from "../lib/requestContext";
+import { findRestrictedHtmlChanges, type RestrictedHtmlBlobs } from "../lib/presellHtmlPolicy";
 import { appendWorkspaceAuditLog } from "../lib/workspaceAudit";
 import {
   parseExtraPermissions,
@@ -404,6 +405,51 @@ export async function denyIfCannotWritePresells(req: Request, res: Response): Pr
     return true;
   }
   return false;
+}
+
+/**
+ * HTML personalizado em presells (widgets HTML, código personalizado, espelhos, conteúdo ativo) só pelo
+ * dono da conta. Admins e membros com permissão de presells mantêm o que existe, mas não o introduzem
+ * nem alteram. Chamar depois de `denyIfCannotWritePresells`.
+ */
+export async function denyRestrictedPresellHtml(
+  req: Request,
+  res: Response,
+  args: {
+    operation: "create" | "update" | "duplicate" | "variant_pack";
+    presellId?: string | null;
+    next: RestrictedHtmlBlobs;
+    previous: RestrictedHtmlBlobs | null;
+  },
+): Promise<boolean> {
+  const actor = actorUserId(req);
+  if (actor === billingUserId(req)) return false;
+  const violations = findRestrictedHtmlChanges(args.next, args.previous);
+  if (violations.length === 0) return false;
+
+  const kinds = [...new Set(violations.map((v) => v.kind))];
+  const { workspaceId, role } = await loadActorWorkspaceMember(req);
+  if (workspaceId) {
+    await appendWorkspaceAuditLog({
+      workspaceId,
+      actorUserId: actor,
+      action: "presell.restricted_html_denied",
+      resourceType: "presell",
+      resourceId: args.presellId ?? null,
+      metadata: { operation: args.operation, role, kinds, count: violations.length },
+    });
+  }
+  console.warn(
+    "[presell-html-policy] denied",
+    JSON.stringify({ operation: args.operation, actor, role, kinds, presell_id: args.presellId ?? null }),
+  );
+  res.status(403).json({
+    error:
+      "Só o dono da conta pode criar ou alterar HTML personalizado (widgets HTML, código personalizado e páginas espelhadas).",
+    code: "presell_html_owner_only",
+    kinds,
+  });
+  return true;
 }
 
 export async function denyIfCannotWriteIntegrations(req: Request, res: Response): Promise<boolean> {

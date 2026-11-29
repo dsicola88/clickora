@@ -43,6 +43,8 @@ interface BuilderState {
   preview: boolean;
   /** Painel «Estrutura» (árvore) entre canvas e propriedades. */
   structurePanelOpen: boolean;
+  /** HTML personalizado (widget HTML, código de tracking) editável: só o dono da conta (servidor recusa o resto). */
+  canEditCustomHtml: boolean;
   history: PageDocument[];
   historyLabels: string[];
   future: PageDocument[];
@@ -234,6 +236,7 @@ export const useBuilder = create<BuilderState>((set, get) => {
     device: "desktop",
     preview: false,
     structurePanelOpen: false,
+    canEditCustomHtml: true,
     history: [],
     historyLabels: [],
     future: [],

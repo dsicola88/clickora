@@ -514,6 +514,16 @@ function WidgetContentTab({
 }) {
   const c = widget.content;
   const { t } = useAppLocale();
+  const canEditCustomHtml = useBuilder((s) => s.canEditCustomHtml);
+  if (widget.type === "html" && !canEditCustomHtml) {
+    return (
+      <Section title={t("pages.pageBuilder.widgets.content.advancedHtml")}>
+        <p className="rounded-md border border-dashed border-editor-border bg-editor-panel/50 px-2 py-2 text-[11px] leading-relaxed text-editor-fg-muted">
+          {t("pages.pageBuilder.customHtmlOwnerOnly")}
+        </p>
+      </Section>
+    );
+  }
   switch (widget.type) {
     case "heading":
       return (

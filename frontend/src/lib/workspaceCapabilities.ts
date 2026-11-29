@@ -47,6 +47,12 @@ export function userCanWriteCampaigns(user: User | null | undefined): boolean {
   return r === "owner" || r === "admin" || r === "member";
 }
 
+/** Igual a `denyRestrictedPresellHtml` no servidor: HTML personalizado só pelo dono da conta. */
+export function userCanEditPresellCustomHtml(user: User | null | undefined): boolean {
+  if (!user) return false;
+  return !user.tenant_user_id || user.tenant_user_id === user.id;
+}
+
 /** Igual a `workspaceCanManageApiKeys` no servidor. */
 export function userCanManageApiKeys(user: User | null | undefined): boolean {
   if (!user) return false;

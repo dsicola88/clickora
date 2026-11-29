@@ -4159,6 +4159,7 @@ export const ptBR = {
       "footerTracking": "Tracking e rastreamento",
     },
     "pageBuilder": {
+      "customHtmlOwnerOnly": "Somente o dono da conta pode criar ou editar HTML personalizado e código de rastreamento. O conteúdo existente é mantido.",
       "section": "Seção",
       "column": "Coluna",
       "columnN": "Coluna {n}",

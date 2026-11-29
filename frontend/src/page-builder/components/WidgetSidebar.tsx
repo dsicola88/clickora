@@ -16,8 +16,10 @@ export function WidgetSidebar() {
   const [query, setQuery] = useState("");
   const [category, setCategory] = useState<(typeof WIDGET_CATEGORIES)[number]["id"]>("basic");
   const insertPaletteWidget = useBuilder((s) => s.insertPaletteWidget);
+  const canEditCustomHtml = useBuilder((s) => s.canEditCustomHtml);
   const nameOf = (w: WidgetDefinition) => t(WIDGET_NAME_KEY[w.type]);
   const filtered = WIDGET_LIST.filter((w) => {
+    if (w.type === "html" && !canEditCustomHtml) return false;
     const matchesQuery = !query || nameOf(w).toLowerCase().includes(query.toLowerCase());
     const matchesCategory = query ? true : w.category === category;
     return matchesQuery && matchesCategory;
