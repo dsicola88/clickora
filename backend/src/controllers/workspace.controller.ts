@@ -400,6 +400,18 @@ export async function denyIfCannotWriteCampaigns(req: Request, res: Response): P
   return false;
 }
 
+/** Domínios servem as Final URLs do Ads: apagar/promover um domínio parte campanhas ao vivo. */
+export async function denyIfCannotWriteDomains(req: Request, res: Response): Promise<boolean> {
+  const wid = await resolveWorkspaceIdForRequest(req);
+  if (!wid) return false;
+  const { role } = await loadActorWorkspaceMember(req);
+  if (!workspaceCanManageApiKeys(role)) {
+    res.status(403).json({ error: "Só o dono ou admin do workspace pode alterar domínios." });
+    return true;
+  }
+  return false;
+}
+
 export async function denyIfCannotManageApiKeys(req: Request, res: Response): Promise<boolean> {
   const wid = await resolveWorkspaceIdForRequest(req);
   if (!wid) return false;

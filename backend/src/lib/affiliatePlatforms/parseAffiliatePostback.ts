@@ -607,7 +607,45 @@ function fingerprint(flat: Record<string, string>, body: unknown): string | null
   return null;
 }
 
+/** `{ORDERID}`, `[SUBID]`, `%%sid%%`, `#TID#`, `${x}`, `{{x}}` — macro que a rede não substituiu. */
+const UNRESOLVED_MACRO_RE =
+  /^\s*(?:\{\{?\s*[A-Za-z_][\w. -]{0,63}\}?\}|\[\[?[A-Za-z_][\w. -]{0,63}\]?\]|%%?[A-Za-z_][\w.-]{0,63}%%?|#[A-Za-z_][\w.-]{0,63}#|\$\{[A-Za-z_][\w.-]{0,63}\})\s*$/;
+
+export function isUnresolvedMacro(value: string | null | undefined): boolean {
+  return typeof value === "string" && UNRESOLVED_MACRO_RE.test(value);
+}
+
+/**
+ * Macros por resolver nunca contam como dados: «Test» da rede com `{ORDERID}` criava uma venda
+ * aprovada e, pela chave única `externalOrderId`, engolia depois as vendas reais.
+ */
 export function parseAffiliatePostback(input: {
+  platform?: string | null;
+  flat: Record<string, string>;
+  body?: unknown;
+}): ParsedAffiliatePostback {
+  const flat: Record<string, string> = {};
+  let macros = 0;
+  for (const [k, v] of Object.entries(input.flat)) {
+    if (isUnresolvedMacro(v)) {
+      macros += 1;
+      continue;
+    }
+    flat[k] = v;
+  }
+  const parsed = parseAffiliatePostbackRaw({ ...input, flat });
+  const kind = parsed.outcome.kind;
+  const saleLike = kind === "approved" || kind === "pending" || kind === "refund" || kind === "chargeback";
+  if (saleLike && !parsed.externalId && !parsed.networkOrderId && !parsed.clickId && parsed.amount == null) {
+    return {
+      ...parsed,
+      outcome: { kind: "ignore", reason: macros > 0 ? "macros_por_resolver" : "sem_dados_da_venda" },
+    };
+  }
+  return parsed;
+}
+
+function parseAffiliatePostbackRaw(input: {
   platform?: string | null;
   flat: Record<string, string>;
   body?: unknown;
@@ -660,6 +698,19 @@ export function refundTransactionIds(metadata: unknown): string[] {
   const raw = (metadata as Record<string, unknown>).refund_transaction_ids;
   if (!Array.isArray(raw)) return [];
   return raw.filter((id): id is string => typeof id === "string" && id.length > 0);
+}
+
+/**
+ * Chave de idempotência do evento de reembolso. Várias redes (ClickBank, BuyGoods) reutilizam o id da
+ * venda em cada evento: só o id faria um chargeback a seguir a um reembolso parcial parecer repetido.
+ */
+export function refundEventKey(
+  txnId: string | null,
+  kind: "refund" | "chargeback",
+  amount: { toString(): string } | number | null | undefined,
+): string | null {
+  if (!txnId) return null;
+  return `${txnId}#${kind}:${amount != null ? amount.toString() : "full"}`;
 }
 
 /** Acrescenta o id deste evento de reembolso sem apagar os anteriores. */

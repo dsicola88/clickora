@@ -15,6 +15,7 @@ import {
   metadataWithRefundTxn,
   parseAffiliatePostback,
   redactAffiliateFlat,
+  refundEventKey,
   refundTransactionIds,
 } from "../lib/affiliatePlatforms/parseAffiliatePostback";
 import { recordAffiliateFunnelStep } from "../lib/funnelStepEvent";
@@ -387,11 +388,19 @@ export const integrationsController = {
           ]
         : [];
 
-      if (externalOrderId) {
+      const refundKind = parsed.outcome.kind === "chargeback" ? "chargeback" : "refund";
+      const refundKey = refundEventKey(externalOrderId, refundKind, amount);
+      if (externalOrderId && refundKey) {
         const priorTxn = await systemPrisma.conversion.findFirst({
           where: {
             userId: user!.id,
-            metadata: { path: ["refund_transaction_ids"], array_contains: externalOrderId },
+            OR: [
+              { metadata: { path: ["refund_transaction_ids"], array_contains: refundKey } },
+              {
+                metadata: { path: ["refund_transaction_ids"], array_contains: externalOrderId },
+                OR: [{ externalOrderId: null }, { externalOrderId: { not: externalOrderId } }],
+              },
+            ],
           },
         });
         if (priorTxn) {
@@ -469,11 +478,17 @@ export const integrationsController = {
         }
       }
       if (!existing) return "refund_not_found";
-      if (existing.status === "refunded" || (externalOrderId && refundTransactionIds(existing.metadata).includes(externalOrderId))) {
+      const seenRefundIds = refundTransactionIds(existing.metadata);
+      if (
+        existing.status === "refunded" ||
+        (refundKey && seenRefundIds.includes(refundKey)) ||
+        (externalOrderId &&
+          externalOrderId !== existing.externalOrderId &&
+          seenRefundIds.includes(externalOrderId))
+      ) {
         remember(existing);
         return "already_refunded";
       }
-      const refundKind = parsed.outcome.kind === "chargeback" ? "chargeback" : "refund";
       const adjustment = classifyRefundAdjustment({
         kind: refundKind,
         existingAmount: existing.amount != null ? Number(existing.amount) : null,
@@ -494,7 +509,7 @@ export const integrationsController = {
                 partial_refund_amount: amount.toString(),
                 previous_amount: prev,
               },
-              externalOrderId,
+              refundKey,
             ) as Prisma.InputJsonValue,
           },
         });
@@ -525,7 +540,7 @@ export const integrationsController = {
                 ...baseMeta,
                 refunded_at: new Date().toISOString(),
               },
-              externalOrderId,
+              refundKey,
             ) as Prisma.InputJsonValue,
           },
         });
@@ -549,7 +564,7 @@ export const integrationsController = {
                 refund_kind: refundKind,
                 refund_amount: amount != null ? amount.toString() : null,
               },
-              externalOrderId,
+              refundKey,
             ) as Prisma.InputJsonValue,
           },
         }),

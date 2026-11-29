@@ -48,3 +48,29 @@ test("respondSessionAuthError: falha de BD → 503 sem terminar a sessão", () =
     console.error = original;
   }
 });
+
+test("token de postback (URL colada nas redes) nunca autentica a API", async () => {
+  const { createPostbackToken } = await import("../lib/postbackToken");
+  const { authenticate } = await import("./authenticate");
+  const token = createPostbackToken("00000000-0000-4000-8000-000000000001");
+  assert.ok(token);
+  const { res, out } = fakeRes();
+  let nextCalled = false;
+  await authenticate(
+    { headers: { authorization: `Bearer ${token}` } } as never,
+    res,
+    () => {
+      nextCalled = true;
+    },
+  );
+  assert.equal(nextCalled, false);
+  assert.equal(out.status, 401);
+});
+
+test("isApiSessionToken: sessão ou legado com exp", async () => {
+  const { isApiSessionToken } = await import("../lib/jwt");
+  assert.equal(isApiSessionToken({ purpose: "session" }), true);
+  assert.equal(isApiSessionToken({ exp: 1_900_000_000 }), true);
+  assert.equal(isApiSessionToken({ purpose: "postback" }), false);
+  assert.equal(isApiSessionToken({}), false);
+});

@@ -6,12 +6,14 @@ import {
   buildTestSaleQuery,
   canonicalPlatformId,
   classifyRefundAdjustment,
+  isUnresolvedMacro,
   jvzooCverifyMatches,
   jvzooExpectedCverify,
   metadataWithRefundTxn,
   parseAffiliatePostback,
   parseMoney,
   redactAffiliateFlat,
+  refundEventKey,
   refundTransactionIds,
 } from "./parseAffiliatePostback";
 
@@ -775,4 +777,47 @@ test("documented_s2s: eco cru da chave outbound (sem clickora_click_id) atribui 
     assert.equal(parsed.outcome.kind, "approved", platform);
     assert.equal(parsed.clickId, UUID, platform);
   }
+});
+
+test("macros: «Test» da rede com {ORDERID}/{SUBID} não cria venda", () => {
+  const r = parseAffiliatePostback({
+    platform: "MaxWeb",
+    flat: { orderid: "{ORDERID}", amount: "{COMMISSION_AMOUNT}", subid: "{SUBID}", status: "approved" },
+  });
+  assert.equal(r.outcome.kind, "ignore");
+  const generic = parseAffiliatePostback({
+    platform: "Awin",
+    flat: { orderid: "{ORDERID}", amount: "{COMMISSION_AMOUNT}", clickora_click_id: "{SUBID}", status: "approved" },
+  });
+  assert.equal(generic.outcome.kind, "ignore");
+  assert.equal((generic.outcome as { reason: string }).reason, "macros_por_resolver");
+});
+
+test("macros: macro num campo não apaga os dados reais", () => {
+  const r = parseAffiliatePostback({
+    platform: "MaxWeb",
+    flat: { orderid: "MW123", amount: "42.50", subid: "{SUBID}", status: "approved" },
+  });
+  assert.equal(r.outcome.kind, "approved");
+  assert.equal(r.externalId, "MW123");
+  assert.equal(r.clickId, null);
+});
+
+test("macros: isUnresolvedMacro reconhece formatos comuns e não apanha valores reais", () => {
+  for (const m of ["{ORDERID}", "[SUBID]", "[[sub1]]", "%%sid%%", "#TID#", "${amount}", "{{click_id}}"]) {
+    assert.equal(isUnresolvedMacro(m), true, m);
+  }
+  for (const v of ["MW123", "42.50", "aaaaaaaa-bbbb-4ccc-8ddd-eeeeeeeeeeee", "approved", "#1", "50%"]) {
+    assert.equal(isUnresolvedMacro(v), false, v);
+  }
+});
+
+test("refundEventKey: parcial e chargeback com o mesmo id da venda não colidem", () => {
+  const partial = refundEventKey("CB123", "refund", 10);
+  const chargeback = refundEventKey("CB123", "chargeback", null);
+  const full = refundEventKey("CB123", "refund", null);
+  assert.notEqual(partial, chargeback);
+  assert.notEqual(partial, full);
+  assert.equal(refundEventKey("CB123", "refund", 10), partial);
+  assert.equal(refundEventKey(null, "refund", 10), null);
 });

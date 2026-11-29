@@ -42,3 +42,13 @@ export function signToken(payload: JwtPayload, expiresIn?: SignOptions["expiresI
 export function verifyToken(token: string): JwtPayload {
   return jwt.verify(token, JWT_SECRET) as JwtPayload;
 }
+
+/**
+ * Só tokens de sessão autenticam a API. O token de postback (mesmo segredo, sem `exp`)
+ * vai em URLs coladas nas redes e em checkouts públicos — nunca pode valer como login.
+ * Sessões antigas sem `purpose` continuam válidas só se tiverem expiração.
+ */
+export function isApiSessionToken(raw: { purpose?: unknown; exp?: unknown }): boolean {
+  if (raw.purpose === "session") return true;
+  return raw.purpose == null && typeof raw.exp === "number";
+}

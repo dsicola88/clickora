@@ -1,6 +1,6 @@
 import { Request, Response, NextFunction } from "express";
 import jwt from "jsonwebtoken";
-import { verifyToken, JwtPayload } from "../lib/jwt";
+import { isApiSessionToken, verifyToken, JwtPayload } from "../lib/jwt";
 import {
   resolveLiveWorkspaceClaims,
   SessionRevokedError,
@@ -47,6 +47,9 @@ export async function authenticate(req: Request, res: Response, next: NextFuncti
             ? "Complete a verificação MFA"
             : "Token de recuperação inválido para esta operação",
       });
+    }
+    if (!isApiSessionToken(raw)) {
+      return res.status(401).json({ error: "Token inválido para esta operação" });
     }
     const live = await resolveLiveWorkspaceClaims(raw);
     req.user = {

@@ -67,9 +67,11 @@ export function cookieConsentNavigation(
   fallbackHref?: string,
 ): { kind: "assign"; url: string } | { kind: "stay" } {
   if (action === "dismiss") return { kind: "stay" };
+  /** Só o hop rastreado: um link cru da oferta perderia o clique (e o gclid) na Clickora. */
+  const isTrackHop = (u: string) => /\/track\/(?:r|rot)\//i.test(u);
   const a = redirectHref.trim();
   const b = (fallbackHref || "").trim();
-  const url = a && a !== "#" ? a : b && b !== "#" ? b : "";
+  const url = isTrackHop(a) ? a : isTrackHop(b) ? b : "";
   if (!url) return { kind: "stay" };
   return { kind: "assign", url };
 }

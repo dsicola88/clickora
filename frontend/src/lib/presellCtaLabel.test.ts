@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { normalizeCtaLabel } from "./presellCtaLabel";
+import { defaultPresellCtaLabel, normalizeCtaLabel } from "./presellCtaLabel";
 
 describe("normalizeCtaLabel", () => {
   it("capitaliza CTAs curtos em minúsculas", () => {
@@ -13,5 +13,15 @@ describe("normalizeCtaLabel", () => {
       "continuar para a página oficial da oferta e ver o preço final aqui",
     );
     expect(normalizeCtaLabel("")).toBe("");
+  });
+});
+
+describe("defaultPresellCtaLabel", () => {
+  it("segue o idioma da presell e cai para inglês", () => {
+    expect(defaultPresellCtaLabel("en-US")).toBe("Visit the Official Website");
+    expect(defaultPresellCtaLabel("pt-BR")).toBe("Visitar o Site Oficial");
+    expect(defaultPresellCtaLabel("es")).toBe("Visitar el Sitio Oficial");
+    expect(defaultPresellCtaLabel(undefined)).toBe("Visit the Official Website");
+    expect(defaultPresellCtaLabel("ja")).toBe("Visit the Official Website");
   });
 });

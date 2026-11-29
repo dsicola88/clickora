@@ -19,6 +19,17 @@ export function errorHandler(err: Error, req: Request, res: Response, _next: Nex
     });
   }
 
+  /** body-parser (JSON malformado, charset) — 4xx para a rede não repetir o postback indefinidamente. */
+  const clientStatus = (err as { status?: unknown }).status;
+  if (
+    typeof clientStatus === "number" &&
+    clientStatus >= 400 &&
+    clientStatus < 500 &&
+    (err as { expose?: unknown }).expose === true
+  ) {
+    return res.status(clientStatus).json({ error: "Pedido inválido.", request_id: requestId });
+  }
+
   if (err instanceof TenantIsolationError) {
     return res.status(403).json({
       error: process.env.NODE_ENV === "production" ? "Acesso negado." : err.message,

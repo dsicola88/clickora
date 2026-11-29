@@ -1,4 +1,5 @@
 import { Request, Response, NextFunction } from "express";
+import { isApiSessionToken } from "../lib/jwt";
 import {
   apiKeyHasScope,
   scopeRequiredForHttpMethod,
@@ -52,6 +53,9 @@ export function requireSessionJwt(req: Request, res: Response, next: NextFunctio
           ? "Complete a verificação MFA"
           : "Token de recuperação inválido para esta operação",
     });
+  }
+  if (req.user && !isApiSessionToken(req.user as { purpose?: unknown; exp?: unknown })) {
+    return res.status(401).json({ error: "Token inválido para esta operação" });
   }
   return next();
 }

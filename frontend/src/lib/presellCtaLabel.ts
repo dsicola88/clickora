@@ -18,3 +18,18 @@ export function normalizeCtaLabel(raw: string): string {
     })
     .join(" ");
 }
+
+const DEFAULT_CTA: Record<string, string> = {
+  en: "Visit the Official Website",
+  pt: "Visitar o Site Oficial",
+  es: "Visitar el Sitio Oficial",
+  fr: "Visiter le Site Officiel",
+  de: "Zur Offiziellen Website",
+  it: "Visita il Sito Ufficiale",
+};
+
+/** CTA quando a presell não define `ctaText` — segue o idioma da página (mercados US/CA/AU/UK → inglês). */
+export function defaultPresellCtaLabel(language: string | null | undefined): string {
+  const base = (language || "").trim().toLowerCase().split(/[-_]/)[0];
+  return DEFAULT_CTA[base] ?? DEFAULT_CTA.en;
+}

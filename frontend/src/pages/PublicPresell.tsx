@@ -104,7 +104,7 @@ import { PresellMarketingOverlays } from "@/components/presell/PresellMarketingO
 import { isEmbedPlayerVideoUrl, isYoutubeUrl, resolveVideoEmbedSrc } from "@/lib/youtubeEmbed";
 import { applyPublicPresellHeadMetadata } from "@/lib/publicPresellSeo";
 import { getPresellSeoPrimaryTitle } from "@/lib/publicPresellDocumentTitle";
-import { normalizeCtaLabel } from "@/lib/presellCtaLabel";
+import { normalizeCtaLabel, defaultPresellCtaLabel } from "@/lib/presellCtaLabel";
 import { presellVisitorShellCopy } from "@/lib/presellVisitorShellCopy";
 import { usePresellUiLanguage } from "@/lib/presellUiLanguage";
 import { PresellLanguageSelector } from "@/components/presell/PresellLanguageSelector";
@@ -1163,7 +1163,7 @@ export default function PublicPresell({ ownerPreview = false, presellId }: Publi
   });
   const subtitle = importedClone ? "" : subtitleRaw;
   const salesText = importedClone ? "" : salesTextRaw;
-  const ctaTextRaw = normalizeCtaLabel((content.ctaText as string) || "Visitar o Site Oficial do Fabricante");
+  const ctaTextRaw = normalizeCtaLabel((content.ctaText as string) || defaultPresellCtaLabel(uiLang || page.language));
 
   const contentPolicyUrls = policyUrlsFromPresellContent(content as Record<string, unknown>);
   const footerSettingsProps = {

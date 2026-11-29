@@ -1,6 +1,6 @@
 import { Request, Response, NextFunction } from "express";
 import { systemPrisma } from "../lib/prisma";
-import { verifyToken, type JwtPayload } from "../lib/jwt";
+import { isApiSessionToken, verifyToken, type JwtPayload } from "../lib/jwt";
 import { apiKeyMatches, looksLikeApiKey } from "../lib/apiKeys";
 import { normalizeApiKeyScopes, type ApiKeyScope } from "../lib/apiKeyScopes";
 import { resolveLiveWorkspaceClaims } from "../lib/workspaceSessionGuard";
@@ -86,6 +86,9 @@ export async function authenticateJwtOrApiKey(req: Request, res: Response, next:
             ? "Complete a verificação MFA"
             : "Token de recuperação inválido para esta operação",
       });
+    }
+    if (!isApiSessionToken(raw)) {
+      return res.status(401).json({ error: "Token inválido para esta operação" });
     }
     const live = await resolveLiveWorkspaceClaims(raw);
     req.user = {

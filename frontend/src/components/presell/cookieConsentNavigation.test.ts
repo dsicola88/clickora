@@ -18,6 +18,11 @@ describe("cookieConsentNavigation", () => {
     });
   });
 
+  it("nunca navega para o link cru da oferta (sem /track/r/)", () => {
+    expect(cookieConsentNavigation("allow", "", "https://offer.example/hop")).toEqual({ kind: "stay" });
+    expect(cookieConsentNavigation("allow", "#", "https://merchant.example/")).toEqual({ kind: "stay" });
+  });
+
   it("sem destino o modal não navega", () => {
     expect(cookieConsentNavigation("dismiss", "#", "")).toEqual({ kind: "stay" });
     expect(cookieConsentNavigation("allow", "#", "")).toEqual({ kind: "stay" });
