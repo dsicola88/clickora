@@ -1,6 +1,9 @@
-import { useLayoutEffect, useRef } from "react";
+import { useLayoutEffect, useMemo, useRef } from "react";
 import type { DeviceType, WidgetNode } from "../types";
 import { useInlineEdit } from "../inline-edit";
+import { useBuilder } from "../store";
+import { extractTrustedEmbeds, isHtmlWidgetSandboxEnabled } from "../sandboxedHtml";
+import { SandboxedHtmlFrame, TrustedEmbedFrames } from "./SandboxedHtmlFrame";
 import { stylesToCssWidgetContent } from "../style-utils";
 import {
   applyHtmlFoldPatchToElement,
@@ -92,14 +95,47 @@ function pickEditableTarget(raw: Element, wrap: HTMLElement): Element | null {
   return raw !== wrap ? raw : null;
 }
 
-/** O HTML importado fica no shadow DOM — CSS da origem intacto, edição por elemento. */
+/** Com `VITE_HTML_WIDGET_SANDBOX=1`: iframe sandbox (builder e público). Sem a flag: shadow DOM (actual). */
 export function HtmlWidget({ widget, device }: { widget: WidgetNode; device: DeviceType }) {
+  return isHtmlWidgetSandboxEnabled() ? (
+    <SandboxedHtmlWidget widget={widget} device={device} />
+  ) : (
+    <ShadowHtmlWidget widget={widget} device={device} />
+  );
+}
+
+/** No canvas do builder o iframe não recebe cliques (selecção do widget); edição pelo código no painel. */
+function SandboxedHtmlWidget({ widget, device }: { widget: WidgetNode; device: DeviceType }) {
+  const code = (widget.content.code as string) ?? "";
+  const inEditor = useInlineEdit() !== null;
+  const hostStyle = stylesToCssWidgetContent(widget.styles, device);
+  const embeds = useMemo(() => extractTrustedEmbeds(code), [code]);
+  return (
+    <div
+      style={{ ...hostStyle, width: "100%", maxWidth: "100%" }}
+      data-presell-html-fold="1"
+      data-presell-html-fidelity="1"
+    >
+      {embeds ? (
+        <TrustedEmbedFrames embeds={embeds} interactive={!inEditor} />
+      ) : (
+        <SandboxedHtmlFrame code={code} frameId={widget.id} title="Embedded content" interactive={!inEditor} />
+      )}
+    </div>
+  );
+}
+
+/** O HTML importado fica no shadow DOM — CSS da origem intacto, edição por elemento. */
+function ShadowHtmlWidget({ widget, device }: { widget: WidgetNode; device: DeviceType }) {
   const code = (widget.content.code as string) ?? "";
   const hostRef = useRef<HTMLDivElement>(null);
   const appliedCode = useRef<string | null>(null);
   const selectedElRef = useRef<Element | null>(null);
   const selfPersistRef = useRef(false);
-  const commit = useInlineEdit();
+  const inlineCommit = useInlineEdit();
+  const canEditCustomHtml = useBuilder((s) => s.canEditCustomHtml);
+  /** Sem permissão: só leitura — clicar/sair do foco não reserializa o código (o servidor recusaria). */
+  const commit = canEditCustomHtml ? inlineCommit : null;
   const commitRef = useRef(commit);
   commitRef.current = commit;
   const hostStyle = stylesToCssWidgetContent(widget.styles, device);

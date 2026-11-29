@@ -18,6 +18,8 @@ interface ImportMetaEnv {
   readonly VITE_OIDC_SSO_ENABLED?: string;
   /** Identificador do deploy. Igual a /version.json. */
   readonly VITE_APP_RELEASE?: string;
+  /** `1` = widgets HTML renderizados em iframe sandbox (sem acesso à sessão/DOM). Desligado por defeito. */
+  readonly VITE_HTML_WIDGET_SANDBOX?: string;
 }
 
 interface ImportMeta {
