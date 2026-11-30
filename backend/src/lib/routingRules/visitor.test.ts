@@ -44,6 +44,21 @@ describe("routingBrowserFromUserAgent", () => {
     assert.equal(routingBrowserFromUserAgent(undefined), null);
     assert.equal(routingBrowserFromUserAgent("curl/8.4.0"), "other");
   });
+  it("Firefox, Edge e Opera no iOS não ficam como Safari", () => {
+    assert.equal(
+      routingBrowserFromUserAgent(
+        "Mozilla/5.0 (iPhone; CPU iPhone OS 17_0 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) FxiOS/120.0 Mobile/15E148 Safari/605.1.15",
+      ),
+      "firefox",
+    );
+    assert.equal(
+      routingBrowserFromUserAgent(
+        "Mozilla/5.0 (iPhone; CPU iPhone OS 17_0 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) EdgiOS/120.0 Mobile/15E148 Safari/605.1.15",
+      ),
+      "edge",
+    );
+    assert.equal(routingOsFromUserAgent("Mozilla/5.0 (iPhone; CPU iPhone OS 17_0 like Mac OS X) FxiOS/120.0"), "ios");
+  });
 });
 
 describe("primaryLanguageFromAcceptLanguage", () => {

@@ -24,12 +24,12 @@ export function parseUserAgent(uaRaw: string | null | undefined): ParsedUserAgen
   else if (/Linux/i.test(ua)) os = "Linux";
 
   let browser: string | null = null;
-  if (/Edg\//i.test(ua)) browser = "Edge";
-  else if (/OPR\/|Opera/i.test(ua)) browser = "Opera";
-  else if (/Firefox\//i.test(ua)) browser = "Firefox";
+  if (/Edg\/|EdgiOS\//i.test(ua)) browser = "Edge";
+  else if (/OPR\/|OPiOS\/|Opera/i.test(ua)) browser = "Opera";
+  else if (/FxiOS\/|Firefox\//i.test(ua)) browser = "Firefox";
   else if (/CriOS\//i.test(ua)) browser = "Chrome";
   else if (/Chrome\//i.test(ua) && !/Chromium/i.test(ua)) browser = "Chrome";
-  else if (/Safari\//i.test(ua) && !/Chrome|CriOS|Chromium/i.test(ua)) browser = "Safari";
+  else if (/Safari\//i.test(ua) && !/Chrome|CriOS|Chromium|FxiOS|EdgiOS|OPiOS/i.test(ua)) browser = "Safari";
   else if (/MSIE |Trident\//i.test(ua)) browser = "IE";
 
   let device = "desktop";
@@ -38,6 +38,20 @@ export function parseUserAgent(uaRaw: string | null | undefined): ParsedUserAgen
   else if (/Mobile|Android.*Mobile|iPhone|iPod|webOS|BlackBerry|IEMobile/i.test(ua)) device = "mobile";
 
   return { device, browser, os };
+}
+
+/**
+ * Classe de dispositivo usada no rotador.
+ * Crawlers (Googlebot, AdsBot, webviews sem marca) não ganham um destino à parte:
+ * mobile/tablet quando o UA o indica, caso contrário desktop. UA vazio fica unknown.
+ */
+export function routingDeviceFromUserAgent(uaRaw: string | null | undefined): "mobile" | "tablet" | "desktop" | "unknown" {
+  const ua = (uaRaw || "").trim();
+  if (!ua) return "unknown";
+  if (/iPad|tablet/i.test(ua) && !/iPhone|iPod/i.test(ua)) return "tablet";
+  if (/Mobile|iPhone|iPod|webOS|BlackBerry|IEMobile/i.test(ua)) return "mobile";
+  if (/Android/i.test(ua) && !/Mobile/i.test(ua)) return "tablet";
+  return "desktop";
 }
 
 /** Rótulo curto para coluna Dispositivo nos relatórios. */

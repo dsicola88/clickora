@@ -2291,6 +2291,8 @@ export const es = {
       "useCaseBackupLead": "Contingency:",
       "useCaseBackup": " si un destino falla, el tráfico pasa al de reserva.",
       "flowHint": "Anuncio → URL final del rotador + sufijo UTMs en la campaña (dos campos en Google) → página u oferta.",
+      "uaLimitNotice": "El sistema operativo y el navegador salen del User-Agent. Los navegadores dentro de apps y los User-Agent vacíos quedan como Otro y no entran en una lista rellena. La detección nunca cambia la página porque el visitante sea un bot o Googlebot.",
+      "adsDestinationNotice": "Si este rotador es la URL final de Google Ads, no uses redirect, país o dispositivo para mostrar a los revisores una página distinta de la anunciada.",
       "empty": "No rotators yet. Create one to test A/B or rotation by country/device.",
       "copyLink": "Copiar enlace",
       "deleteConfirm": "Eliminar this rotator? Clics already recorded stay in reports.",

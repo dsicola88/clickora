@@ -53,4 +53,11 @@ describe("sem tratamento diferenciado por User-Agent ou país", () => {
       assert.equal(/countryOnCloakDenyList|shouldServeCloakSafePage|buildCloakSafePublicPayload/.test(src), false, file);
     }
   });
+
+  it("o rotador escolhe o destino pela classe mobile/desktop, não por device=bot", () => {
+    const src = read("controllers/track.controller.ts");
+    assert.match(src, /routingDeviceFromUserAgent\(userAgent\)/);
+    assert.match(src, /guard\.reason === "bot_blocked"/);
+    assert.equal(/pickRotatorDestination[\s\S]{0,400}device:\s*"bot"/.test(src), false);
+  });
 });

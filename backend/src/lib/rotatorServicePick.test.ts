@@ -1,6 +1,8 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 import { pickRotatorDestination } from "./trafficRotator.service";
+import { routingDeviceFromUserAgent } from "./parseUserAgent";
+import { routingVisitorContext } from "./routingRules/visitor";
 
 function arm(id: string, weight: number, url: string, extra?: Partial<{ maxClicks: number | null; clicksDelivered: number; orderIndex: number }>) {
   return {
@@ -363,6 +365,29 @@ describe("pickRotatorDestination", () => {
     );
     assert.notEqual(r.ok && r.viaPolicyRedirect, true);
     assert.equal(r.ok && r.armId, "a");
+  });
+
+  it("Googlebot e um Chrome de secretária caem no mesmo braço desktop", async () => {
+    const arms = [
+      { ...arm("desk", 100, "https://desktop.example/"), deviceRule: "desktop" as const },
+      { ...arm("mob", 100, "https://mobile.example/"), deviceRule: "mobile" as const },
+    ];
+    const googlebot = "Mozilla/5.0 (compatible; Googlebot/2.1; +http://www.google.com/bot.html)";
+    const chrome =
+      "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/126.0.0.0 Safari/537.36";
+    const pick = async (ua: string) => {
+      const { db } = fakeDb({ arms });
+      return pickRotatorDestination(
+        "rot-1",
+        { country: "US", device: routingDeviceFromUserAgent(ua), ...routingVisitorContext(ua, "en-US") },
+        { db: db as never, randomUnit: 0.1, probeEnabled: false },
+      );
+    };
+    const bot = await pick(googlebot);
+    const human = await pick(chrome);
+    assert.equal(bot.ok && bot.armId, "desk");
+    assert.equal(human.ok && human.armId, "desk");
+    assert.equal(bot.ok && bot.destinationUrl, human.ok && human.destinationUrl);
   });
 
   it("regras inválidas guardadas: o visitante segue para os braços (fail-open), sem erro", async () => {

@@ -68,7 +68,7 @@ import {
   realUtmDimensionQuery,
   requestCookieValue,
 } from "../lib/trackQueryHelpers";
-import { formatDeviceLabel, parseUserAgent } from "../lib/parseUserAgent";
+import { formatDeviceLabel, parseUserAgent, routingDeviceFromUserAgent } from "../lib/parseUserAgent";
 import { isFunnelStep, recordAffiliateFunnelStep } from "../lib/funnelStepEvent";
 import { fillMissingAdClickIds, forwardAdQueryToUrl, rotatorMetaFromParentClick } from "../lib/rotatorParentAttribution";
 import { isForbiddenPublicTrackEventType } from "../lib/trackPublicEventPolicy";
@@ -894,16 +894,29 @@ async function rotatorRedirectToTarget(req: Request, res: Response) {
         ttclid,
         gad_source: rotGadSource,
       });
-      if (!paidProxyBypass) {
+      /**
+       * A URL do rotador é muitas vezes a Final URL do anúncio. Bot, UA vazio e proxy
+       * ficam só no relatório — não trocam a página que o Googlebot ou o visitante vê.
+       */
+      const reportOnly =
+        guard.reason === "bot_blocked" ||
+        guard.reason === "empty_user_agent" ||
+        guard.reason === "proxy_blocked";
+      if (!paidProxyBypass && !reportOnly) {
         console.warn("[track.rotator] bloqueado sem oferta", { rotatorId, reason: guard.reason });
         return sendSafeVisitorPage(res, rot.contextPresell.settings);
       }
-      console.info("[track.rotator] proxy bypass com click-id pago", {
-        rotatorId,
-        reason: guard.reason,
-      });
+      if (reportOnly) {
+        console.info("[track.rotator] sinal antifraude só em relatório", { rotatorId, reason: guard.reason });
+      } else {
+        console.info("[track.rotator] proxy bypass com click-id pago", {
+          rotatorId,
+          reason: guard.reason,
+        });
+      }
     }
-    const { device, botMeta: rotBotMeta } = deviceAndBotMeta(userAgent, { headers: req.headers as Record<string, string | string[] | undefined>, ip });
+    const { botMeta: rotBotMeta } = deviceAndBotMeta(userAgent, { headers: req.headers as Record<string, string | string[] | undefined>, ip });
+    const device = routingDeviceFromUserAgent(userAgent);
     const stickyCookie = stickyRotatorCookieName(rotatorId);
     const stickyArmId = rot.stickySession ? requestCookieValue(req, stickyCookie) : undefined;
     const visitor = routingVisitorContext(userAgent, req.headers["accept-language"]);

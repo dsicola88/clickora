@@ -339,6 +339,9 @@ export function RotatorRulesBuilder({ drafts, onChange, disabled }: Props) {
       <p className="text-[11px] text-muted-foreground leading-relaxed">
         Regras avaliadas antes dos braços, pela ordem da lista: país, dispositivo, SO, browser, idioma, janela horária
         e limite diário. Campos vazios não restringem. Acção: continuar, bloquear, redireccionar ou usar backup.
+        Browsers dentro de apps e User-Agents vazios ficam como Outro. Não há regra por bot: Googlebot e visitantes
+        seguem a mesma classe de dispositivo. Se o rotador for a URL final do anúncio, não use redirect para mostrar
+        outra página aos revisores.
       </p>
       {drafts.map((d, i) => (
         <div key={i} className="rounded-lg border border-border/60 bg-background/80 p-3 space-y-2.5">

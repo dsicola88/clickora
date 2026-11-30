@@ -35,4 +35,10 @@ describe("rotatorRulesPolicySchema — novas condições", () => {
   it("chaves desconhecidas continuam a ser recusadas (strict)", () => {
     assert.equal(rotatorRulesPolicySchema.safeParse(wrap({ city_allow: ["Lisbon"] })).success, false);
   });
+
+  it("não aceita regras por bot, crawler ou user-agent", () => {
+    for (const when of [{ is_bot: true }, { crawler: "googlebot" }, { user_agent: "AdsBot" }, { bot: true }]) {
+      assert.equal(rotatorRulesPolicySchema.safeParse(wrap(when)).success, false);
+    }
+  });
 });

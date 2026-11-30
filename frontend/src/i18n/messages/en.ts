@@ -2334,6 +2334,10 @@ export const en = {
         " set a fallback URL. If a destination HTTP fails (5xx/timeout/404), the rotator fails over to another arm or the fallback — without wasting ad clicks.",
       flowHint:
         "Ad → rotator as Final URL + UTM suffix on the campaign (two Google fields) → destination. Clicks attach to the context presell.",
+      uaLimitNotice:
+        "OS and browser come from the User-Agent. In-app browsers and empty UAs are reported as Other and do not match a filled OS or browser list. Detection never changes the page because the visitor is a bot or Googlebot.",
+      adsDestinationNotice:
+        "If this rotator is the Google Ads final URL, do not use redirect, country or device rules to send reviewers a different page from the one shoppers were promised.",
       empty: "No rotators yet. Create one to test A/B or rotation by country/device.",
       copyLink: "Copy link",
       deleteConfirm: "Delete this rotator? Clicks already recorded stay in reports.",

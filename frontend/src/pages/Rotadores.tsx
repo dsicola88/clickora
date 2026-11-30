@@ -637,6 +637,10 @@ export default function Rotadores() {
         <p className="text-xs text-muted-foreground leading-relaxed">
           {t("pages.rotators.flowHint")}
         </p>
+        <p className="text-xs text-muted-foreground leading-relaxed">{t("pages.rotators.uaLimitNotice")}</p>
+        <p className="text-xs text-amber-950/90 dark:text-amber-100/90 leading-relaxed">
+          {t("pages.rotators.adsDestinationNotice")}
+        </p>
       </div>
 
       {isLoading ? (
