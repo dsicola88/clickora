@@ -859,7 +859,7 @@ export function finalizeMirrorSrcDocForImport(
       return;
     }
     const offerCta =
-      /order\s*now|buy\s*now|add to cart|comprar agora|shop now|checkout|get started|go directly|official site|official shop|get\s+[\w\s]{0,48}official|claim\s+offer|secure\s+order|ver oferta|continuar/i.test(
+      /order\s*now|buy\s*now|add to cart|comprar agora|shop now|checkout|get started|go directly|official site|official shop|get\s+[\w\s]{0,48}official|get\s+(?:[\w.'’-]+\s+){0,6}now\b|claim\s+offer|secure\s+order|ver oferta|continuar/i.test(
         label,
       );
     if (!href || href.trim().toLowerCase().startsWith("javascript:")) {
@@ -870,7 +870,14 @@ export function finalizeMirrorSrcDocForImport(
       }
       return;
     }
-    if (href.startsWith("#")) return;
+    if (href.startsWith("#")) {
+      if (offerCta) {
+        a.setAttribute("href", CLICKORA_MIRROR_TRACK_MARKER);
+        a.setAttribute("target", "_top");
+        a.setAttribute("rel", "noopener noreferrer");
+      }
+      return;
+    }
     if (/^(mailto|tel):/i.test(href)) return;
     let abs: URL;
     try {

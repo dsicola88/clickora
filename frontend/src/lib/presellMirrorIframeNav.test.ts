@@ -17,6 +17,11 @@ describe("resolveMirrorAnchorNavigateHref", () => {
     expect(resolveMirrorAnchorNavigateHref(el, track)).toBe(track);
   });
 
+  it("Get {produto} NOW em #nav leva ao hop; Learn More fica na página", () => {
+    expect(resolveMirrorAnchorNavigateHref(a("#nav-4", "Get VisiFlora NOW"), track)).toBe(track);
+    expect(resolveMirrorAnchorNavigateHref(a("#nav-1", "Learn More"), track)).toBeNull();
+  });
+
   it("CTA com # leva ao hoplink rastreado", () => {
     const el = a("#order", "ORDER NOW");
     expect(resolveMirrorAnchorNavigateHref(el, track)).toBe(track);

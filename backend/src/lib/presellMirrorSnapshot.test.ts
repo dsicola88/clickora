@@ -150,6 +150,23 @@ describe("finalizeMirrorSrcDocForImport (onclick → href)", () => {
     assert.ok(!out!.includes("buygoods.com"));
   });
 
+  it("Get {produto} NOW em #nav vai ao marcador; Learn More fica na âncora", () => {
+    const html = `<!DOCTYPE html><html><head></head><body>
+<a href="#nav-4">Get VisiFlora NOW</a>
+<a href="#nav-1">Learn More</a>
+<a href="#nav-4">Ingredients</a>
+</body></html>`;
+    const out = finalizeMirrorSrcDocForImport(
+      html,
+      "https://visiflora.example/land",
+      "https://mwzenith.com/12271/11202/7/?",
+    );
+    assert.ok(out);
+    assert.match(out!, /href="https:\/\/clickora\.invalid\/__TRACK_OFFER__"[^>]*>\s*Get VisiFlora NOW/);
+    assert.match(out!, /href="#nav-1"[^>]*>\s*Learn More/);
+    assert.match(out!, /href="#nav-4"[^>]*>\s*Ingredients/);
+  });
+
   it("rewrites buygoods anchor when affiliate link is another domain", () => {
     const html = `<!DOCTYPE html><html><head></head><body>
 <a href="https://www.buygoods.com/secure/checkout.html?aff_id=190743&vid1=tsl">Buy Now</a>

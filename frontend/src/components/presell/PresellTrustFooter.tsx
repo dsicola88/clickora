@@ -32,6 +32,11 @@ type Props = {
   supportEmail?: string;
   /** Reabre o banner de cookies (Aceitar ↔ essenciais) — Fase 3 CMP. */
   onReopenCookieSettings?: () => void;
+  /**
+   * Super Presell: sem links que saem da página (políticas do vendedor e mailto).
+   * A divulgação de comissão continua no texto do rodapé.
+   */
+  hideExternalExits?: boolean;
 };
 
 function resolveBundle(props: Props): PresellFooterPolicyBundle {
@@ -97,6 +102,7 @@ export function PresellTrustFooter({
   operatorDocument,
   supportEmail,
   onReopenCookieSettings,
+  hideExternalExits = false,
 }: Props) {
   const locale = presellComplianceLanguage(language);
   const s = getPresellUiStrings(locale);
@@ -115,12 +121,18 @@ export function PresellTrustFooter({
   const { operator } = bundle;
   /** Paths SaaS (/privacidade, /termos, /aviso-*) não vão no rodapé público — fuga de confiança. */
   const publicPrivacy =
-    operator.privacy && !isClickoraOperatorPolicyUrl(operator.privacy) ? operator.privacy : "";
+    hideExternalExits || !operator.privacy || isClickoraOperatorPolicyUrl(operator.privacy)
+      ? ""
+      : operator.privacy;
   const publicTerms =
-    operator.terms && !isClickoraOperatorPolicyUrl(operator.terms) ? operator.terms : "";
+    hideExternalExits || !operator.terms || isClickoraOperatorPolicyUrl(operator.terms)
+      ? ""
+      : operator.terms;
   const medicalHref =
-    operator.medical && !isClickoraOperatorPolicyUrl(operator.medical) ? operator.medical : "";
-  const email = (supportEmail || "").trim();
+    hideExternalExits || !operator.medical || isClickoraOperatorPolicyUrl(operator.medical)
+      ? ""
+      : operator.medical;
+  const email = hideExternalExits ? "" : (supportEmail || "").trim();
   const contactEmail = email;
   const mail = contactEmail ? `mailto:${contactEmail}` : "";
   const doc = (operatorDocument || "").trim();
@@ -194,12 +206,14 @@ export function PresellTrustFooter({
               </button>
             ) : null}
           </nav>
-          <MerchantPolicyNav
-            bundle={bundle}
-            locale={locale}
-            linkClass="hover:text-white underline-offset-2 hover:underline text-slate-300"
-            textClass="border-white/15 text-slate-400"
-          />
+          {hideExternalExits ? null : (
+            <MerchantPolicyNav
+              bundle={bundle}
+              locale={locale}
+              linkClass="hover:text-white underline-offset-2 hover:underline text-slate-300"
+              textClass="border-white/15 text-slate-400"
+            />
+          )}
         </div>
       </footer>
     );
@@ -273,7 +287,9 @@ export function PresellTrustFooter({
             </a>
           ) : null}
         </nav>
-        <MerchantPolicyNav bundle={bundle} locale={locale} linkClass={link} textClass={cn("border-border/50", text)} />
+        {hideExternalExits ? null : (
+          <MerchantPolicyNav bundle={bundle} locale={locale} linkClass={link} textClass={cn("border-border/50", text)} />
+        )}
         {email && mail ? (
           <p className={cn("text-[11px] leading-relaxed", text)}>
             {s.trustContactLine}{" "}

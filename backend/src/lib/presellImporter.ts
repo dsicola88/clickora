@@ -5,8 +5,6 @@ import {
   localePackForNiche,
   normalizeImporterLang,
   officialBuyCta,
-  referencePriceLineCompact,
-  referencePriceLineRich,
 } from "./presellLocalePack";
 import { acceptLanguageForPresellImport, fetchRenderedPageBundle, type BrowserRenderStatus } from "./presellFoldBrowser";
 import {
@@ -15,6 +13,7 @@ import {
   sourceHasCommercialCta,
   type PresellImportMode,
 } from "./presellImportMode";
+import { buildEssentialsSalesText, essentialsSubtitle } from "./presellEssentialsCopy";
 import { normalizePresellLocaleKey, resolveImportLanguage } from "./presellSourceLanguageDetect";
 import {
   affiliateHopResolveFailedMessage,
@@ -1365,72 +1364,6 @@ ${locale.sectionWhat}
 • ${locale.urgency}`.trim();
 }
 
-/** Página longa (ex.: Neotonics): texto denso parecido com a oferta. */
-function buildRichSalesText(
-  paragraphs: string[],
-  locale: RichLocalePack,
-  price: string,
-  language: string,
-): string {
-  const chunks = paragraphs.slice(0, 22);
-  let body = chunks.join("\n\n");
-  const max = 5200;
-  if (body.length > max) body = `${body.slice(0, max).trim()}…`;
-
-  const priceLine = referencePriceLineRich(language, price);
-
-  return `${body}${priceLine}\n\n—\n${locale.richFooter}\n${locale.urgency}`.trim();
-}
-
-function buildCompactSalesText(args: {
-  language: string;
-  generationNiche?: string;
-  productName: string;
-  description: string;
-  price: string;
-  paragraphs: string[];
-  listItems: string[];
-}): string {
-  const locale = localePackForNiche(args.language, args.generationNiche);
-  const primary = cleanText(args.description) || args.productName;
-  const intro = firstSentences(primary, 420);
-  const priceLine = args.price ? referencePriceLineCompact(args.language, args.price) : "";
-
-  const pageBullets = args.listItems.filter((x) => {
-    const s = cleanText(x);
-    if (!s || isPlaceholderHeading(s)) return false;
-    if (primary.length > 40 && primary.includes(s.slice(0, Math.min(40, s.length)))) return false;
-    return true;
-  });
-
-  if (pageBullets.length >= 3) {
-    const lines = pageBullets.slice(0, 10).map((b) => `• ${firstSentences(b, 200)}`);
-    return `${intro}\n\n${lines.join("\n")}\n\n${priceLine}\n${locale.urgency}`.trim();
-  }
-
-  const extraBullets: string[] = [];
-  for (const p of args.paragraphs) {
-    if (p === primary || primary.includes(p.slice(0, 50))) continue;
-    const snippet = firstSentences(p, 160);
-    if (snippet && extraBullets.length < 3) extraBullets.push(snippet);
-  }
-
-  const template = `${intro}
-
-${locale.sectionWhy}
-• ${locale.bullet1}
-• ${locale.bullet2}
-• ${locale.bullet3}
-
-${extraBullets.length ? `${locale.sectionFromPage}\n${extraBullets.map((b) => `• ${b}`).join("\n")}\n\n` : ""}${locale.sectionWhat}
-• ${locale.richFooter}
-
-${priceLine}
-${locale.urgency}`.trim();
-
-  return template;
-}
-
 function resolveImportHref(href: string, baseUrl: string): string | null {
   try {
     const u = new URL(href.trim(), baseUrl);
@@ -1951,7 +1884,6 @@ export async function importPresellFromProductUrl(input: ImportPresellInput): Pr
   let subtitle: string;
   let cta_text: string;
 
-  const sourceChars = bodyParagraphs.join(" ").length;
   const fromPageCta = extractCommercialCtaLabel(foldHtml, language);
   subtitle = pickSubtitle(headings, heroHeading, metaDescription, locale, titleTag || ogTitle || "");
   cta_text = fromPageCta || locale.cta;
@@ -1961,28 +1893,15 @@ export async function importPresellFromProductUrl(input: ImportPresellInput): Pr
     if (subtitle === locale.subtitleFallback && metaDescription.length > 20) {
       subtitle = firstSentences(metaDescription, 220);
     }
-  } else if (sourceChars >= 900 || bodyParagraphs.length >= 5) {
-    sales_text = buildRichSalesText(bodyParagraphs, locale, price, language);
-  } else if (sourceChars >= 120 || listItems.length >= 2 || paragraphs.length >= 2) {
-    sales_text = buildCompactSalesText({
-      language,
-      generationNiche,
-      productName,
-      description: metaDescription,
-      price,
-      paragraphs: bodyParagraphs.length ? bodyParagraphs : paragraphs,
-      listItems,
-    });
   } else {
-    sales_text = buildCompactSalesText({
-      language,
-      generationNiche,
+    /** White / Super Presell: só o essencial. A carta, o preço e o checkout ficam na oferta. */
+    sales_text = buildEssentialsSalesText({
       productName,
       description: metaDescription,
-      price,
       paragraphs: bodyParagraphs.length ? bodyParagraphs : paragraphs,
       listItems,
     });
+    subtitle = essentialsSubtitle(subtitle, productName);
   }
 
   const policy_urls = extractPolicyUrlsFromHtml(html, finalUrl);

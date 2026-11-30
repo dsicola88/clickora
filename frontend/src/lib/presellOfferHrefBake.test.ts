@@ -25,6 +25,22 @@ describe("bakeHtmlOfferHrefs", () => {
     expect(out).toContain('href="#top"');
   });
 
+  it("Get {produto} NOW em #nav-* vai ao hop; Learn More e o menu ficam na página", () => {
+    const html = `
+      <a href="#nav-4">Get VisiFlora
+            NOW</a>
+      <a href="#nav-1">Learn More</a>
+      <a href="#nav-4">Ingredients</a>
+      <a href="#nav-2">Buy Now</a>
+    `;
+    const out = bakeHtmlOfferHrefs(html, "https://app.example/track/r/x", "https://mwzenith.com/12271/11202/7/?");
+    expect(out.match(/track\/r\/x/g)?.length).toBe(2);
+    expect(out).toContain('target="_top"');
+    expect(out).not.toMatch(/href="#nav-4"[^>]*>\s*Get VisiFlora/);
+    expect(out).toContain('href="#nav-1"');
+    expect(out).toMatch(/href="#nav-4"[^>]*>Ingredients/);
+  });
+
   it("converte #order-now do menu para /track/ com target=_top (redirect nativo)", () => {
     const html = `<a class="btn" href="#order-now"><img class="order-now-button" src="x.png"></a><a href="#ingredients">Ingredients</a>`;
     const out = bakeHtmlOfferHrefs(html, "https://app.example/track/r/x");

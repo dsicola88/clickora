@@ -70,6 +70,7 @@ import {
   PresellAffiliateDisclosureBar,
 } from "@/components/presell/PresellComplianceChrome";
 import { isEssentialsImportPresentation } from "@/lib/presellImportPresentation";
+import { shapeEssentialsPublicCopy } from "@/lib/presellEssentialsCopy";
 import { resolvePresellGenerationNiche } from "@/lib/presellGenerationNiche";
 import {
   policyUrlsFromPresellContent,
@@ -1231,6 +1232,8 @@ export default function PublicPresell({ ownerPreview = false, presellId }: Publi
     content.generation_niche === "white";
   /** Explícito black|white; legado sem nicho + espelho HTML → white (clone + bake /track/). */
   const generationNiche = resolvePresellGenerationNiche(content as Record<string, unknown>);
+  /** Super Presell: layout próprio, sem a carta de vendas. */
+  const essentialsPublicLayout = essentialsPresentation && generationNiche === "white";
   /** Divulgação de afiliado em todas as presells públicas (inclui antigas sem nicho). */
   /** Conformidade no idioma da presell (anúncio/criação), não no idioma escolhido pelo visitante. */
   const complianceLang = presellComplianceLanguage(page.language, uiLang);
@@ -1287,7 +1290,10 @@ export default function PublicPresell({ ownerPreview = false, presellId }: Publi
     return first.length > 300 ? `${first.slice(0, 297)}…` : first;
   })();
   const showSalesLetterSection =
-    !useHealthArticleBody && textBlocks.length > 0 && !isVslOnlyPresellType(page.type);
+    !essentialsPublicLayout &&
+    !useHealthArticleBody &&
+    textBlocks.length > 0 &&
+    !isVslOnlyPresellType(page.type);
   const ratingFromSource = content.ratingFromSource === true;
   const showStorefrontRating =
     ratingFromSource &&
@@ -1568,17 +1574,8 @@ export default function PublicPresell({ ownerPreview = false, presellId }: Publi
   }
 
   const affiliateDisclosureTop = String(settings.affiliateDisclosure ?? "").trim();
-  const essentialsPublicLayout = essentialsPresentation && generationNiche === "white";
-  const essentialsHeroBlurb = (() => {
-    if (!essentialsPublicLayout) return "";
-    const blocks = salesText
-      .split(/\n\n+/)
-      .map((b) => b.trim())
-      .filter(Boolean);
-    const first = blocks[0] || salesText.trim();
-    if (!first) return "";
-    return first.length > 420 ? `${first.slice(0, 417)}…` : first;
-  })();
+  const essentialsCopy = essentialsPublicLayout ? shapeEssentialsPublicCopy(salesText) : null;
+  const essentialsHeroBlurb = essentialsCopy?.lead || "";
 
   const pageBody = (
     <>
@@ -1779,9 +1776,11 @@ export default function PublicPresell({ ownerPreview = false, presellId }: Publi
                         {ctaText}
                       </PresellCta>
                     </div>
-                    <p className="text-xs text-slate-500 leading-relaxed border-t border-white/10 pt-4">
-                      {getPresellUiStrings(uiLang).midCta}
-                    </p>
+                    {!essentialsPublicLayout ? (
+                      <p className="text-xs text-slate-500 leading-relaxed border-t border-white/10 pt-4">
+                        {getPresellUiStrings(uiLang).midCta}
+                      </p>
+                    ) : null}
                   </div>
                 </div>
 
@@ -1915,9 +1914,11 @@ export default function PublicPresell({ ownerPreview = false, presellId }: Publi
                         {ctaText}
                       </PresellCta>
                     </div>
-                    <p className="text-xs text-violet-950/70 leading-relaxed border-t border-violet-400/35 pt-4">
-                      {getPresellUiStrings(uiLang).midCta}
-                    </p>
+                    {!essentialsPublicLayout ? (
+                      <p className="text-xs text-violet-950/70 leading-relaxed border-t border-violet-400/35 pt-4">
+                        {getPresellUiStrings(uiLang).midCta}
+                      </p>
+                    ) : null}
                   </div>
                 </div>
 
@@ -2144,10 +2145,40 @@ export default function PublicPresell({ ownerPreview = false, presellId }: Publi
         </section>
       ) : null}
 
-      {!showImportedMirror && !useHealthArticleBody ? (
+      {!showImportedMirror && !useHealthArticleBody && !essentialsPublicLayout ? (
         <div className="mx-auto max-w-3xl px-4 pt-6 md:pt-8">
           <PresellTypeFrame type={page.type} language={uiLang} variant="aside" />
         </div>
+      ) : null}
+
+      {essentialsPublicLayout && essentialsCopy && (essentialsCopy.lead || essentialsCopy.facts.length > 0) ? (
+        <section className="border-t border-slate-200 bg-white">
+          <div className="mx-auto max-w-3xl px-4 py-10 sm:px-6 sm:py-14">
+            {storefrontLayout && !useDarkMirrorStorefront && !useTintedCommerceStorefront ? (
+              <h1 className="text-3xl font-semibold tracking-tight text-slate-950 sm:text-4xl">{title}</h1>
+            ) : null}
+            {essentialsCopy.lead &&
+            essentialsCopy.lead !== title &&
+            !((useDarkMirrorStorefront || useTintedCommerceStorefront) && !subtitle) ? (
+              <p className="mt-4 max-w-2xl text-base leading-relaxed text-slate-700 sm:text-lg">{essentialsCopy.lead}</p>
+            ) : null}
+            {essentialsCopy.facts.length > 0 ? (
+              <ul className="mt-6 max-w-2xl space-y-3">
+                {essentialsCopy.facts.map((fact) => (
+                  <li key={fact} className="flex gap-3 text-base leading-relaxed text-slate-800">
+                    <span className="mt-2 h-1.5 w-1.5 shrink-0 rounded-full bg-slate-900" aria-hidden />
+                    <span>{fact}</span>
+                  </li>
+                ))}
+              </ul>
+            ) : null}
+            <div className="mt-8 max-w-xs">
+              <PresellCta href={href} disabled={!ctaEnabled} surface="commerce">
+                {ctaText}
+              </PresellCta>
+            </div>
+          </div>
+        </section>
       ) : null}
 
       {useHealthArticleBody ? (
@@ -2242,6 +2273,7 @@ export default function PublicPresell({ ownerPreview = false, presellId }: Publi
                 ? settings.cnpj
                 : undefined
           }
+          hideExternalExits={essentialsPublicLayout}
           supportEmail={
             typeof settings.supportEmail === "string"
               ? settings.supportEmail
@@ -2254,8 +2286,8 @@ export default function PublicPresell({ ownerPreview = false, presellId }: Publi
         />
       ) : null}
       {showTenantBrandChrome && tenantBranding ? (
-          <PresellTenantBrandChrome branding={tenantBranding} />
-        ) : null}
+        <PresellTenantBrandChrome branding={tenantBranding} />
+      ) : null}
     </>
   );
 
@@ -2278,7 +2310,7 @@ export default function PublicPresell({ ownerPreview = false, presellId }: Publi
       {gateKind === "cookies" && cookieAllAccepted ? (
         <CookieSettingsChip language={complianceLang} onClick={reopenCookieSettings} />
       ) : null}
-      {!useHealthArticleBody ? (
+      {!useHealthArticleBody && !essentialsPublicLayout ? (
         <PresellLanguageSelector language={uiLang} override={override} onModeChange={setMode} />
       ) : null}
       {/* Montagem de scripts “início do corpo” (pixels, scripts de terceiros, etc.) */}
