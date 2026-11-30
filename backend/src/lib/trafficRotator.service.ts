@@ -1,6 +1,6 @@
 import type { Prisma, RotatorDeviceRule, TrafficRotatorMode } from "@prisma/client";
 import { systemPrisma } from "./prisma";
-import { evaluateRotatorRulesPolicy, rotatorRulesPolicySchema } from "./routingRules";
+import { evaluateRotatorRulesPolicy, rotatorRulesPolicySchema, type RoutingVisitorContext } from "./routingRules";
 import {
   isRotatorDestinationProbeable,
   probeRotatorDestinationQuick,
@@ -151,7 +151,7 @@ function chooseEligibleArm(
  */
 export async function pickRotatorDestination(
   rotatorId: string,
-  ctx: { country: string | null; device: string },
+  ctx: { country: string | null; device: string } & Partial<RoutingVisitorContext>,
   deps?: {
     db?: typeof systemPrisma;
     randomUnit?: number;
@@ -194,6 +194,9 @@ export async function pickRotatorDestination(
     const pe = evaluateRotatorRulesPolicy(policy, {
       country: ctx.country,
       device: ctx.device,
+      os: ctx.os ?? null,
+      browser: ctx.browser ?? null,
+      language: ctx.language ?? null,
       now,
       rotatorClicksTodayUtc,
     });

@@ -55,6 +55,7 @@ import {
   draftsToPolicy,
   emptyRuleDraft,
   policyToDrafts,
+  validateRuleDrafts,
   type RotatorRuleDraft,
 } from "@/components/RotatorRulesBuilder";
 import {
@@ -325,6 +326,8 @@ function resolveRulesPolicyForSubmit(
       return { ok: false, error: "pages.rotators.toastRuleRedirect" };
     }
   }
+  const validationError = validateRuleDrafts(drafts);
+  if (validationError) return { ok: false, error: validationError };
   const policy = draftsToPolicy(drafts);
   const hadPolicy = Boolean(editing && editing.rules_policy != null);
   if (!policy) {

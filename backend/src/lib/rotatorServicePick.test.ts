@@ -24,6 +24,7 @@ function fakeDb(opts: {
   arms?: ReturnType<typeof arm>[];
   sequenceCursor?: number;
   stickySession?: boolean;
+  rulesPolicy?: unknown;
 }) {
   const updates: string[] = [];
   const seqUpdates: number[] = [];
@@ -41,7 +42,7 @@ function fakeDb(opts: {
     sequenceCursor: opts.sequenceCursor ?? 0,
     backupUrl: opts.backupUrl ?? null,
     stickySession: opts.stickySession ?? false,
-    rulesPolicy: null,
+    rulesPolicy: opts.rulesPolicy ?? null,
     arms,
   };
   const db = {
@@ -324,5 +325,43 @@ describe("pickRotatorDestination", () => {
     if (!result.ok) return;
     assert.equal(result.armId, "a");
     assert.deepEqual(updates, ["a"]);
+  });
+
+  it("regra de SO: iOS vai para o redirect definido, Android segue para os braços", async () => {
+    const rulesPolicy = {
+      version: 1,
+      rules: [{ when: { os_allow: ["ios"] }, action: { type: "redirect", url: "https://offer.example/ios" } }],
+    };
+    const ios = fakeDb({ rulesPolicy });
+    const r1 = await pickRotatorDestination(
+      "rot-1",
+      { country: "US", device: "mobile", os: "ios", browser: "safari", language: "en" },
+      { db: ios.db as never, randomUnit: 0.1, probeEnabled: false },
+    );
+    assert.equal(r1.ok && r1.viaPolicyRedirect, true);
+    assert.equal(r1.ok && r1.destinationUrl, "https://offer.example/ios");
+
+    const android = fakeDb({ rulesPolicy });
+    const r2 = await pickRotatorDestination(
+      "rot-1",
+      { country: "US", device: "mobile", os: "android", browser: "chrome", language: "en" },
+      { db: android.db as never, randomUnit: 0.1, probeEnabled: false },
+    );
+    assert.equal(r2.ok && r2.armId, "a");
+  });
+
+  it("visitante sem UA (SO desconhecido) não cai na regra de SO", async () => {
+    const rulesPolicy = {
+      version: 1,
+      rules: [{ when: { os_allow: ["ios"] }, action: { type: "redirect", url: "https://offer.example/ios" } }],
+    };
+    const { db } = fakeDb({ rulesPolicy });
+    const r = await pickRotatorDestination(
+      "rot-1",
+      { country: "US", device: "desktop", os: null, browser: null, language: null },
+      { db: db as never, randomUnit: 0.1, probeEnabled: false },
+    );
+    assert.notEqual(r.ok && r.viaPolicyRedirect, true);
+    assert.equal(r.ok && r.armId, "a");
   });
 });

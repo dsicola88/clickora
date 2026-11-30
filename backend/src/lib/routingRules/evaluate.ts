@@ -1,4 +1,6 @@
+import { localClock } from "./clock";
 import type { RotatorRulesPolicy, RotatorRuleWhen } from "./schema";
+import type { RoutingBrowser, RoutingOs } from "./visitor";
 
 export type RuleEvaluationContext = {
   country: string | null;
@@ -6,6 +8,10 @@ export type RuleEvaluationContext = {
   now: Date;
   /** Cliques já contados hoje (UTC) para o rotador — opcional para regras de cap global. */
   rotatorClicksTodayUtc?: number;
+  /** SO / browser / idioma do visitante. `null` = desconhecido: uma lista na regra não coincide. */
+  os?: RoutingOs | null;
+  browser?: RoutingBrowser | null;
+  language?: string | null;
 };
 
 export type PolicyEvalResult =
@@ -58,15 +64,26 @@ export function utcHourInWindow(hour: number, start: number, end: number): boole
   return hour >= start || hour <= end;
 }
 
+/** Lista vazia/ausente = sem restrição. Valor desconhecido (`null`) não coincide com uma lista preenchida. */
+function listMatches<T extends string>(allow: readonly T[] | undefined, value: T | null | undefined): boolean {
+  if (!allow || allow.length === 0) return true;
+  if (value == null) return false;
+  return allow.includes(value);
+}
+
+function languageMatches(allow: string[] | undefined, language: string | null | undefined): boolean {
+  if (!allow || allow.length === 0) return true;
+  const lang = language?.trim().toLowerCase() || null;
+  return listMatches(allow, lang);
+}
+
 function timeMatches(w: RotatorRuleWhen, now: Date): boolean {
-  if (w.weekdays_utc != null && w.weekdays_utc.length > 0) {
-    const wd = now.getUTCDay();
-    if (!w.weekdays_utc.includes(wd)) return false;
-  }
-  if (w.hour_start_utc != null && w.hour_end_utc != null) {
-    const h = now.getUTCHours();
-    if (!utcHourInWindow(h, w.hour_start_utc, w.hour_end_utc)) return false;
-  }
+  const hasWeekdays = w.weekdays_utc != null && w.weekdays_utc.length > 0;
+  const hasHours = w.hour_start_utc != null && w.hour_end_utc != null;
+  if (!hasWeekdays && !hasHours) return true;
+  const { hour, weekday } = localClock(now, w.timezone);
+  if (hasWeekdays && !w.weekdays_utc!.includes(weekday)) return false;
+  if (hasHours && !utcHourInWindow(hour, w.hour_start_utc!, w.hour_end_utc!)) return false;
   return true;
 }
 
@@ -80,6 +97,9 @@ function capMatches(w: RotatorRuleWhen, ctx: RuleEvaluationContext): boolean {
 export function ruleWhenMatches(when: RotatorRuleWhen, ctx: RuleEvaluationContext): boolean {
   if (!countryMatches(when, ctx.country)) return false;
   if (!deviceMatches(when, ctx.device)) return false;
+  if (!listMatches(when.os_allow, ctx.os)) return false;
+  if (!listMatches(when.browser_allow, ctx.browser)) return false;
+  if (!languageMatches(when.languages_allow, ctx.language)) return false;
   if (!timeMatches(when, ctx.now)) return false;
   if (!capMatches(when, ctx)) return false;
   return true;

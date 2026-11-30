@@ -21,6 +21,7 @@ import {
 import { isFastlyEdgeIp } from "../lib/fastlyEdges";
 import { assessClickQuality } from "../lib/detectBot";
 import { enforceTrackingRules } from "../lib/trackGuard";
+import { routingVisitorContext } from "../lib/routingRules";
 import { shouldBypassProxyBlockForPaidClick } from "../lib/trackingGuardPolicy";
 import { consumeTrackRateLimitAsync } from "../lib/trackRateLimit";
 import { sendSafeVisitorPage } from "../lib/presellEnterpriseCloak";
@@ -895,7 +896,12 @@ export const trackController = {
     const { device, botMeta: rotBotMeta } = deviceAndBotMeta(userAgent, { headers: req.headers as Record<string, string | string[] | undefined>, ip });
     const stickyCookie = stickyRotatorCookieName(rotatorId);
     const stickyArmId = rot.stickySession ? requestCookieValue(req, stickyCookie) : undefined;
-    const pick = await pickRotatorDestination(rotatorId, { country, device }, { stickyArmId });
+    const visitor = routingVisitorContext(userAgent, req.headers["accept-language"]);
+    const pick = await pickRotatorDestination(
+      rotatorId,
+      { country, device, ...visitor },
+      { stickyArmId },
+    );
     if (!pick.ok) {
       if (pick.reason === "policy_block") {
         return sendSafeVisitorPage(res, rot.contextPresell.settings);
