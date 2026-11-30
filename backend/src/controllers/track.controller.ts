@@ -61,6 +61,7 @@ import { extractClientIp } from "../lib/clientIp";
 import {
   cleanAdClickId,
   compactTrackingMeta,
+  preferCleanAdClickId,
   firstQueryString,
   parseCsvSimple,
   realClickIdQuery,
@@ -915,14 +916,14 @@ async function rotatorRedirectToTarget(req: Request, res: Response) {
         });
       }
     }
-    const { botMeta: rotBotMeta } = deviceAndBotMeta(userAgent, { headers: req.headers as Record<string, string | string[] | undefined>, ip });
-    const device = routingDeviceFromUserAgent(userAgent);
+    const { device: reportDevice, botMeta: rotBotMeta } = deviceAndBotMeta(userAgent, { headers: req.headers as Record<string, string | string[] | undefined>, ip });
+    const routingDevice = routingDeviceFromUserAgent(userAgent);
     const stickyCookie = stickyRotatorCookieName(rotatorId);
     const stickyArmId = rot.stickySession ? requestCookieValue(req, stickyCookie) : undefined;
     const visitor = routingVisitorContext(userAgent, req.headers["accept-language"]);
     const pick = await pickRotatorDestination(
       rotatorId,
-      { country, device, ...visitor },
+      { country, device: routingDevice, ...visitor },
       { stickyArmId },
     );
     if (!pick.ok) {
@@ -987,8 +988,8 @@ async function rotatorRedirectToTarget(req: Request, res: Response) {
         country: seen.country ?? undefined,
         ipAddress: ip,
         userAgent,
-        device,
-        metadata: {
+        device: reportDevice,
+        metadata: compactTrackingMeta({
           gclid: rotAdIds.gclid,
           gbraid: rotAdIds.gbraid,
           wbraid: rotAdIds.wbraid,
@@ -1011,6 +1012,7 @@ async function rotatorRedirectToTarget(req: Request, res: Response) {
           medium,
           campaign,
           redirect_to: finalUrl,
+          routing_device: routingDevice,
           rotator_id: rotatorId,
           rotator_arm_id: armIdForMeta,
           ...(pick.usedBackup ? { rotator_used_backup: true } : {}),
@@ -1026,7 +1028,7 @@ async function rotatorRedirectToTarget(req: Request, res: Response) {
           ...rotVoluumMeta,
           ...rotBotMeta,
           ...seen.countryMeta,
-        } as Prisma.InputJsonValue,
+        }) as Prisma.InputJsonValue,
       },
     }).catch((err) => {
       rotClickRecorded = false;
@@ -1532,12 +1534,12 @@ export const trackController = {
 
     const metaIn = (metadata || {}) as Record<string, unknown>;
     const metaStr = (k: string) => (typeof metaIn[k] === "string" ? (metaIn[k] as string) : undefined);
-    const evGclid = cleanAdClickId(gclid ?? metaStr("gclid"));
-    const evGbraid = cleanAdClickId(gbraid ?? metaStr("gbraid"));
-    const evWbraid = cleanAdClickId(wbraid ?? metaStr("wbraid"));
-    const evFbclid = cleanAdClickId(fbclid ?? metaStr("fbclid"));
-    const evTtclid = cleanAdClickId(ttclid ?? metaStr("ttclid"));
-    const evMsclkid = cleanAdClickId(msclkid ?? metaStr("msclkid"));
+    const evGclid = preferCleanAdClickId(gclid, metaStr("gclid"));
+    const evGbraid = preferCleanAdClickId(gbraid, metaStr("gbraid"));
+    const evWbraid = preferCleanAdClickId(wbraid, metaStr("wbraid"));
+    const evFbclid = preferCleanAdClickId(fbclid, metaStr("fbclid"));
+    const evTtclid = preferCleanAdClickId(ttclid, metaStr("ttclid"));
+    const evMsclkid = preferCleanAdClickId(msclkid, metaStr("msclkid"));
     const evGadSource = (gad_source ?? metaStr("gad_source"))?.trim() || undefined;
     const evGadCampaignId = (gad_campaignid ?? metaStr("gad_campaignid"))?.trim() || undefined;
     const evUtmTerm = realUtmDimensionBody(metaStr("utm_term"));
@@ -1563,12 +1565,12 @@ export const trackController = {
         referrer,
         country: seen.country ?? undefined,
         device: evDevice,
-        metadata: ({
+        metadata: compactTrackingMeta({
           ...metaIn,
           value,
           currency: currency?.toUpperCase(),
           transaction_id,
-          /** O embed envia os click IDs dentro de `metadata`; limpar macros/vazios para preservar atribuição real. */
+          /** O embed envia os click IDs dentro de `metadata`; vazio ou macro no topo não apaga o id real. */
           gclid: evGclid,
           gbraid: evGbraid,
           wbraid: evWbraid,

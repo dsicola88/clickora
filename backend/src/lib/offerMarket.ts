@@ -18,7 +18,16 @@ export function normalizeOfferMarket(raw: unknown): OfferMarketCode | undefined 
 export function readOfferMarketFromContent(content: unknown): OfferMarketCode | undefined {
   if (!content || typeof content !== "object" || Array.isArray(content)) return undefined;
   const rec = content as Record<string, unknown>;
-  return normalizeOfferMarket(rec.offerMarket ?? rec.offer_market);
+  return normalizeOfferMarket(rec.offerMarket) ?? normalizeOfferMarket(rec.offer_market);
+}
+
+/** Um só campo canónico. Valor inválido não fica a esconder `offer_market`. */
+export function applyOfferMarketToContent(content: Record<string, unknown>): OfferMarketCode | undefined {
+  const normalized = normalizeOfferMarket(content.offerMarket) ?? normalizeOfferMarket(content.offer_market);
+  delete content.offer_market;
+  if (normalized) content.offerMarket = normalized;
+  else delete content.offerMarket;
+  return normalized;
 }
 
 export const OFFER_MARKET_META: Record<

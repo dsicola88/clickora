@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 import {
   cleanAdClickId,
+  preferCleanAdClickId,
   compactTrackingMeta,
   firstQueryString,
   parseCsvSimple,
@@ -13,6 +14,13 @@ describe("trackQueryHelpers", () => {
     assert.equal(cleanAdClickId("{gclid}"), undefined);
     assert.equal(cleanAdClickId("  "), undefined);
     assert.equal(cleanAdClickId("abc123"), "abc123");
+  });
+
+  it("campo vazio ou macro não apaga o click id do metadata", () => {
+    assert.equal(preferCleanAdClickId("", "G1"), "G1");
+    assert.equal(preferCleanAdClickId("{gclid}", "G1"), "G1");
+    assert.equal(preferCleanAdClickId("G2", "G1"), "G2");
+    assert.equal(preferCleanAdClickId(undefined, "  "), undefined);
   });
 
   it("firstQueryString lê string e array", () => {

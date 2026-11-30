@@ -52,7 +52,7 @@ const SENTENCE_INSTRUCTION_RES: RegExp[] = [
   /\b(?:summari[sz]e why someone would order today|explain the mechanism in plain language)\b/i,
   /\b(?:(?:first|second|third) )?placeholder (?:quote|review|text|testimonial|image|copy)\b/i,
   /\bedite (?:este|esta|o|a) (?:texto|título|titulo|bloco|lista)\b/i,
-  /\bsubstitua (?:por|com)\b/i,
+  /\bsubstitua (?:por|com) (?:o seu|a sua|o teu|a tua|um|uma|texto da sua|depoimento)\b/i,
   /\bsubstitui (?:copy|o problema|depoimentos|as listas|por screenshot)\b/i,
   /\bexplique o que o visitante vai ganhar ao participar\b/i,
   /\buse uma única promessa clara\b/i,

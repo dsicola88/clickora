@@ -29,5 +29,5 @@ export function readOfferMarketFromContent(
   content?: Record<string, unknown> | null,
 ): OfferMarketCode | undefined {
   if (!content || typeof content !== "object" || Array.isArray(content)) return undefined;
-  return normalizeOfferMarket(content.offerMarket ?? content.offer_market);
+  return normalizeOfferMarket(content.offerMarket) ?? normalizeOfferMarket(content.offer_market);
 }

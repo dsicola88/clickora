@@ -188,6 +188,13 @@ describe("stripOperatorInstructionsFromPresellContent (pré-publicação segura)
     assert.deepEqual(findTemplatePlaceholders(res.value), []);
   });
 
+  it("não apaga copy comercial que usa «substitua» fora de uma instrução de operador", () => {
+    const input = "Substitua por chá verde todos os dias. Substitua por o seu produto antes de publicar.";
+    const res = stripOperatorInstructionsFromText(input);
+    assert.match(res.value, /Substitua por chá verde todos os dias/i);
+    assert.equal(/o seu produto/i.test(res.value), false);
+  });
+
   it("limpa testemunhos fictícios e instruções PT/EN no pageDocument mas preserva editorWorkingDocument", () => {
     const workingDoc = doc([
       w("text", { html: "<p>Edit this headline and body. Aurora Kettle boils in 3 minutes.</p>" }),

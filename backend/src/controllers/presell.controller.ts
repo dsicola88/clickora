@@ -50,7 +50,7 @@ import {
   placeholderWarningsForPage,
   stripOperatorInstructionsFromPresellContent,
 } from "../compliance/templatePlaceholders";
-import { normalizeOfferMarket } from "../lib/offerMarket";
+import { applyOfferMarketToContent } from "../lib/offerMarket";
 import { presellStatusBlock } from "../lib/presellPublicVisibility";
 import { shouldEnforceComplianceServeBlock } from "../compliance/evaluate";
 import { ensureShowAffiliateTrustFooterOnCreate } from "../lib/presellAffiliateTrustFooter";
@@ -872,12 +872,7 @@ export const presellController = {
           contentPayload.generationNiche ?? contentPayload.generation_niche,
         );
         contentPayload.generationNiche = niche;
-        const normalizedMarket = normalizeOfferMarket(
-          contentPayload.offerMarket ?? contentPayload.offer_market,
-        );
-        if (normalizedMarket) {
-          contentPayload.offerMarket = normalizedMarket;
-        }
+        applyOfferMarketToContent(contentPayload);
         const safeType = coercePresellTypeForNiche(parsed.data.type || "cookies", niche);
 
         const tIdent = Date.now();
@@ -1037,12 +1032,7 @@ export const presellController = {
     const niche = resolvePresellGenerationNicheFromContent(contentForNiche);
     if (nextContent) {
       nextContent.generationNiche = niche;
-      const normalizedMarket = normalizeOfferMarket(
-        nextContent.offerMarket ?? nextContent.offer_market,
-      );
-      if (normalizedMarket) {
-        nextContent.offerMarket = normalizedMarket;
-      }
+      applyOfferMarketToContent(nextContent);
     }
     const requestedType = typeof req.body.type === "string" ? req.body.type : page.type;
     const safeType = coercePresellTypeForNiche(requestedType || "cookies", niche);

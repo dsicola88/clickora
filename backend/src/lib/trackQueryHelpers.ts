@@ -7,6 +7,14 @@ export function cleanAdClickId(raw: string | undefined | null): string | undefin
   return v;
 }
 
+/** Campo de topo vazio ou macro não apaga o mesmo id vindo em metadata. */
+export function preferCleanAdClickId(
+  primary: string | undefined | null,
+  fallback: string | undefined | null,
+): string | undefined {
+  return cleanAdClickId(primary) ?? cleanAdClickId(fallback);
+}
+
 export function firstQueryString(q: Request["query"], key: string): string | undefined {
   const v = q[key];
   if (typeof v === "string" && v.trim()) return v.trim();
