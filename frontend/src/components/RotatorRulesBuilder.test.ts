@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import {
+  countPolicyRules,
   draftsToPolicy,
   emptyRuleDraft,
   isValidRuleTimeZone,
@@ -114,5 +115,15 @@ describe("RotatorRulesBuilder policy roundtrip", () => {
     expect(isValidRuleTimeZone("UTC")).toBe(true);
     expect(isValidRuleTimeZone("Mars/Olympus")).toBe(false);
     expect(isValidRuleTimeZone("")).toBe(false);
+  });
+
+  it("countPolicyRules conta regras e devolve 0 para valores ausentes ou desconhecidos", () => {
+    expect(countPolicyRules(null)).toBe(0);
+    expect(countPolicyRules(undefined)).toBe(0);
+    expect(countPolicyRules("x")).toBe(0);
+    expect(countPolicyRules({ version: 2, rules: [{}] })).toBe(0);
+    expect(countPolicyRules({ version: 1, rules: "no" })).toBe(0);
+    expect(countPolicyRules({ version: 1, rules: [] })).toBe(0);
+    expect(countPolicyRules({ version: 1, rules: [{}, {}] })).toBe(2);
   });
 });

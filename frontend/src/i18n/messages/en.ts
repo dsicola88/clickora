@@ -2376,6 +2376,7 @@ export const en = {
       toastRuleHours: "A time window needs both start and end hours (0–23).",
       toastRuleTimezone: "Invalid time zone. Use an IANA name, e.g. America/New_York.",
       toastRuleLanguages: "Languages must be 2-letter codes separated by commas, e.g. pt, en.",
+      rulesBadge: "Rules",
       toastRulesFix: "Invalid rules — fix or remove them before saving.",
       toastEmptyResponse: "Empty response.",
       since: "Since {when} · clicks attributed to an arm (excl. fallback)",

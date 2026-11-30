@@ -364,4 +364,14 @@ describe("pickRotatorDestination", () => {
     assert.notEqual(r.ok && r.viaPolicyRedirect, true);
     assert.equal(r.ok && r.armId, "a");
   });
+
+  it("regras inválidas guardadas: o visitante segue para os braços (fail-open), sem erro", async () => {
+    const { db } = fakeDb({ rulesPolicy: { version: 1, rules: [{ when: { os_allow: ["beos"] }, action: { type: "block" } }] } });
+    const r = await pickRotatorDestination(
+      "rot-invalid-policy",
+      { country: "US", device: "mobile", os: "ios", browser: "safari", language: "en" },
+      { db: db as never, randomUnit: 0.1, probeEnabled: false },
+    );
+    assert.equal(r.ok && r.armId, "a");
+  });
 });

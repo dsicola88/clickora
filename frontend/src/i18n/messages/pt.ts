@@ -2331,6 +2331,7 @@ export const pt = {
       "toastRuleHours": "Uma janela horária precisa de hora de início e de fim (0–23).",
       "toastRuleTimezone": "Fuso horário inválido. Use o nome IANA, ex.: America/New_York.",
       "toastRuleLanguages": "Os idiomas devem ser códigos de 2 letras separados por vírgula, ex.: pt, en.",
+      "rulesBadge": "Regras",
       "toastRulesFix": "Regras inválidas — corrija ou remova-as antes de guardar.",
       "toastEmptyResponse": "Resposta vazia.",
       "since": "Desde {when} · cliques atribuídos a braço (excl. recurso)",

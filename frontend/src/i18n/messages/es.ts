@@ -2331,6 +2331,7 @@ export const es = {
       "toastRuleHours": "Una ventana horaria necesita hora de inicio y de fin (0–23).",
       "toastRuleTimezone": "Zona horaria no válida. Usa el nombre IANA, p. ej. America/New_York.",
       "toastRuleLanguages": "Los idiomas deben ser códigos de 2 letras separados por comas, p. ej. pt, en.",
+      "rulesBadge": "Reglas",
       "toastRulesFix": "Reglas no válidas — corrígelas o quítalas antes de guardar.",
       "toastEmptyResponse": "Respuesta vacía.",
       "since": "Desde {when} · clics atribuidos a un brazo (excl. respaldo)",

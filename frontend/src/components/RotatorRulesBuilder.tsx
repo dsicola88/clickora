@@ -152,6 +152,13 @@ export function emptyRuleDraft(): RotatorRuleDraft {
   };
 }
 
+/** Nº de regras guardadas numa policy (0 se ausente ou formato desconhecido). */
+export function countPolicyRules(policy: unknown): number {
+  if (!policy || typeof policy !== "object") return 0;
+  const p = policy as { version?: number; rules?: unknown };
+  return p.version === 1 && Array.isArray(p.rules) ? p.rules.length : 0;
+}
+
 /** Converte JSON / object policy → drafts editáveis (falha silenciosa → []). */
 export function policyToDrafts(policy: unknown): RotatorRuleDraft[] {
   if (!policy || typeof policy !== "object") return [];

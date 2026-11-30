@@ -1,6 +1,7 @@
 import type { Prisma, RotatorDeviceRule, TrafficRotatorMode } from "@prisma/client";
 import { systemPrisma } from "./prisma";
 import { evaluateRotatorRulesPolicy, rotatorRulesPolicySchema, type RoutingVisitorContext } from "./routingRules";
+import { warnInvalidRulesPolicy } from "./routingRules/invalidPolicyWarn";
 import {
   isRotatorDestinationProbeable,
   probeRotatorDestinationQuick,
@@ -191,6 +192,10 @@ export async function pickRotatorDestination(
 
     const parsedPolicy = rotatorRulesPolicySchema.safeParse(rot.rulesPolicy ?? undefined);
     const policy = parsedPolicy.success ? parsedPolicy.data : null;
+    if (!parsedPolicy.success && rot.rulesPolicy != null) {
+      const issue = parsedPolicy.error.issues[0];
+      warnInvalidRulesPolicy(rotatorId, issue ? `${issue.path.join(".")}: ${issue.message}` : "invalid");
+    }
     const pe = evaluateRotatorRulesPolicy(policy, {
       country: ctx.country,
       device: ctx.device,

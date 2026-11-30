@@ -52,6 +52,7 @@ import {
 } from "@/services/trafficRotatorsService";
 import {
   RotatorRulesBuilder,
+  countPolicyRules,
   draftsToPolicy,
   emptyRuleDraft,
   policyToDrafts,
@@ -658,7 +659,15 @@ export default function Rotadores() {
                 <div>
                   <h3 className="font-semibold text-foreground">{r.name}</h3>
                   <p className="text-xs text-muted-foreground font-mono mt-0.5">{r.slug}</p>
-                  <p className="text-xs text-muted-foreground mt-1">{modeLabels[r.mode]}</p>
+                  <p className="text-xs text-muted-foreground mt-1">
+                    {modeLabels[r.mode]}
+                    {countPolicyRules(r.rules_policy) > 0 ? (
+                      <span data-testid="rotator-rules-count">
+                        {" · "}
+                        {t("pages.rotators.rulesBadge")}: {countPolicyRules(r.rules_policy)}
+                      </span>
+                    ) : null}
+                  </p>
                 </div>
                 <span
                   className={cn(
