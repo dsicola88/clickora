@@ -20,6 +20,16 @@ export function isLocalPresellDestination(url: string): boolean {
   }
 }
 
+/** `/p` e `/l` no domínio da plataforma não são presells públicas — o visitante recebe 404. */
+export function isPlatformMainPresellDestination(url: string): boolean {
+  try {
+    const u = new URL(url.trim());
+    return isPlatformMainHostname(u.hostname) && /^\/(p|l)\//i.test(u.pathname);
+  } catch {
+    return false;
+  }
+}
+
 function envPublicOrigin(): string | null {
   const env =
     process.env.PUBLIC_APP_URL?.trim() ||
@@ -49,7 +59,8 @@ export function rewriteLocalPresellDestination(
   } catch {
     return raw;
   }
-  if (!isLocalHostname(u.hostname)) return raw;
+  const movable = isLocalHostname(u.hostname) || isPlatformMainHostname(u.hostname);
+  if (!movable) return raw;
   if (!/^\/(p|l)\//i.test(u.pathname)) return raw;
 
   let origin = (preferredOrigin || "").trim().replace(/\/+$/, "");

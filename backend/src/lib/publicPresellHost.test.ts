@@ -32,4 +32,24 @@ describe("publicPresellHost", () => {
       "https://cliente.com/p/11111111-1111-4111-8111-111111111111",
     );
   });
+
+  it("move /p e /l do domínio da plataforma para o domínio verificado", () => {
+    const id = "11111111-1111-4111-8111-111111111111";
+    assert.equal(
+      rewriteLocalPresellDestination(`https://www.dclickora.com/p/${id}?x=1`, "https://cliente.com"),
+      `https://cliente.com/p/${id}?x=1`,
+    );
+    assert.equal(
+      rewriteLocalPresellDestination(`https://dclickora.com/l/${id}`, "https://cliente.com"),
+      `https://cliente.com/l/${id}`,
+    );
+    assert.equal(
+      rewriteLocalPresellDestination("https://www.dclickora.com/inicio", "https://cliente.com"),
+      "https://www.dclickora.com/inicio",
+    );
+    assert.equal(
+      rewriteLocalPresellDestination("https://rede.example/hop", "https://cliente.com"),
+      "https://rede.example/hop",
+    );
+  });
 });

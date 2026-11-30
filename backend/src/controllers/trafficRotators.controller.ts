@@ -17,6 +17,7 @@ import { resolveWorkspaceIdForRequest } from "../lib/workspaceRequest";
 import { assertCanCreateTrafficRotator } from "../lib/planSeatRotatorLimits";
 import {
   isLocalPresellDestination,
+  isPlatformMainPresellDestination,
   rewriteLocalPresellDestination,
 } from "../lib/rewriteLocalPresellDestination";
 
@@ -47,6 +48,11 @@ function sanitizeDestinationOrThrow(raw: string, preferredOrigin: string | null)
   if (isLocalPresellDestination(fixed) || (isLocalPresellDestination(trimmed) && fixed === trimmed)) {
     throw new Error(
       "URL de destino inválida (localhost). Publique no domínio verificado ou use https://…/p/… ou /l/… públicos.",
+    );
+  }
+  if (isPlatformMainPresellDestination(fixed)) {
+    throw new Error(
+      "O domínio dclickora.com não serve a presell pública. Use o domínio verificado da conta (https://…/p/… ou /l/…).",
     );
   }
   try {
