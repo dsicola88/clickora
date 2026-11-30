@@ -3653,6 +3653,7 @@ export const es = {
         "savedClassic": "Guardado. /planes usa ahora el editor clásico.",
         "imagePublished": "Imagen publicada.",
         "heroRemoved": "Imagen del hero quitada.",
+        "saveError": "No se pudo guardar. Inténtalo de nuevo.",
         "noVisualDoc": "Todavía no hay documento visual. Publica primero en el editor visual.",
         "promoTemplate": "Plantilla de promociones enterprise aplicada (guarda para publicar).",
         "enterpriseLoaded": "Plantilla enterprise cargada en el editor: guarda la landing para publicarla.",

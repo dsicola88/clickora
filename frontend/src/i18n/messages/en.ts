@@ -3709,6 +3709,7 @@ export const en = {
         savedClassic: "Saved. /plans now uses the classic editor.",
         imagePublished: "Image published.",
         heroRemoved: "Hero image removed.",
+        saveError: "Could not save. Try again.",
         noVisualDoc: "There is no visual document yet. Publish from the visual editor first.",
         promoTemplate: "Enterprise promotions template applied (save to publish).",
         enterpriseLoaded: "Enterprise template loaded in the editor — save the landing to publish it.",
