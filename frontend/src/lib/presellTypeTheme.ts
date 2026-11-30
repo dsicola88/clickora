@@ -285,63 +285,63 @@ export function getPresellTypeEditorial(
           title: "Como usar esta página",
           points: [
             "Leia a proposta e confirme se o produto se adequa ao seu objetivo.",
-            "Preço, envio e garantia ficam no site do vendedor após o clique.",
-            "Somos uma página independente; podemos receber comissão pelo link.",
+            "Preço, envio e garantia são apresentados no site do vendedor após o clique.",
+            "Esta é uma página informativa independente; podemos receber comissão pela indicação.",
           ],
         },
         dtc: {
           title: "Decisão rápida e transparente",
           points: [
-            "Veja imagens e nome do produto extraídos da oferta.",
+            "Veja os detalhes, imagens e nome do produto apresentados nesta página.",
             "O botão leva ao checkout do comerciante — não processamos pagamentos aqui.",
-            "Compare condições no destino antes de concluir a compra.",
+            "Compare condições e políticas no site do vendedor antes de concluir a compra.",
           ],
         },
         review: {
           title: "Análise independente",
           points: [
             "Esta página não é o site oficial da marca.",
-            "Use o conteúdo para formar opinião; verifique sempre a fonte no vendedor.",
-            "Avaliações só aparecem quando vieram da origem — não inventamos notas.",
+            "Use estas informações para decidir com calma e confirme os detalhes no vendedor.",
+            "Avaliações, quando apresentadas, refletem o que consta na página do vendedor.",
           ],
         },
         advertorial: {
-          title: "Artigo de afiliado",
+          title: "Artigo editorial",
           points: [
-            "Tom editorial (blog/jornal) — não é o site oficial da marca.",
-            "Confirme preço e condições no site do vendedor.",
-            "Variante útil para testar ângulo vs review clássica.",
+            "Este artigo tem formato editorial e não é o site oficial da marca.",
+            "Confirme preço, entrega e condições diretamente no site do vendedor.",
+            "Conteúdo informativo independente — podemos receber comissão pela indicação.",
           ],
         },
         desconto: {
-          title: "Sobre a promoção",
+          title: "Sobre a oferta",
           points: [
-            "Só mostramos descontos que estavam escritos na origem.",
-            "Confirme validade e preço final no site do vendedor.",
-            "Urgência visual não altera os termos reais da oferta.",
+            "As condições promocionais exibidas correspondem ao que consta na página do vendedor.",
+            "Confirme validade, disponibilidade e preço final no site do vendedor.",
+            "O valor final e as regras da promoção são definidos pelo comerciante.",
           ],
         },
         vsl: {
-          title: "Vídeo de vendas",
+          title: "Sobre este vídeo",
           points: [
-            "Assista e depois confirme a oferta no destino.",
-            "Não substituímos o vídeo por claims médicos ou resultados garantidos.",
-            "Transparência: página afiliada / independente.",
+            "Assista à apresentação e depois confirme as condições diretamente no vendedor.",
+            "Não fazemos promessas médicas nem garantimos resultados individuais.",
+            "Conteúdo independente de divulgação — podemos receber comissão pela indicação.",
           ],
         },
         vsl_tsl: {
-          title: "Vídeo + leitura",
+          title: "Vídeo e resumo completo",
           points: [
-            "O vídeo resume; a carta abaixo aprofunda o contexto.",
-            "Decida com calma e verifique condições no comerciante.",
+            "Veja o vídeo para ter uma visão geral e leia os detalhes adicionais abaixo.",
+            "Decida com calma e verifique as condições diretamente com o comerciante.",
             "Não somos o fabricante nem o processador de pagamento.",
           ],
         },
         cookies: {
-          title: "Privacidade primeiro",
+          title: "Privacidade em primeiro lugar",
           points: [
             "Pode rever a política de cookies e privacidade a qualquer momento.",
-            "Continuar implica consentimento conforme o texto apresentado.",
+            "Pode ajustar ou atualizar as suas preferências de cookies sempre que desejar.",
           ],
         },
       }
@@ -419,11 +419,11 @@ export function getPresellTypeEditorial(
   ) {
     return pt
       ? {
-          title: "Antes do link da oferta",
+          title: "Antes de continuar para a oferta",
           points: [
-            "Pedimos só o necessário para qualificar a experiência.",
-            "Depois seguirá para o site do vendedor para preço e pagamento.",
-            "Página independente — podemos receber comissão pelo link.",
+            "Pedimos apenas o essencial para apresentar a opção mais adequada ao seu perfil.",
+            "Em seguida irá para o site do vendedor para confirmar preço e pagamento.",
+            "Página independente — podemos receber comissão pela indicação.",
           ],
         }
       : {

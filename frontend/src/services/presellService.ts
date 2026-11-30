@@ -110,6 +110,7 @@ export const presellService = {
     language?: string;
     affiliate_link?: string;
     generation_niche?: "black" | "white";
+    offer_market?: "US" | "CA" | "AU" | "UK";
   }) {
     return apiClient.post<{
       product_name: string;
@@ -136,6 +137,7 @@ export const presellService = {
       storefront_theme: "dark_commerce" | "default";
       storefront_hero_tint: boolean;
       generation_niche: "black" | "white";
+      offer_market?: "US" | "CA" | "AU" | "UK";
       policy_urls: {
         privacy?: string;
         terms?: string;

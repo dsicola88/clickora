@@ -16,6 +16,7 @@ import { ArrowLeft, Loader2, Settings2, X } from "lucide-react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
 import {
   Select,
   SelectContent,
@@ -23,6 +24,12 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select";
+import {
+  OFFER_MARKET_OPTIONS,
+  normalizeOfferMarket,
+  readOfferMarketFromContent,
+  type OfferMarketCode,
+} from "@/lib/offerMarket";
 import { PresellBuilderEmbedProvider } from "@/contexts/PresellBuilderEmbedContext";
 import { useAuth } from "@/contexts/AuthContext";
 import { resolveTrackApiBaseForPanelEmbed } from "@/lib/apiOrigin";
@@ -121,6 +128,7 @@ export default function PresellManualBuilderPage() {
   const [editorReady, setEditorReady] = useState(false);
   const [slugDraft, setSlugDraft] = useState("");
   const [language, setLanguage] = useState<PresellLocaleKey>("pt-BR");
+  const [offerMarket, setOfferMarket] = useState<"" | OfferMarketCode>("");
   const [category, setCategory] = useState("sem");
   /** Live pública desactualizada: wizard ainda não publicado neste editor, ou canvas ≠ pageDocument. */
   const [awaitingVisualPublish, setAwaitingVisualPublish] = useState(false);
@@ -143,6 +151,7 @@ export default function PresellManualBuilderPage() {
   const lastSlugRef = useRef("");
   const lastCategoryRef = useRef("sem");
   const lastCustomDomainRef = useRef("");
+  const lastOfferMarketRef = useRef<"" | OfferMarketCode>("");
   const [cloudAutosaveStatus, setCloudAutosaveStatus] = useState<
     "idle" | "pending" | "saving" | "saved" | "error"
   >("idle");
@@ -228,6 +237,8 @@ export default function PresellManualBuilderPage() {
         if (!cancelled) {
           setSlugDraft(sanitizeSlug(doc.name));
           setLanguage("pt-BR");
+          setOfferMarket("");
+          lastOfferMarketRef.current = "";
           setAffiliateDraft("");
           setConfigSettings({ ...DEFAULT_PRESELL_CONFIG_SETTINGS });
           lastCloudSettingsJsonRef.current = "";
@@ -320,6 +331,9 @@ export default function PresellManualBuilderPage() {
       setCategory(data.category || "sem");
       lastCategoryRef.current = data.category || "sem";
       setLanguage(normalizePresellLocale(data.language));
+      const hydratedMarket = readOfferMarketFromContent(c) ?? "";
+      setOfferMarket(hydratedMarket);
+      lastOfferMarketRef.current = hydratedMarket;
       setAffiliateDraft(String(c.affiliateLink ?? ""));
       loadedOfferRef.current = String(c.affiliateLink ?? "");
       setCustomDomainId(data.custom_domain_id ?? "");
@@ -401,6 +415,14 @@ export default function PresellManualBuilderPage() {
         /** Live pública deve preferir este documento (incl. black) em vez de regenerar o portal. */
         manualVisualEdit: true,
       };
+      const normalizedOfferMarket = normalizeOfferMarket(offerMarketRef.current);
+      if (normalizedOfferMarket) {
+        content.offerMarket = normalizedOfferMarket;
+      } else {
+        delete content.offerMarket;
+        delete content.offer_market;
+      }
+      lastOfferMarketRef.current = normalizedOfferMarket ?? "";
       contentRef.current = content;
       lastCloudDocJsonRef.current = JSON.stringify(doc);
       publishedDocJsonRef.current = JSON.stringify(doc);
@@ -547,6 +569,8 @@ export default function PresellManualBuilderPage() {
   slugDraftRef.current = slugDraft;
   const languageRef = useRef(language);
   languageRef.current = language;
+  const offerMarketRef = useRef(offerMarket);
+  offerMarketRef.current = offerMarket;
   const categoryRef = useRef(category);
   categoryRef.current = category;
   const customDomainIdRef = useRef(customDomainId);
@@ -561,12 +585,14 @@ export default function PresellManualBuilderPage() {
     const slug = sanitizeSlug(slugDraftRef.current || useBuilder.getState().doc.name);
     const categorySnap = categoryRef.current;
     const domainSnap = customDomainIdRef.current;
+    const offerMarketSnap = normalizeOfferMarket(offerMarketRef.current) ?? "";
     if (
       snapshot === lastCloudDocJsonRef.current &&
       settingsSnap === lastCloudSettingsJsonRef.current &&
       slug === lastSlugRef.current &&
       categorySnap === lastCategoryRef.current &&
-      domainSnap === lastCustomDomainRef.current
+      domainSnap === lastCustomDomainRef.current &&
+      offerMarketSnap === lastOfferMarketRef.current
     ) {
       return true;
     }
@@ -577,6 +603,12 @@ export default function PresellManualBuilderPage() {
       editorWorkingDocument: doc,
       affiliateLink: affiliate || contentRef.current.affiliateLink,
     };
+    if (offerMarketSnap) {
+      content.offerMarket = offerMarketSnap;
+    } else {
+      delete content.offerMarket;
+      delete content.offer_market;
+    }
     setCloudAutosaveStatus("saving");
     const { data, error } = await presellService.update(presellId, {
       content,
@@ -603,6 +635,7 @@ export default function PresellManualBuilderPage() {
     lastSlugRef.current = slugLive || slug;
     lastCategoryRef.current = categorySnap;
     lastCustomDomainRef.current = domainSnap;
+    lastOfferMarketRef.current = offerMarketSnap;
     contentRef.current = content;
     setLastCloudSavedAt(Date.now());
     setCloudAutosaveStatus("saved");
@@ -623,12 +656,19 @@ export default function PresellManualBuilderPage() {
     setCloudAutosaveStatus("saving");
     const slug = sanitizeSlug(slugDraftRef.current || doc.name || "pagina");
     const affiliate = affiliateDraftRef.current.trim();
+    const offerMarketSnap = normalizeOfferMarket(offerMarketRef.current) ?? "";
     const content: Record<string, unknown> = {
       ...contentRef.current,
       pageDocument: doc,
       editorWorkingDocument: doc,
       affiliateLink: affiliate || contentRef.current.affiliateLink || "",
     };
+    if (offerMarketSnap) {
+      content.offerMarket = offerMarketSnap;
+    } else {
+      delete content.offerMarket;
+      delete content.offer_market;
+    }
     const payload: Partial<Presell> = {
       title: doc.name.trim() || t("pages.manualBuilder.defaultTitle"),
       slug,
@@ -720,14 +760,16 @@ export default function PresellManualBuilderPage() {
     };
   }, [editorReady, routeId, canSaveToAccount, pushWorkingToCloud, bootstrapDraftInCloud]);
 
-  /** Slug / categoria / domínio — autosave (antes só iam no Publicar). */
+  /** Slug / categoria / domínio / mercado comercial — autosave (antes só iam no Publicar). */
   useEffect(() => {
     if (!editorReady || !routeId || !canSaveToAccount) return;
     const slug = sanitizeSlug(slugDraft);
+    const offerMarketNorm = normalizeOfferMarket(offerMarket) ?? "";
     if (
       slug === lastSlugRef.current &&
       category === lastCategoryRef.current &&
-      customDomainId === lastCustomDomainRef.current
+      customDomainId === lastCustomDomainRef.current &&
+      offerMarketNorm === lastOfferMarketRef.current
     ) {
       return;
     }
@@ -739,6 +781,7 @@ export default function PresellManualBuilderPage() {
     slugDraft,
     category,
     customDomainId,
+    offerMarket,
     editorReady,
     routeId,
     canSaveToAccount,
@@ -927,6 +970,38 @@ export default function PresellManualBuilderPage() {
                   </button>
                 </div>
                 <div className="editor-scrollbar min-h-0 flex-1 space-y-3 overflow-y-auto px-3 py-3">
+                  <div className="space-y-2 rounded-lg border border-editor-border bg-editor-bg/70 p-3">
+                    <Label
+                      htmlFor="manual-builder-offer-market"
+                      className="text-xs font-medium text-editor-fg"
+                    >
+                      {t("pages.presells.offerMarketLabel")}
+                    </Label>
+                    <p className="text-[11px] leading-snug text-editor-fg-muted">
+                      {t("pages.presells.offerMarketHint")}
+                    </p>
+                    <Select
+                      value={offerMarket || "auto"}
+                      onValueChange={(v) =>
+                        setOfferMarket(v === "auto" ? "" : (v as OfferMarketCode))
+                      }
+                    >
+                      <SelectTrigger
+                        id="manual-builder-offer-market"
+                        className="h-8 border-editor-border bg-editor-panel text-xs text-editor-fg"
+                      >
+                        <SelectValue placeholder={t("pages.presells.offerMarketAuto")} />
+                      </SelectTrigger>
+                      <SelectContent className="z-[240] border-editor-border bg-editor-panel text-editor-fg shadow-lg [&_[role=option]]:text-editor-fg [&_[role=option]:focus]:bg-editor-panel-2">
+                        <SelectItem value="auto">{t("pages.presells.offerMarketAuto")}</SelectItem>
+                        {OFFER_MARKET_OPTIONS.map((opt) => (
+                          <SelectItem key={opt.code} value={opt.code}>
+                            {opt.label}
+                          </SelectItem>
+                        ))}
+                      </SelectContent>
+                    </Select>
+                  </div>
                   <PresellTrackingHealthPanel
                     configSettings={configSettings}
                     trackingEmbedScript={trackingEmbedScript}

@@ -2,7 +2,12 @@ import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 import { evaluateCompliance } from "./evaluate";
 import { extractPresellSignals } from "./extractPresellSignals";
-import { findTemplatePlaceholders, placeholderWarningsForPage } from "./templatePlaceholders";
+import {
+  findTemplatePlaceholders,
+  placeholderWarningsForPage,
+  stripOperatorInstructionsFromPresellContent,
+  stripOperatorInstructionsFromText,
+} from "./templatePlaceholders";
 import { buildDeterministicReviewCopy } from "../lib/presellReviewCopy";
 
 /** Documento do editor com a mesma forma que o construtor guarda (secções → colunas → widgets). */
@@ -170,3 +175,77 @@ describe("OC-004 usa o mesmo detetor", () => {
     assert.equal(r?.status, "PASS");
   });
 });
+
+describe("stripOperatorInstructionsFromPresellContent (pré-publicação segura)", () => {
+  it("remove instruções de operador preservando frases comerciais na mesma caixa de texto", () => {
+    const input =
+      "<p>Aurora Kettle features stainless steel walls for clean boiling. Edit this text to match the official offer you imported. Confirm shipping terms at checkout.</p>";
+    const res = stripOperatorInstructionsFromText(input);
+    assert.ok(res.removed.length >= 1);
+    assert.match(res.value, /Aurora Kettle features stainless steel walls/i);
+    assert.match(res.value, /Confirm shipping terms at checkout/i);
+    assert.equal(/edit this text/i.test(res.value), false);
+    assert.deepEqual(findTemplatePlaceholders(res.value), []);
+  });
+
+  it("limpa testemunhos fictícios e instruções PT/EN no pageDocument mas preserva editorWorkingDocument", () => {
+    const workingDoc = doc([
+      w("text", { html: "<p>Edit this headline and body. Aurora Kettle boils in 3 minutes.</p>" }),
+    ]);
+    const pageDoc = doc([
+      w("text", {
+        html: "<p>Aurora Kettle boils in 3 minutes.</p><p>Use this section to describe Aurora Kettle the same way the official offer does.</p>",
+      }),
+      w("testimonials", {
+        items: [
+          { name: "Name 1", quote: "Replace with a real review you are allowed to use." },
+          { name: "Clara R.", quote: "Heats fast every morning without plastic smell." },
+        ],
+      }),
+      w("alert", { text: "Edit refund rules. Purple band matches the original layout." }),
+      w("cta", { label: "See the offer", message: "Ligue o botão ao link público da presell." }),
+    ]);
+
+    const res = stripOperatorInstructionsFromPresellContent({
+      product_name: "Aurora Kettle",
+      subtitle: "Built for daily tea and coffee. Texto de exemplo.",
+      salesText: "Stainless steel travel kettle. Substitua por o seu texto final.",
+      pageDocument: pageDoc,
+      editorWorkingDocument: workingDoc,
+    });
+
+    assert.equal(res.changed, true);
+    assert.ok(res.removed.length >= 4);
+
+    // Conteúdo comercial legítimo preservado
+    assert.match(String(res.content.subtitle), /^Built for daily tea and coffee\./);
+    assert.match(String(res.content.salesText), /^Stainless steel travel kettle\./);
+    assert.deepEqual(findTemplatePlaceholders(String(res.content.subtitle)), []);
+    assert.deepEqual(findTemplatePlaceholders(String(res.content.salesText)), []);
+
+    // editorWorkingDocument fica intacto para o operador no builder
+    assert.deepEqual(res.content.editorWorkingDocument, workingDoc);
+
+    // pageDocument passa na regra OC-004 após limpeza
+    const cleanedDoc = res.content.pageDocument as { sections: Array<{ columns: Array<{ widgets: unknown[] }> }> };
+    const widgets = cleanedDoc.sections[0].columns[0].widgets;
+    // Alert puramente de instrução foi removido; text comercial e testemunho real mantidos
+    assert.equal(widgets.some((item) => (item as { type: string }).type === "alert"), false);
+    const testimonialWidget = widgets.find((item) => (item as { type: string }).type === "testimonials") as {
+      content: { items: Array<{ name: string; quote: string }> };
+    };
+    assert.equal(testimonialWidget.content.items.length, 1);
+    assert.equal(testimonialWidget.content.items[0].name, "Clara R.");
+
+    const signals = extractPresellSignals({
+      title: "Aurora Kettle",
+      type: "builder",
+      language: "en",
+      content: res.content,
+      settings: {},
+    });
+    const oc004 = evaluateCompliance({ signals }).results.find((r) => r.ruleId === "OC-004");
+    assert.equal(oc004?.status, "PASS");
+  });
+});
+

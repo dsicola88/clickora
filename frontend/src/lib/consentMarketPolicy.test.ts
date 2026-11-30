@@ -95,4 +95,33 @@ describe("consentMarketPolicy", () => {
     });
     expect(resolveGcmGranted(reviewUs, true)).toBe(true);
   });
+
+  it("mercado comercial da oferta (US/CA/AU/UK) não interfere em privacidade nem no Consent Mode", () => {
+    // readMarketCountryHint ignora content.offerMarket / content.offer_market
+    expect(readMarketCountryHint({}, { offerMarket: "US", offer_market: "AU" })).toBe("");
+    expect(
+      readMarketCountryHint({ marketCountry: "DE" }, { offerMarket: "US" }),
+    ).toBe("DE");
+
+    // UK ou UE mantém consentimento strict mesmo quando offerMarket é US/CA/AU
+    const strictDeWithUsOffer = resolveConsentRuntimePolicy({
+      presellType: "review",
+      language: "de",
+      marketCountry: readMarketCountryHint({}, { offerMarket: "US" }),
+    });
+    expect(strictDeWithUsOffer.mode).toBe("strict");
+    expect(strictDeWithUsOffer.consentModeDefaultDenied).toBe(true);
+
+    // Cookies mantém gate de marketing mesmo quando offerMarket comercial é US/CA/AU/UK
+    for (const offerMarket of ["US", "CA", "AU", "UK"] as const) {
+      const policy = resolveConsentRuntimePolicy({
+        presellType: "cookies",
+        language: "en",
+        marketCountry: readMarketCountryHint({}, { offerMarket }),
+      });
+      expect(policy.cookieGate).toBe(true);
+      expect(policy.gateMarketingUntilAccept).toBe(true);
+      expect(policy.consentModeDefaultDenied).toBe(true);
+    }
+  });
 });

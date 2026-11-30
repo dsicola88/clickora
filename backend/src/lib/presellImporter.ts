@@ -44,12 +44,15 @@ import {
   normalizePresellGenerationNiche,
   type PresellGenerationNiche,
 } from "./presellGenerationNiche";
+import { normalizeOfferMarket, type OfferMarketCode } from "./offerMarket";
 
 type ImportPresellInput = {
   productUrl: string;
   language?: string;
   affiliateLink?: string;
   generationNiche?: PresellGenerationNiche | string;
+  /** Mercado comercial da oferta (US, CA, AU, UK) — independente do consentimento/privacidade. */
+  offerMarket?: OfferMarketCode | string;
   /** Para rehost de imagens do espelho no R2 (opcional). */
   userId?: string;
 };
@@ -107,6 +110,7 @@ export type ImportPresellResult = {
    */
   import_mirror_src_doc?: string;
   generation_niche: PresellGenerationNiche;
+  offer_market?: OfferMarketCode;
   policy_urls: ImportedPolicyUrls;
   /** Identidade lida na sales page (nicho black — sem preenchimento manual). */
   source_business_name?: string;
@@ -1624,6 +1628,7 @@ export async function importPresellFromProductUrl(input: ImportPresellInput): Pr
 
   const requestedLanguage = input.language || "pt-BR";
   const generationNiche = normalizePresellGenerationNiche(input.generationNiche);
+  const offerMarket = normalizeOfferMarket(input.offerMarket);
   const acceptLang = acceptLanguageForPresellImport(requestedLanguage);
   /** Knownwalk/SmartAdv: igual BuyGoods — hop fica no affiliate; browser segue até à sales page. */
   const hopOnlyInput = looksLikeAffiliateHopOnlyUrl(input.productUrl);
@@ -2036,6 +2041,7 @@ export async function importPresellFromProductUrl(input: ImportPresellInput): Pr
     import_mode,
     publishable: classified.publishable,
     generation_niche: generationNiche,
+    ...(offerMarket ? { offer_market: offerMarket } : {}),
     policy_urls,
     ...(sourceIdentity.businessName ? { source_business_name: sourceIdentity.businessName } : {}),
     ...(sourceIdentity.contactEmail ? { source_contact_email: sourceIdentity.contactEmail } : {}),

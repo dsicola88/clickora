@@ -73,8 +73,26 @@ describe("presellReviewCopy", () => {
     assert.ok(adv.salesText.length > 80);
     assert.equal(landing.article.pillars.length, 3);
     assert.equal(review.article.pillars.length, 3);
-    assert.equal(adv.article.kicker, "Artigo de afiliado");
+    assert.equal(adv.article.kicker, "Artigo independente");
     assert.ok(review.article.headline.includes("Visivra"));
+    assert.equal(/\b(?:origem|extracto)\b/i.test(landing.salesText + review.salesText + adv.salesText), false);
+  });
+
+  it("offerMarket US/CA/AU/UK personaliza shipping/moeda sem quebrar default sem mercado", () => {
+    const base = { productName: "Tidy Desk Organizer", language: "en", generationNiche: "white" as const };
+    const noMarket = buildDeterministicReviewCopy(base);
+    assert.ok(noMarket.salesText.includes("shipping costs and guarantee terms"));
+
+    const expectations: Array<[string, RegExp]> = [
+      ["US", /US shipping & returns \(USD\)/i],
+      ["CA", /Canadian shipping & duties \(CAD\)/i],
+      ["AU", /Australian delivery & returns \(AUD\)/i],
+      ["UK", /UK delivery & returns \(GBP\)/i],
+    ];
+    for (const [market, pattern] of expectations) {
+      const c = buildDeterministicReviewCopy({ ...base, offerMarket: market });
+      assert.match(c.article.pillars[1]?.body || "", pattern, market);
+    }
   });
 
   it("white EN (EUA/CA/AU/UK): corpo sem linguagem de afiliado e sem factos inventados", () => {

@@ -19,6 +19,8 @@ import { extractPresellSignals } from "../compliance/extractPresellSignals";
 import { assertPublishAllowed } from "../compliance/service";
 import { enrichPresellSettingsWithOperatorIdentity } from "../lib/presellOperatorIdentity";
 import { invalidateTrackEdgeDest } from "../lib/trackEdgeDestCache";
+import { readOfferMarketFromContent } from "../lib/offerMarket";
+import { stripOperatorInstructionsFromPresellContent } from "../compliance/templatePlaceholders";
 
 function slugifyPack(base: string, suffix: string): string {
   const root = base
@@ -174,6 +176,7 @@ export const presellAiController = {
 
     const generationNiche =
       content.generationNiche === "white" || content.generation_niche === "white" ? "white" : "black";
+    const offerMarket = readOfferMarketFromContent(content);
 
     let copy = buildDeterministicReviewCopy({
       productName: signals.productName || page.title,
@@ -183,6 +186,7 @@ export const presellAiController = {
       priceMention: signals.priceMention,
       angle: parsed.data.angle,
       generationNiche,
+      offerMarket,
     });
 
     if (!parsed.data.deterministic_only) {
@@ -197,6 +201,7 @@ export const presellAiController = {
         priceMention: signals.priceMention,
         angle: parsed.data.angle,
         generationNiche,
+        offerMarket,
       });
       usedLlm = copy.source === "llm";
     }
@@ -369,6 +374,7 @@ export const presellAiController = {
       sanitizeOfferFacts(signals.salesText) || sanitizeOfferFacts(signals.subtitle) || "";
     const generationNiche =
       content.generationNiche === "white" || content.generation_niche === "white" ? "white" : "black";
+    const offerMarket = readOfferMarketFromContent(content);
     const packInput = {
       productName: signals.productName || base.title,
       language: base.language || "en",
@@ -376,6 +382,7 @@ export const presellAiController = {
       sourceUrl: signals.sourceUrl,
       priceMention: signals.priceMention,
       generationNiche: generationNiche as "black" | "white",
+      offerMarket,
     };
 
     let pack: TriplePackCopy = {
@@ -437,7 +444,10 @@ export const presellAiController = {
 
     const ensureSibling = async (type: "tsl" | "review" | "advertorial", copy: typeof pack.landing) => {
       // Sempre isolar: cada ângulo com texto próprio (sem espelho/pageDocument da base).
-      const isolated = applyCopyToContent(content, copy, { isolateVariant: true });
+      const rawIsolated = applyCopyToContent(content, copy, { isolateVariant: true });
+      const isolated = publishSiblings
+        ? stripOperatorInstructionsFromPresellContent(rawIsolated).content
+        : rawIsolated;
       if (base.type === type) {
         const updated = await systemPrisma.presellPage.update({
           where: { id: base.id },

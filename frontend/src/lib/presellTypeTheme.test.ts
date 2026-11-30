@@ -32,4 +32,29 @@ describe("presellTypeTheme", () => {
     expect(PRESELL_TYPE_OPTIONS.find((t) => t.id === "fantasma")?.description).toMatch(/não redireciona/i);
     expect(PRESELL_TYPE_OPTIONS.find((t) => t.id === "segmentacao")?.name).toMatch(/segmentação/i);
   });
+
+  it("catálogo editorial em português não vaza jargão de bastidores nem consentimento forçado", () => {
+    const ptTypes = [
+      "tsl",
+      "dtc",
+      "review",
+      "advertorial",
+      "desconto",
+      "vsl",
+      "vsl_tsl",
+      "cookies",
+      "sexo",
+      "idade",
+      "pais",
+      "captcha",
+    ];
+    for (const type of ptTypes) {
+      const ed = getPresellTypeEditorial(type, "pt-BR");
+      expect(ed, type).not.toBeNull();
+      const full = `${ed?.title ?? ""} ${(ed?.points ?? []).join(" ")}`;
+      expect(full, type).not.toMatch(
+        /extra[íi]dos|origem|variante|testar|ângulo|urgência visual|claims|continuar implica consentimento|qualificar a experiência/i,
+      );
+    }
+  });
 });

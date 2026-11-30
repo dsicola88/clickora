@@ -147,6 +147,12 @@ import {
   coercePresellTypeForNiche,
   type PresellGenerationNiche,
 } from "@/lib/presellGenerationNiche";
+import {
+  OFFER_MARKET_OPTIONS,
+  normalizeOfferMarket,
+  readOfferMarketFromContent,
+  type OfferMarketCode,
+} from "@/lib/offerMarket";
 import { getPresellTypeLabel, getPresellTypeOption } from "@/lib/presellTypeOptions";
 import { rangeLast30Days } from "@/lib/dateRangePresets";
 import {
@@ -433,6 +439,7 @@ export default function PresellDashboard() {
     presellType: "cookies",
     generationNiche: "black" as PresellGenerationNiche,
     language: "pt-BR",
+    offerMarket: "" as "" | OfferMarketCode,
     /** URL da página de vendas que o servidor importa (clone do conteúdo). */
     productLink: "",
     /** Hoplink da rede — destino do botão (obrigatório para atribuição no marketplace). */
@@ -578,6 +585,7 @@ export default function PresellDashboard() {
       presellType: "cookies",
       generationNiche: "black",
       language: "pt-BR",
+      offerMarket: "",
       productLink: "",
       affiliateLink: "",
       customDomainId: presetDomainId,
@@ -620,6 +628,7 @@ export default function PresellDashboard() {
       pageSlug: page.slug,
       presellType: page.type,
       language: normalizePresellLocale(page.language),
+      offerMarket: readOfferMarketFromContent(content) ?? "",
       generationNiche: niche,
       productLink: source || affiliate,
       affiliateLink: affiliate,
@@ -881,6 +890,13 @@ export default function PresellDashboard() {
             ? { importPresentation: formData.importPresentation, importMode: "template" }
             : { importPresentation: undefined }),
         };
+        const normalizedOfferMarket = normalizeOfferMarket(formData.offerMarket);
+        if (normalizedOfferMarket) {
+          content.offerMarket = normalizedOfferMarket;
+        } else {
+          delete content.offerMarket;
+          delete content.offer_market;
+        }
         if (essentialsOnly) {
           delete content.importMirrorSrcDoc;
           delete content.import_mirror_src_doc;
@@ -917,11 +933,13 @@ export default function PresellDashboard() {
 
     setIsSavingPage(true);
     try {
+      const normalizedOfferMarket = normalizeOfferMarket(formData.offerMarket);
       const { data, error } = await presellService.importFromUrl({
         product_url: importUrl,
         language: formData.language,
         affiliate_link: formData.affiliateLink.trim(),
         generation_niche: formData.generationNiche,
+        ...(normalizedOfferMarket ? { offer_market: normalizedOfferMarket } : {}),
       });
 
       if (error || !data) {
@@ -977,6 +995,9 @@ export default function PresellDashboard() {
           productImages: data.images,
           sourceUrl: data.source_url,
           generationNiche: data.generation_niche,
+          ...(normalizedOfferMarket || data.offer_market
+            ? { offerMarket: normalizedOfferMarket || data.offer_market }
+            : {}),
           policyUrls: sanitizeImportedPolicyUrls(data.policy_urls) ?? undefined,
           /** Espelho visual para landings escuras (detetado no import). */
           storefrontTheme: data.storefront_theme,
@@ -1435,6 +1456,31 @@ export default function PresellDashboard() {
                       {PRESELL_CREATION_LANGUAGES.map((l) => (
                         <SelectItem key={l.id} value={l.id}>
                           {l.name}
+                        </SelectItem>
+                      ))}
+                    </SelectContent>
+                  </Select>
+                </div>
+
+                <div className="space-y-2 max-w-md">
+                  <Label htmlFor="presell-dashboard-offer-market">
+                    {t("pages.presells.offerMarketLabel")}
+                  </Label>
+                  <p className="text-[10px] leading-snug text-muted-foreground">
+                    {t("pages.presells.offerMarketHint")}
+                  </p>
+                  <Select
+                    value={formData.offerMarket || "auto"}
+                    onValueChange={(v) => updateField("offerMarket", v === "auto" ? "" : v)}
+                  >
+                    <SelectTrigger id="presell-dashboard-offer-market">
+                      <SelectValue placeholder={t("pages.presells.offerMarketAuto")} />
+                    </SelectTrigger>
+                    <SelectContent>
+                      <SelectItem value="auto">{t("pages.presells.offerMarketAuto")}</SelectItem>
+                      {OFFER_MARKET_OPTIONS.map((opt) => (
+                        <SelectItem key={opt.code} value={opt.code}>
+                          {opt.label}
                         </SelectItem>
                       ))}
                     </SelectContent>

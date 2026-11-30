@@ -6,6 +6,7 @@
 
 import { localePack, officialBuyCta } from "./presellLocalePack";
 import { articleEnLeaks, findEnBuyerLeaks } from "./presellEnCopyGuard";
+import { normalizeOfferMarket, OFFER_MARKET_META, type OfferMarketCode } from "./offerMarket";
 
 export type PresellCopyAngle = "landing" | "review" | "advertorial";
 
@@ -29,6 +30,8 @@ export type PresellReviewCopyInput = {
   angle?: PresellCopyAngle;
   /** black = portal informativo Ads-safe; white = página de produto / review limpa. */
   generationNiche?: "black" | "white";
+  /** Mercado comercial da oferta (US, CA, AU, UK) — independente do consentimento/privacidade. */
+  offerMarket?: OfferMarketCode | string | null;
 };
 
 export type PresellReviewCopyResult = {
@@ -121,69 +124,69 @@ function buildPtArticle(
   price: string,
 ): { article: PresellArticleBlocks; subtitle: string } {
   const priceLine = price
-    ? ` Preço referido na origem (reconfirme sempre no checkout): ${price}.`
+    ? ` Preço de referência apresentado pelo vendedor (confirme sempre no checkout): ${price}.`
     : "";
   const factsLine = facts
-    ? ` Com base na oferta pública: ${facts}`
-    : " Sem extracto detalhado da origem — use o site do vendedor como fonte primária.";
+    ? ` Resumo comercial: ${facts}`
+    : " Consulte sempre a ficha completa no site do vendedor antes de decidir.";
 
   if (angle === "landing") {
     const article: PresellArticleBlocks = {
-      kicker: "Página de decisão",
+      kicker: "Guia rápido",
       headline: `${name}: o que confirmar antes de comprar`,
-      intro: `${name} é apresentado aqui por um afiliado independente. O objectivo é ajudar a decidir com calma — não substituir a ficha, o rótulo nem o atendimento do vendedor.${factsLine}${priceLine}`,
+      intro: `${name} é apresentado aqui por um afiliado independente. O objetivo é ajudar a decidir com calma — sem substituir a ficha, o rótulo nem o atendimento do vendedor.${factsLine}${priceLine}`,
       pillarsTitle: "Checklist rápido",
       pillars: [
         {
           title: "Identidade e contacto",
-          body: "Confirme o nome comercial, e-mail/suporte e políticas publicadas no destino antes de pagar.",
+          body: "Confirme o nome comercial, e-mail de suporte e políticas publicadas no destino antes de pagar.",
         },
         {
           title: "Preço, envio e devolução",
-          body: "Valores e prazos só são válidos no checkout oficial. Compare com o que o anúncio prometeu.",
+          body: "Valores e prazos finais são apresentados apenas no checkout do vendedor. Compare condições antes de concluir o pedido.",
         },
         {
           title: "Segurança do pagamento",
-          body: "Verifique HTTPS e se o domínio de pagamento corresponde à marca anunciada.",
+          body: "Verifique a ligação segura (HTTPS) e se o domínio de pagamento corresponde à marca anunciada.",
         },
       ],
-      productNote: `Podemos receber comissão se continuar pelo link rastreado — sem custo extra. Esta página não promete resultados médicos, financeiros nem milagres.`,
-      ctaLabel: "Continuar para a página oficial da oferta",
+      productNote: `Podemos receber comissão se continuar pela ligação desta página — sem custo extra. Esta página não promete resultados médicos, financeiros nem garantias individuais.`,
+      ctaLabel: "Continuar para a página do vendedor",
     };
     return { article, subtitle: "Decisão clara — não somos o fabricante." };
   }
 
   if (angle === "advertorial") {
     const article: PresellArticleBlocks = {
-      kicker: "Artigo de afiliado",
+      kicker: "Artigo independente",
       headline: `O que vale a pena saber sobre ${name}`,
-      intro: `Em mercados saturados de anúncios, ${name} aparece com frequência. Este artigo resume critérios de um comprador prudente — sem se passar pelo fabricante.${factsLine}${priceLine}`,
-      pillarsTitle: "Critérios editoriais",
+      intro: `Antes de encomendar ${name}, vale a pena rever os pontos práticos que um comprador cuidadoso verifica primeiro. Não somos o fabricante nem processamos pagamentos.${factsLine}${priceLine}`,
+      pillarsTitle: "Critérios de compra",
       pillars: [
         {
           title: "Clareza da oferta",
-          body: "A landing e o anúncio devem dizer a mesma coisa. Divergências são sinal para parar e reler o destino.",
+          body: "Confirme que a descrição, quantidade e opções selecionadas coincidem na página do vendedor antes de avançar.",
         },
         {
           title: "Rastreabilidade do pagamento",
-          body: "Quem cobra, onde está o suporte e qual a política de reembolso — tudo no site do comerciante.",
+          body: "Verifique quem processa o pagamento, qual o canal de suporte e qual a política de reembolso no site do comerciante.",
         },
         {
-          title: "Ausência de absolutos nesta página",
-          body: "Esta página evita promessas médicas absolutas. Confirme composição e avisos só na origem.",
+          title: "Informação transparente",
+          body: "Esta página evita promessas absolutas. Confirme especificações, composição e avisos diretamente no vendedor.",
         },
       ],
-      productNote: `Link de afiliado pode gerar comissão. Conteúdo informativo — não substitui aconselhamento profissional.`,
-      ctaLabel: "Abrir a oferta oficial e confirmar condições",
+      productNote: `Ligação de afiliado — podemos receber comissão sem custo extra. Conteúdo informativo que não substitui aconselhamento profissional.`,
+      ctaLabel: "Ver condições na página do vendedor",
     };
-    return { article, subtitle: "Tom editorial — factos a confirmar na origem." };
+    return { article, subtitle: "Guia do comprador — detalhes a confirmar com o vendedor." };
   }
 
   const article: PresellArticleBlocks = {
     kicker: "Análise independente",
     headline: `Como avaliar a oferta de ${name} com transparência`,
-    intro: `Esta página é conteúdo informativo independente sobre ${name}. Não somos o fabricante, não processamos pagamentos e não substituímos a ficha técnica nem o atendimento do vendedor.${factsLine}${priceLine}`,
-    pillarsTitle: "O que deve confirmar no site oficial",
+    intro: `Esta página traz informação independente sobre ${name}. Não somos o fabricante, não processamos pagamentos e não substituímos a ficha técnica nem o atendimento do vendedor.${factsLine}${priceLine}`,
+    pillarsTitle: "O que deve confirmar no site do vendedor",
     pillars: [
       {
         title: "Identidade do vendedor",
@@ -191,15 +194,15 @@ function buildPtArticle(
       },
       {
         title: "Preço, envio e garantia",
-        body: "Valores, prazos, devoluções e condições de pagamento só são válidos quando apresentados no checkout oficial do comerciante.",
+        body: "Valores, prazos, devoluções e condições de pagamento só são válidos quando apresentados no checkout do comerciante.",
       },
       {
-        title: "Composição e avisos do produto",
-        body: "Ingredientes, modo de uso e avisos devem ser lidos na página e no rótulo do fabricante — esta página não reproduz nem inventa essas informações.",
+        title: "Detalhes e avisos do produto",
+        body: "Especificações, modo de uso e eventuais avisos devem ser lidos diretamente na ficha do vendedor e no rótulo do produto.",
       },
     ],
     productNote: `Se quiser conhecer a proposta comercial de ${name}, utilize o botão abaixo. Podemos receber comissão por indicação — sem custo adicional para si.`,
-    ctaLabel: "Continuar para a página oficial da oferta",
+    ctaLabel: "Continuar para a página do vendedor",
   };
   return { article, subtitle: "Informação para decidir com transparência — não somos o fabricante." };
 }
@@ -298,6 +301,11 @@ export const EN_WHITE_DISCLOSURE =
 /** Mesma divulgação no black (EN) — um único texto em todo o produto. */
 const EN_DISCLOSURE = EN_WHITE_DISCLOSURE;
 
+function enMarketDeliverySnippet(offerMarket?: OfferMarketCode): string {
+  if (!offerMarket) return "shipping costs and guarantee terms";
+  return `${OFFER_MARKET_META[offerMarket].deliveryLabel} (${OFFER_MARKET_META[offerMarket].currencyCode})`;
+}
+
 /**
  * Super Presell (white) em inglês — EUA/CA/AU/UK.
  * Só factos da origem (nome, extrato e preço já visíveis) + orientação genérica de compra.
@@ -308,6 +316,7 @@ function buildEnWhiteArticle(
   angle: PresellCopyAngle,
   facts: string,
   price: string,
+  offerMarket?: OfferMarketCode,
 ): { article: PresellArticleBlocks; subtitle: string } {
   const factsLine = facts ? ` ${facts}` : "";
   const priceLine = price ? ` The listed price is ${price}; confirm it at checkout.` : "";
@@ -320,6 +329,7 @@ function buildEnWhiteArticle(
       : angle === "advertorial"
         ? `About ${name}`
         : `${name}: product overview`;
+  const delivery = enMarketDeliverySnippet(offerMarket);
   const article: PresellArticleBlocks = {
     kicker: "Product overview",
     headline,
@@ -332,7 +342,7 @@ function buildEnWhiteArticle(
       },
       {
         title: "Price, shipping and returns",
-        body: "Final price, shipping costs and guarantee terms are shown at checkout. Read the return policy and delivery times before you complete your order.",
+        body: `Final price, ${delivery} and guarantee terms are shown at checkout. Read the return policy and delivery times before you complete your order.`,
       },
       {
         title: "Contact and policies",
@@ -346,16 +356,21 @@ function buildEnWhiteArticle(
 }
 
 /** Regras do prompt de IA para white em inglês (EUA/CA/AU/UK). */
-function whiteEnRules(): string {
-  return `WHITE (US/CA/AU/UK shoppers): professional product presentation.
+function whiteEnRules(offerMarket?: OfferMarketCode): string {
+  const marketTag = offerMarket ? `${offerMarket} (${OFFER_MARKET_META[offerMarket].countryName}, ${OFFER_MARKET_META[offerMarket].currencyCode})` : "US/CA/AU/UK shoppers";
+  return `WHITE (${marketTag}): professional product presentation.
 - Use ONLY facts present in product_name, offer_facts and price_mention. Never invent specs, numbers, reviews, testimonials, scarcity, guarantees or results.
 - The body must not mention affiliates, commissions, independence, "not the manufacturer", "we do not process payments" or "official site".
 - product_note must be exactly: "${EN_WHITE_DISCLOSURE}"`;
 }
 
-/** Regras comuns de inglês (black e white): o texto é lido por compradores dos EUA/CA/AU. */
-function enBuyerRules(): string {
-  return `AUDIENCE (US/CA/AU shoppers): write natural, professional American English with US spelling, in a calm and plain tone.
+/** Regras comuns de inglês (black e white): o texto é lido por compradores de US/CA/AU/UK. */
+function enBuyerRules(offerMarket?: OfferMarketCode): string {
+  const m = offerMarket ? OFFER_MARKET_META[offerMarket] : null;
+  const audienceLine = m
+    ? `AUDIENCE (${offerMarket} — ${m.countryName} shoppers, ${m.currencyCode}): write natural, professional English tailored for ${m.countryName} buyers in a calm and plain tone.`
+    : `AUDIENCE (US/CA/AU shoppers): write natural, professional American English with US spelling, in a calm and plain tone.`;
+  return `${audienceLine}
 - Everything you write is read by shoppers. Never mention ads, advertising, campaigns, landing pages, presells, funnels, tracking, tracked links or any marketing tooling.
 - No hype or pressure (no "don't miss", "limited time", "act now", "#1", "best ever") and no claim that offer_facts does not support.
 - Do not assume the product is a supplement or health product: mention ingredients, dosage or health only when they appear in offer_facts.`;
@@ -405,6 +420,7 @@ export function buildDeterministicReviewCopy(input: PresellReviewCopyInput): Pre
   const facts = sanitizeOfferFacts(input.offerFacts);
   const price = (input.priceMention || "").trim().slice(0, 40);
   const angle: PresellCopyAngle = input.angle || "review";
+  const offerMarket = normalizeOfferMarket(input.offerMarket);
 
   if (lang === "pt-BR") {
     const { article, subtitle } = buildPtArticle(name, angle, facts, price);
@@ -448,7 +464,7 @@ export function buildDeterministicReviewCopy(input: PresellReviewCopyInput): Pre
   if (lang === "en") {
     const { article, subtitle } =
       input.generationNiche === "white"
-        ? buildEnWhiteArticle(name, angle, facts, price)
+        ? buildEnWhiteArticle(name, angle, facts, price, offerMarket)
         : buildEnArticle(name, angle, facts, price);
     return packResult(article, subtitle, {
       source: "deterministic",
@@ -554,6 +570,7 @@ export async function generatePresellReviewCopy(
   const lang = normalizeLang(input.language);
   const angle: PresellCopyAngle = input.angle || "review";
   const niche = input.generationNiche === "white" ? "white" : "black";
+  const offerMarket = normalizeOfferMarket(input.offerMarket);
   const model = "gpt-4o-mini";
   const angleHint =
     angle === "landing"
@@ -565,12 +582,12 @@ export async function generatePresellReviewCopy(
     niche === "black"
       ? "Niche BLACK: informational buyer's guide — do NOT clone aggressive sales-page claims; help the reader verify facts on the seller's site."
       : lang === "en"
-        ? whiteEnRules()
+        ? whiteEnRules(offerMarket)
         : "Niche WHITE: clean product/review page — closer to the offer look, still honest affiliate (no manufacturer pose).";
   const system = `You write honest, professional product information pages for online shoppers, published by an independent affiliate.
 Angle: ${angle}. ${angleHint}
 ${nicheHint}
-${lang === "en" ? enBuyerRules() : ""}
+${lang === "en" ? enBuyerRules(offerMarket) : ""}
 Rules:
 - Sound like a careful publisher + affiliate, not a hype-driven sales page.
 - Never claim to be the manufacturer or official store.
@@ -584,6 +601,7 @@ Rules:
   const user = JSON.stringify({
     product_name: input.productName,
     language: lang,
+    ...(offerMarket ? { offer_market: offerMarket } : {}),
     angle,
     generation_niche: niche,
     offer_facts: sanitizeOfferFacts(input.offerFacts).slice(0, 400),
@@ -678,6 +696,7 @@ export async function generateTriplePackCopy(
 
   const lang = normalizeLang(input.language);
   const niche = input.generationNiche === "white" ? "white" : "black";
+  const offerMarket = normalizeOfferMarket(input.offerMarket);
   const model = "gpt-4o-mini";
   try {
     const res = await fetch("https://api.openai.com/v1/chat/completions", {
@@ -690,9 +709,9 @@ export async function generateTriplePackCopy(
             role: "system",
             content: `Return JSON {"landing":{title,subtitle,article:{...}},"review":{...},"advertorial":{...}}.
 article keys: kicker,headline,intro,pillars_title,pillars[{title,body}],product_note,cta_label.
-Language: ${lang}. Niche: ${niche}.
-${lang === "en" ? enBuyerRules() : ""}
-${niche === "black" ? "BLACK = informational buyer's guide — no aggressive sales clone." : lang === "en" ? whiteEnRules() : "WHITE = clean product/review page — honest affiliate."}
+Language: ${lang}. Niche: ${niche}.${offerMarket ? ` Offer market: ${offerMarket}.` : ""}
+${lang === "en" ? enBuyerRules(offerMarket) : ""}
+${niche === "black" ? "BLACK = informational buyer's guide — no aggressive sales clone." : lang === "en" ? whiteEnRules(offerMarket) : "WHITE = clean product/review page — honest affiliate."}
 ${niche === "black" && lang === "en" ? `product_note must start with exactly "${EN_WHITE_DISCLOSURE}"` : ""}
 Affiliate-safe: no manufacturer claims, no cures/miracles, no invented prices/testimonials.
 Ignore marketing hype in offer_facts; keep only short factual cues.
@@ -702,6 +721,7 @@ Each angle must feel distinct (landing=checklist, review=analysis, advertorial=e
             role: "user",
             content: JSON.stringify({
               product_name: input.productName,
+              ...(offerMarket ? { offer_market: offerMarket } : {}),
               generation_niche: niche,
               offer_facts: sanitizeOfferFacts(input.offerFacts).slice(0, 400),
               source_url: input.sourceUrl || null,

@@ -46,7 +46,11 @@ import { extractClientIp } from "../lib/clientIp";
 import { reconcileMirrorInPresellContent } from "../lib/presellMirrorRehost";
 import { sanitizeMirrorInContentRecord } from "../lib/presellMirrorSanitizeContent";
 import { assertPublishAllowed } from "../compliance/service";
-import { placeholderWarningsForPage } from "../compliance/templatePlaceholders";
+import {
+  placeholderWarningsForPage,
+  stripOperatorInstructionsFromPresellContent,
+} from "../compliance/templatePlaceholders";
+import { normalizeOfferMarket } from "../lib/offerMarket";
 import { presellStatusBlock } from "../lib/presellPublicVisibility";
 import { shouldEnforceComplianceServeBlock } from "../compliance/evaluate";
 import { ensureShowAffiliateTrustFooterOnCreate } from "../lib/presellAffiliateTrustFooter";
@@ -243,6 +247,26 @@ async function ensurePresellOperatorIdentityOnPage(page: PresellPage): Promise<P
   });
 }
 
+/** Prepara a página para publicação: identidade + remoção segura de instruções internas de operador. */
+async function preparePresellForPublish(
+  page: PresellPage,
+): Promise<{ page: PresellPage; cleanedPlaceholders: string[] }> {
+  let current = await ensurePresellOperatorIdentityOnPage(page);
+  const cleaned = stripOperatorInstructionsFromPresellContent(current.content);
+  if (!cleaned.changed) {
+    return { page: current, cleanedPlaceholders: [] };
+  }
+  current = await systemPrisma.presellPage.update({
+    where: { id: current.id },
+    data: {
+      content: cleaned.content as Prisma.InputJsonValue,
+      complianceGate: "unchecked",
+      contentFingerprint: null,
+    },
+  });
+  return { page: current, cleanedPlaceholders: cleaned.removed };
+}
+
 async function resolveDefaultVerifiedCustomDomainIdForUser(userId: string): Promise<string | null> {
   const row = await prisma.customDomain.findFirst({
     where: {
@@ -260,6 +284,7 @@ const importFromUrlSchema = z.object({
   product_url: z.preprocess((v) => (typeof v === "string" ? v.trim() : v), z.string().url()),
   language: z.string().optional(),
   generation_niche: z.enum(["black", "white"]).optional(),
+  offer_market: z.enum(["US", "CA", "AU", "UK"]).optional(),
   /** `""` do cliente não pode falhar `.url().optional()`. */
   affiliate_link: z.preprocess(
     (v) => (v === "" || v === null ? undefined : v),
@@ -847,6 +872,12 @@ export const presellController = {
           contentPayload.generationNiche ?? contentPayload.generation_niche,
         );
         contentPayload.generationNiche = niche;
+        const normalizedMarket = normalizeOfferMarket(
+          contentPayload.offerMarket ?? contentPayload.offer_market,
+        );
+        if (normalizedMarket) {
+          contentPayload.offerMarket = normalizedMarket;
+        }
         const safeType = coercePresellTypeForNiche(parsed.data.type || "cookies", niche);
 
         const tIdent = Date.now();
@@ -896,8 +927,11 @@ export const presellController = {
           }).catch(() => {});
         }
 
+        let cleanedPlaceholdersOnCreate: string[] = [];
         if (requestedStatus === "published") {
-          page = await timedCreateStage("08_publish_identity", () => ensurePresellOperatorIdentityOnPage(page));
+          const prepared = await timedCreateStage("08_publish_identity", () => preparePresellForPublish(page));
+          page = prepared.page;
+          cleanedPlaceholdersOnCreate = prepared.cleanedPlaceholders;
           const gate = await timedCreateStage("09_publish_gate", () =>
             assertPublishAllowed({ page, runIfStale: true }),
           );
@@ -905,6 +939,7 @@ export const presellController = {
             const tSer = Date.now();
             const body = {
               ...mapPresell(page),
+              ...(cleanedPlaceholdersOnCreate.length ? { cleaned_placeholders: cleanedPlaceholdersOnCreate } : {}),
               compliance_blocked: true,
               compliance: gate.body,
               message:
@@ -1002,6 +1037,12 @@ export const presellController = {
     const niche = resolvePresellGenerationNicheFromContent(contentForNiche);
     if (nextContent) {
       nextContent.generationNiche = niche;
+      const normalizedMarket = normalizeOfferMarket(
+        nextContent.offerMarket ?? nextContent.offer_market,
+      );
+      if (normalizedMarket) {
+        nextContent.offerMarket = normalizedMarket;
+      }
     }
     const requestedType = typeof req.body.type === "string" ? req.body.type : page.type;
     const safeType = coercePresellTypeForNiche(requestedType || "cookies", niche);
@@ -1130,14 +1171,20 @@ export const presellController = {
     }
 
     // Transição de estado (ex.: wizard draft→published após bake) — mesma gate que create/toggle.
+    let cleanedPlaceholdersOnUpdate: string[] = [];
     if (requestedStatus && requestedStatus !== updated.status) {
       if (requestedStatus === "published") {
-        updated = await ensurePresellOperatorIdentityOnPage(updated);
+        const prepared = await preparePresellForPublish(updated);
+        updated = prepared.page;
+        cleanedPlaceholdersOnUpdate = prepared.cleanedPlaceholders;
         const gate = await assertPublishAllowed({ page: updated, runIfStale: true });
         if (!gate.ok) {
           // Conteúdo já guardado em draft — 200 para o cliente continuar o fluxo (como create).
           return res.status(200).json({
             ...mapPresell(updated),
+            ...(cleanedPlaceholdersOnUpdate.length
+              ? { cleaned_placeholders: cleanedPlaceholdersOnUpdate }
+              : {}),
             compliance_blocked: true,
             compliance: gate.body,
             message:
@@ -1161,6 +1208,9 @@ export const presellController = {
         req.body.video_url !== undefined ||
         offerLinkChanged)
     ) {
+      const prepared = await preparePresellForPublish(updated);
+      updated = prepared.page;
+      cleanedPlaceholdersOnUpdate = prepared.cleanedPlaceholders;
       const gate = await assertPublishAllowed({ page: updated, runIfStale: true });
       if (!gate.ok) {
         const afterAudit =
@@ -1168,6 +1218,9 @@ export const presellController = {
         const wasPaused = afterAudit.status === "paused";
         return res.status(200).json({
           ...mapPresell(afterAudit),
+          ...(cleanedPlaceholdersOnUpdate.length
+            ? { cleaned_placeholders: cleanedPlaceholdersOnUpdate }
+            : {}),
           compliance_blocked: true,
           compliance: gate.body,
           message: wasPaused
@@ -1180,6 +1233,9 @@ export const presellController = {
     void invalidateTrackEdgeDest(updated.id);
 
     const mapped = mapPresell(updated) as Record<string, unknown>;
+    if (cleanedPlaceholdersOnUpdate.length > 0) {
+      mapped.cleaned_placeholders = cleanedPlaceholdersOnUpdate;
+    }
     if (mirrorRehosted > 0) {
       mapped.mirror_images_rehosted = mirrorRehosted;
     }
@@ -1264,13 +1320,19 @@ export const presellController = {
     if (!page) return res.status(404).json({ error: "Página não encontrada" });
 
     let pageForPublish = page;
+    let cleanedPlaceholdersOnToggle: string[] = [];
     if (status === "published") {
-      pageForPublish = await ensurePresellOperatorIdentityOnPage(page);
+      const prepared = await preparePresellForPublish(page);
+      pageForPublish = prepared.page;
+      cleanedPlaceholdersOnToggle = prepared.cleanedPlaceholders;
       const gate = await assertPublishAllowed({ page: pageForPublish, runIfStale: true });
       if (!gate.ok) {
         // Alinhado ao PUT: 200 + compliance_blocked (estado actual preservado).
         return res.status(200).json({
           ...mapPresell(pageForPublish),
+          ...(cleanedPlaceholdersOnToggle.length
+            ? { cleaned_placeholders: cleanedPlaceholdersOnToggle }
+            : {}),
           compliance_blocked: true,
           compliance: gate.body,
           message:
@@ -1286,7 +1348,12 @@ export const presellController = {
 
     void invalidateTrackEdgeDest(updated.id);
 
-    res.json(mapPresell(updated));
+    res.json({
+      ...mapPresell(updated),
+      ...(cleanedPlaceholdersOnToggle.length
+        ? { cleaned_placeholders: cleanedPlaceholdersOnToggle }
+        : {}),
+    });
   },
 
   async getCount(req: Request, res: Response) {
@@ -1309,6 +1376,7 @@ export const presellController = {
         language: parsed.data.language,
         affiliateLink: parsed.data.affiliate_link,
         generationNiche: parsed.data.generation_niche,
+        offerMarket: parsed.data.offer_market,
         userId: billingUserId(req),
       });
       return res.json(data);

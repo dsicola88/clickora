@@ -66,6 +66,7 @@ import {
 } from "@/components/PresellPublishReadiness";
 import { buildEliteQualityBar } from "@/lib/presellEliteQuality";
 import { looksLikeAffiliateHopOnlyUrl } from "@/lib/presellAffiliateHop";
+import { OFFER_MARKET_OPTIONS, type OfferMarketCode } from "@/lib/offerMarket";
 import { useAppLocale } from "@/i18n/AppLocaleProvider";
 import { CookieBannerStylePicker } from "@/components/presell/CookieBannerStylePicker";
 import {
@@ -126,6 +127,8 @@ export default function CreatePresellWizardPage() {
   const [language, setLanguage] = useState<PresellLocaleKey>(
     () => defaultPresellLanguageForAdCountry("US") ?? "en",
   );
+  /** Mercado comercial da oferta (US, CA, AU, UK) — independente de consentimento/privacidade. */
+  const [offerMarket, setOfferMarket] = useState<"" | OfferMarketCode>("");
   const [generationNiche, setGenerationNiche] = useState<PresellGenerationNiche>("black");
   /** White: espelho total vs só essencial (estilo SuperPresell — hero + copy + /track). */
   const [whiteImportPresentation, setWhiteImportPresentation] =
@@ -230,6 +233,7 @@ export default function CreatePresellWizardPage() {
         language,
         affiliate_link: offer || productPage,
         generation_niche: generationNiche,
+        ...(offerMarket ? { offer_market: offerMarket } : {}),
       });
       if (imported.error || !imported.data) {
         throw new Error(
@@ -290,6 +294,7 @@ export default function CreatePresellWizardPage() {
             productImages: data.images,
             sourceUrl: data.source_url || productPage,
             generationNiche: data.generation_niche ?? generationNiche,
+            ...(offerMarket || data.offer_market ? { offerMarket: offerMarket || data.offer_market } : {}),
             policyUrls: sanitizeImportedPolicyUrls(data.policy_urls) ?? undefined,
             storefrontTheme: data.storefront_theme,
             storefrontHeroTint: data.storefront_hero_tint,
@@ -977,6 +982,26 @@ export default function CreatePresellWizardPage() {
                 {t("pages.createPresell.hopOnlyNeedProductHint")}
               </p>
             ) : null}
+          </div>
+          <div className="space-y-2 max-w-sm">
+            <Label htmlFor="wizard-offer-market">{t("pages.presells.offerMarketLabel")}</Label>
+            <Select
+              value={offerMarket || "auto"}
+              onValueChange={(v) => setOfferMarket(v === "auto" ? "" : (v as OfferMarketCode))}
+            >
+              <SelectTrigger id="wizard-offer-market">
+                <SelectValue placeholder={t("pages.presells.offerMarketAuto")} />
+              </SelectTrigger>
+              <SelectContent>
+                <SelectItem value="auto">{t("pages.presells.offerMarketAuto")}</SelectItem>
+                {OFFER_MARKET_OPTIONS.map((opt) => (
+                  <SelectItem key={opt.code} value={opt.code}>
+                    {opt.label}
+                  </SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
+            <p className="text-xs text-muted-foreground">{t("pages.presells.offerMarketHint")}</p>
           </div>
           <Button
             className="w-full sm:w-auto"
