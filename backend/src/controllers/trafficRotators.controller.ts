@@ -10,6 +10,7 @@ function rotatorPublicClickUrl(apiBase: string | null, rotatorId: string): strin
 import { getRotatorAbStats, promoteRotatorWinner } from "../lib/rotatorAbStats.service";
 import { actorUserId, billingUserId } from "../lib/requestContext";
 import { rotatorRulesPolicySchema } from "../lib/routingRules";
+import { planArmSync } from "../lib/rotatorArmSync";
 import { appendWorkspaceAuditLog } from "../lib/workspaceAudit";
 import { denyIfCannotWriteRotators } from "./workspace.controller";
 import { resolveWorkspaceIdForRequest } from "../lib/workspaceRequest";
@@ -410,8 +411,22 @@ export const trafficRotatorsController = {
     }
 
     await systemPrisma.$transaction(async (tx) => {
-      if (b.arms) {
-        await tx.trafficRotatorArm.deleteMany({ where: { rotatorId: id } });
+      // Preserva id e contadores dos braços cujo destino não mudou (limites max_clicks, A/B, sticky).
+      let armsToCreate: ArmUpdateCreateRow[] | undefined;
+      if (updateArmsCreate) {
+        const current = await tx.trafficRotatorArm.findMany({
+          where: { rotatorId: id },
+          select: { id: true, destinationUrl: true },
+        });
+        const plan = planArmSync(current, updateArmsCreate);
+        if (plan.deleteIds.length > 0) {
+          await tx.trafficRotatorArm.deleteMany({ where: { rotatorId: id, id: { in: plan.deleteIds } } });
+        }
+        for (const k of plan.keep) {
+          const { clicksDelivered: _keepCounter, ...fields } = k.data;
+          await tx.trafficRotatorArm.update({ where: { id: k.id }, data: fields });
+        }
+        armsToCreate = plan.create;
       }
       const updateData: Prisma.TrafficRotatorUpdateInput = {
         ...(b.name != null ? { name: b.name.trim() } : {}),
@@ -430,10 +445,10 @@ export const trafficRotatorsController = {
                 b.rules_policy === null ? Prisma.JsonNull : (b.rules_policy as Prisma.InputJsonValue),
             }
           : {}),
-        ...(updateArmsCreate
+        ...(armsToCreate && armsToCreate.length > 0
           ? {
               arms: {
-                create: updateArmsCreate,
+                create: armsToCreate,
               },
             }
           : {}),
