@@ -34,6 +34,7 @@ import { CustomDomainDnsTable } from "@/components/settings/CustomDomainDnsTable
 import { CustomDomainSslBadge } from "@/components/settings/CustomDomainSslBadge";
 import { shouldPollCustomDomainSsl } from "@/lib/customDomainSslDisplay";
 import { tenantQueryKey } from "@/lib/tenantQueryKey";
+import { userCanManageDomains } from "@/lib/workspaceCapabilities";
 
 /** Igual a `PRIMARY_SWAP_EVENT_TYPES` no backend (`domainRoutingService`). */
 const ROLLBACK_SWAP_EVENT_TYPES = ["manual_swap", "auto_failover", "auto_recovery", "manual_rollback"];
@@ -42,6 +43,7 @@ export function CustomDomainSettings() {
   const { t, m } = useAppLocale();
   const cd = m.pages.continuity.domains;
   const { user } = useAuth();
+  const canManageDomains = userCanManageDomains(user);
   const tenantKey = tenantQueryKey(user);
   const queryClient = useQueryClient();
   const [newHostname, setNewHostname] = useState("");
@@ -397,50 +399,56 @@ export function CustomDomainSettings() {
         </div>
       ) : null}
 
-      <div className="space-y-2">
-        <Label htmlFor="new-custom-hostname">{t("pages.settings.addDomain")}</Label>
-        <div className="flex flex-col sm:flex-row gap-2">
-          <Input
-            id="new-custom-hostname"
-            placeholder={t("pages.settings.hostnamePlaceholder")}
-            value={newHostname}
-            onChange={(e) => setNewHostname(e.target.value)}
-            disabled={createMutation.isPending || (quota != null && !quota.can_add)}
-            className="font-mono text-sm"
-          />
-          <Select
-            value={newPurpose}
-            onValueChange={(v) => setNewPurpose(v as "hosting" | "tracking" | "both")}
-          >
-            <SelectTrigger className="w-full sm:w-[11rem] shrink-0">
-              <SelectValue placeholder={t("pages.settings.purpose")} />
-            </SelectTrigger>
-            <SelectContent>
-              <SelectItem value="both">{t("pages.settings.purposeBoth")}</SelectItem>
-              <SelectItem value="hosting">{t("pages.settings.purposeHosting")}</SelectItem>
-              <SelectItem value="tracking">{t("pages.settings.purposeTracking")}</SelectItem>
-            </SelectContent>
-          </Select>
-          <Button
-            type="button"
-            className="shrink-0"
-            disabled={createMutation.isPending || (quota != null && !quota.can_add)}
-            onClick={() => {
-              const raw = newHostname.trim();
-              if (!raw) {
-                toast.error(t("pages.settings.hostnameRequired"));
-                return;
-              }
-              createMutation.mutate(raw);
-            }}
-          >
-            {createMutation.isPending ? <Loader2 className="h-4 w-4 animate-spin" /> : t("common.add")}
-          </Button>
+      {canManageDomains ? (
+        <div className="space-y-2">
+          <Label htmlFor="new-custom-hostname">{t("pages.settings.addDomain")}</Label>
+          <div className="flex flex-col sm:flex-row gap-2">
+            <Input
+              id="new-custom-hostname"
+              placeholder={t("pages.settings.hostnamePlaceholder")}
+              value={newHostname}
+              onChange={(e) => setNewHostname(e.target.value)}
+              disabled={createMutation.isPending || (quota != null && !quota.can_add)}
+              className="font-mono text-sm"
+            />
+            <Select
+              value={newPurpose}
+              onValueChange={(v) => setNewPurpose(v as "hosting" | "tracking" | "both")}
+            >
+              <SelectTrigger className="w-full sm:w-[11rem] shrink-0">
+                <SelectValue placeholder={t("pages.settings.purpose")} />
+              </SelectTrigger>
+              <SelectContent>
+                <SelectItem value="both">{t("pages.settings.purposeBoth")}</SelectItem>
+                <SelectItem value="hosting">{t("pages.settings.purposeHosting")}</SelectItem>
+                <SelectItem value="tracking">{t("pages.settings.purposeTracking")}</SelectItem>
+              </SelectContent>
+            </Select>
+            <Button
+              type="button"
+              className="shrink-0"
+              disabled={createMutation.isPending || (quota != null && !quota.can_add)}
+              onClick={() => {
+                const raw = newHostname.trim();
+                if (!raw) {
+                  toast.error(t("pages.settings.hostnameRequired"));
+                  return;
+                }
+                createMutation.mutate(raw);
+              }}
+            >
+              {createMutation.isPending ? <Loader2 className="h-4 w-4 animate-spin" /> : t("common.add")}
+            </Button>
+          </div>
+          <p className="text-xs text-muted-foreground">
+            {t("pages.settings.purposeHintLead")} <strong className="text-foreground">{t("pages.settings.purposeTracking")}</strong> {t("pages.settings.purposeHintTail")}
+          </p>
         </div>
-        <p className="text-xs text-muted-foreground">
-          {t("pages.settings.purposeHintLead")} <strong className="text-foreground">{t("pages.settings.purposeTracking")}</strong> {t("pages.settings.purposeHintTail")}
-        </p>
-      </div>
+      ) : (
+        <div className="rounded-lg border border-border/60 bg-muted/20 px-4 py-3 text-xs text-muted-foreground" role="status">
+          {t("pages.presells.noPermissionDesc")}
+        </div>
+      )}
 
       {failoverReadiness !== "none" ? (
         <div
@@ -522,7 +530,7 @@ export function CustomDomainSettings() {
                     {d.is_default_tracking && (d.purpose === "tracking" || d.purpose === "both" || !d.purpose) && (
                       <span className="text-xs text-sky-700 dark:text-sky-400">{t("pages.settings.defaultTracking")}</span>
                     )}
-                    {normalizeDomainStatus(d.status) === "verified" && d.purpose !== "tracking" ? (
+                    {canManageDomains && normalizeDomainStatus(d.status) === "verified" && d.purpose !== "tracking" ? (
                       <Select
                         value={d.routing_role ?? (d.is_default ? "primary" : "standby")}
                         onValueChange={(v) =>
@@ -543,25 +551,28 @@ export function CustomDomainSettings() {
                         </SelectContent>
                       </Select>
                     ) : null}
-                    <Select
-                      value={d.purpose ?? "both"}
-                      onValueChange={(v) =>
-                        purposeMutation.mutate({
-                          id: d.id,
-                          purpose: v as "hosting" | "tracking" | "both",
-                        })
-                      }
-                    >
-                      <SelectTrigger className="h-7 w-[9.5rem] text-[11px]">
-                        <SelectValue />
-                      </SelectTrigger>
-                      <SelectContent>
-                        <SelectItem value="both">{t("pages.settings.purposeBothShort")}</SelectItem>
-                        <SelectItem value="hosting">{t("pages.settings.purposeHosting")}</SelectItem>
-                        <SelectItem value="tracking">{t("pages.settings.purposeTracking")}</SelectItem>
-                      </SelectContent>
-                    </Select>
+                    {canManageDomains ? (
+                      <Select
+                        value={d.purpose ?? "both"}
+                        onValueChange={(v) =>
+                          purposeMutation.mutate({
+                            id: d.id,
+                            purpose: v as "hosting" | "tracking" | "both",
+                          })
+                        }
+                      >
+                        <SelectTrigger className="h-7 w-[9.5rem] text-[11px]">
+                          <SelectValue />
+                        </SelectTrigger>
+                        <SelectContent>
+                          <SelectItem value="both">{t("pages.settings.purposeBothShort")}</SelectItem>
+                          <SelectItem value="hosting">{t("pages.settings.purposeHosting")}</SelectItem>
+                          <SelectItem value="tracking">{t("pages.settings.purposeTracking")}</SelectItem>
+                        </SelectContent>
+                      </Select>
+                    ) : null}
                   </div>
+                  {canManageDomains ? (
                   <div className="flex flex-wrap gap-1 shrink-0">
                     {normalizeDomainStatus(d.status) === "verified" && (
                       <Button
@@ -663,6 +674,7 @@ export function CustomDomainSettings() {
                       <Trash2 className="h-3.5 w-3.5" />
                     </Button>
                   </div>
+                  ) : null}
                 </div>
                 {isPending && dns && (
                   <div className="space-y-3 text-xs" data-testid="custom-domain-pending-dns">
@@ -752,7 +764,8 @@ export function CustomDomainSettings() {
                     onCopy={(fieldId, text) => void copy(fieldId, text)}
                   />
                 )}
-                {normalizeDomainStatus(d.status) === "verified" &&
+                {canManageDomains &&
+                  normalizeDomainStatus(d.status) === "verified" &&
                   d.purpose !== "tracking" && (
                   <div className="space-y-2 pt-3 border-t border-border/40">
                     <Label className="text-xs font-medium text-card-foreground">
@@ -806,7 +819,7 @@ export function CustomDomainSettings() {
                 {cd.historyTitle}
               </h4>
             </div>
-            {hasRollbackCandidate ? (
+            {canManageDomains && hasRollbackCandidate ? (
               <Button
                 type="button"
                 variant="outline"

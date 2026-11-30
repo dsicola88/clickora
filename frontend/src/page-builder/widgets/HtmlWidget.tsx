@@ -1,9 +1,9 @@
-import { useLayoutEffect, useMemo, useRef } from "react";
+import { useContext, useLayoutEffect, useMemo, useRef } from "react";
 import type { DeviceType, WidgetNode } from "../types";
 import { useInlineEdit } from "../inline-edit";
 import { useBuilder } from "../store";
 import { extractTrustedEmbeds, isHtmlWidgetSandboxEnabled } from "../sandboxedHtml";
-import { SandboxedHtmlFrame, TrustedEmbedFrames } from "./SandboxedHtmlFrame";
+import { HtmlSandboxPolicyContext, SandboxedHtmlFrame, TrustedEmbedFrames } from "./SandboxedHtmlFrame";
 import { stylesToCssWidgetContent } from "../style-utils";
 import {
   applyHtmlFoldPatchToElement,
@@ -95,9 +95,11 @@ function pickEditableTarget(raw: Element, wrap: HTMLElement): Element | null {
   return raw !== wrap ? raw : null;
 }
 
-/** Com `VITE_HTML_WIDGET_SANDBOX=1`: iframe sandbox (builder e público). Sem a flag: shadow DOM (actual). */
+/** Com `VITE_HTML_WIDGET_SANDBOX=1` ou contexto de pré-visualização isolada: iframe sandbox opaco. Sem a flag no editor: shadow DOM. */
 export function HtmlWidget({ widget, device }: { widget: WidgetNode; device: DeviceType }) {
-  return isHtmlWidgetSandboxEnabled() ? (
+  const sandboxPolicy = useContext(HtmlSandboxPolicyContext);
+  const mustSandbox = isHtmlWidgetSandboxEnabled() || Boolean(sandboxPolicy?.blockTrackNavigation);
+  return mustSandbox ? (
     <SandboxedHtmlWidget widget={widget} device={device} />
   ) : (
     <ShadowHtmlWidget widget={widget} device={device} />

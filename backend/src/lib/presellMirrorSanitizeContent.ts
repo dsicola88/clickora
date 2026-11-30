@@ -2,19 +2,45 @@ import { parse } from "node-html-parser";
 import { sanitizeMirrorUntrustedAnchors } from "./mirrorExternalHosts";
 import { sanitizeMirrorSrcDocFromEditor, stripEphemeralMirrorEditMarks } from "./presellMirrorSnapshot";
 
+function hasDangerousScheme(raw: string): boolean {
+  const cleaned = raw.replace(/[\u0000-\u0020]+/g, "").trim().toLowerCase();
+  return /^(?:javascript|vbscript|data:text\/html)/i.test(cleaned);
+}
+
 function sanitizeBuilderHtmlWidgetCode(raw: string, base: URL | null, trustedHosts: string[]): string {
   if (!raw.trim()) return raw;
   try {
     const wrapped = /<html[\s>]/i.test(raw) ? raw : `<div data-ck-wrap="1">${raw}</div>`;
     const root = parse(wrapped, { comment: true });
-    root.querySelectorAll("script, object, embed, noscript").forEach((n) => n.remove());
+    root.querySelectorAll("script, object, embed, noscript, base").forEach((n) => n.remove());
+    root.querySelectorAll("meta[http-equiv]").forEach((el) => {
+      if (/refresh/i.test(el.getAttribute("http-equiv") || "")) el.remove();
+    });
+    root.querySelectorAll("iframe").forEach((el) => {
+      if (el.getAttribute("srcdoc") != null) el.removeAttribute("srcdoc");
+      const src = el.getAttribute("src") || "";
+      if (src && hasDangerousScheme(src)) el.remove();
+    });
     stripEphemeralMirrorEditMarks(root);
     root.querySelectorAll("*").forEach((el) => {
       const attrs = el.attributes as Record<string, string> | undefined;
       if (!attrs) return;
       for (const name of Object.keys(attrs)) {
-        if (/^on/i.test(name)) el.removeAttribute(name);
+        if (/^on/i.test(name)) {
+          el.removeAttribute(name);
+          continue;
+        }
+        if (/^(?:formaction|xlink:href)$/i.test(name)) {
+          const val = el.getAttribute(name) || "";
+          if (hasDangerousScheme(val)) el.removeAttribute(name);
+        }
       }
+      if (el.tagName?.toLowerCase() === "form") {
+        const action = el.getAttribute("action") || "";
+        if (action && hasDangerousScheme(action)) el.removeAttribute("action");
+      }
+      const href = el.getAttribute("href");
+      if (href && hasDangerousScheme(href)) el.removeAttribute("href");
     });
     sanitizeMirrorUntrustedAnchors(root, {
       base,

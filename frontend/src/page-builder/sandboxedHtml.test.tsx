@@ -238,4 +238,16 @@ describe("HtmlWidget com e sem a flag", () => {
     expect(frame.hasAttribute("srcdoc")).toBe(false);
     expect(frame.getAttribute("sandbox")).toBe(TRUSTED_EMBED_SANDBOX);
   });
+
+  it("em preview do dono (blockTrackNavigation), isola em iframe sandbox mesmo sem flag global", () => {
+    vi.stubEnv("VITE_HTML_WIDGET_SANDBOX", "");
+    const { container } = render(
+      <HtmlSandboxPolicyContext.Provider value={{ blockTrackNavigation: true }}>
+        <HtmlWidget widget={widget} device="desktop" />
+      </HtmlSandboxPolicyContext.Provider>,
+    );
+    const frame = container.querySelector("iframe[data-presell-html-sandbox='1']");
+    expect(frame).not.toBeNull();
+    expect(frame!.getAttribute("sandbox")).not.toContain("allow-same-origin");
+  });
 });

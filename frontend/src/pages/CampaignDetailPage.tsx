@@ -74,6 +74,7 @@ export default function CampaignDetailPage() {
       void qc.invalidateQueries({ queryKey: ["campaigns", id] });
       toast.success(t("pages.campaignDetail.activated"));
     },
+    onError: (e: Error) => toast.error(e.message),
   });
 
   const saveSpend = useMutation({

@@ -680,7 +680,11 @@ export function DpilotGoogleCampaignsManagerPage() {
                     setRepairingUrls(true);
                     try {
                       const preview = await paidAdsService.repairGoogleAdsFinalUrls(projectId, { dryRun: true });
-                      if (!preview.error && preview.data) {
+                      if (preview.error) {
+                        toast.error(toastGoogleAdsError(preview.error));
+                        return;
+                      }
+                      if (preview.data) {
                         if (preview.data.repaired.length === 0) {
                           if (preview.data.error_count > 0) {
                             toast.error(

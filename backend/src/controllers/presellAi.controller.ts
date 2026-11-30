@@ -16,6 +16,9 @@ import {
 } from "../lib/presellReviewCopy";
 import { appendWorkspaceAuditLog } from "../lib/workspaceAudit";
 import { extractPresellSignals } from "../compliance/extractPresellSignals";
+import { assertPublishAllowed } from "../compliance/service";
+import { enrichPresellSettingsWithOperatorIdentity } from "../lib/presellOperatorIdentity";
+import { invalidateTrackEdgeDest } from "../lib/trackEdgeDestCache";
 
 function slugifyPack(base: string, suffix: string): string {
   const root = base
@@ -35,7 +38,10 @@ const VARIANT_SHARED_DOC_KEYS = [
   "pageDocument",
   "page_document",
   "workingDocument",
+  "editorWorkingDocument",
+  "editor_working_document",
   "publishedDocument",
+  "manualVisualEdit",
 ] as const;
 
 function applyCopyToContent(
@@ -441,9 +447,10 @@ export const presellAiController = {
             contentFingerprint: null,
           },
         });
+        void invalidateTrackEdgeDest(updated.id);
         return updated;
       }
-      const created = await prisma.presellPage.create({
+      let created = await prisma.presellPage.create({
         data: {
           userId,
           title: `${base.title} (${type === "tsl" ? "landing" : type})`.slice(0, 180),
@@ -451,15 +458,45 @@ export const presellAiController = {
           type,
           language: base.language,
           category: base.category,
-          status: publishSiblings ? "published" : "draft",
+          status: "draft",
           videoUrl: base.videoUrl,
           content: isolated as Prisma.InputJsonValue,
           settings: settings as Prisma.InputJsonValue,
           tracking: tracking as Prisma.InputJsonValue,
           customDomainId: base.customDomainId,
+          offerId: base.offerId,
           complianceGate: "unchecked",
         },
       });
+      if (publishSiblings) {
+        const ownerUser = await systemPrisma.user.findUnique({
+          where: { id: userId },
+          select: { fullName: true, email: true, saleNotifyEmail: true },
+        });
+        if (ownerUser) {
+          const enriched = enrichPresellSettingsWithOperatorIdentity({
+            settings: (created.settings && typeof created.settings === "object" && !Array.isArray(created.settings)
+              ? created.settings
+              : {}) as Record<string, unknown>,
+            content: isolated,
+            user: ownerUser,
+          });
+          if (enriched.changed) {
+            created = await systemPrisma.presellPage.update({
+              where: { id: created.id },
+              data: { settings: enriched.settings as Prisma.InputJsonValue },
+            });
+          }
+        }
+        const gate = await assertPublishAllowed({ page: created, runIfStale: true });
+        if (gate.ok) {
+          created = await systemPrisma.presellPage.update({
+            where: { id: created.id },
+            data: { status: "published" },
+          });
+        }
+      }
+      void invalidateTrackEdgeDest(created.id);
       return created;
     };
 

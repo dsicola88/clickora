@@ -1372,6 +1372,7 @@ export function PlansLandingEditor({ onInvalidateAdmin }: Props) {
       queryClient.invalidateQueries({ queryKey: PUBLIC_KEY });
       onInvalidateAdmin?.();
     },
+    onError: (e: unknown) => toast.error(e instanceof Error ? e.message : t("pages.admin.landing.saveError")),
   });
 
   const clearMutation = useMutation({
@@ -1391,6 +1392,7 @@ export function PlansLandingEditor({ onInvalidateAdmin }: Props) {
       queryClient.invalidateQueries({ queryKey: PUBLIC_KEY });
       onInvalidateAdmin?.();
     },
+    onError: (e: unknown) => toast.error(e instanceof Error ? e.message : t("pages.admin.landing.saveError")),
   });
 
   if (isLoading) {

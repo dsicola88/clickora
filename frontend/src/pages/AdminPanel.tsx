@@ -206,6 +206,7 @@ export default function AdminPanel() {
       queryClient.invalidateQueries({ queryKey: PUBLIC_BRANDING_KEY });
       window.dispatchEvent(new CustomEvent("clickora:branding"));
     },
+    onError: (e: unknown) => toast.error(e instanceof Error ? e.message : t("common.error")),
   });
 
   const clearFaviconMutation = useMutation({
@@ -219,6 +220,7 @@ export default function AdminPanel() {
       queryClient.invalidateQueries({ queryKey: PUBLIC_BRANDING_KEY });
       window.dispatchEvent(new CustomEvent("clickora:branding"));
     },
+    onError: (e: unknown) => toast.error(e instanceof Error ? e.message : t("common.error")),
   });
 
   const saveSupportContactsMutation = useMutation({

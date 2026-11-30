@@ -60,6 +60,11 @@ export function userCanManageApiKeys(user: User | null | undefined): boolean {
   return r === "owner" || r === "admin";
 }
 
+/** Igual a `denyIfCannotWriteDomains` no servidor: só dono/admin gerem domínios. */
+export function userCanManageDomains(user: User | null | undefined): boolean {
+  return userCanManageApiKeys(user);
+}
+
 /** Igual a `workspaceCanReadIntegrationSecrets` no servidor (URLs de postback com token): só dono e admin. */
 export function userCanReadIntegrationSecrets(user: User | null | undefined): boolean {
   if (!user) return false;

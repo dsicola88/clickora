@@ -78,7 +78,13 @@ import {
   type LinkedOfferSnapshot,
 } from "../lib/offerValidation";
 import { getCachedTrackEdgeDest, resolveTrackEdgeDest } from "../lib/trackEdgeDestCache";
-import { lastKnownHopDest, pickFallbackHopTarget, rememberHopDest } from "../lib/hopLastKnownDest";
+import {
+  lastKnownHopDest,
+  lastKnownRotatorHopDest,
+  pickFallbackHopTarget,
+  rememberHopDest,
+  rememberRotatorHopDest,
+} from "../lib/hopLastKnownDest";
 import {
   cloudflareVisitorCountryFromRequest,
   requestFromTrustedTrackEdge,
@@ -149,9 +155,16 @@ const eventSchema = z.object({
   event_type: z.enum(["click", "impression", "conversion", "lead", "sale", "pageview"]),
   metadata: z.record(z.unknown()).optional(),
   value: z.number().nonnegative().optional(),
-  currency: z.string().min(3).max(3).optional(),
+  currency: z.preprocess(
+    (v) => (typeof v === "string" && !v.trim() ? undefined : v),
+    z.string().trim().min(3).max(3).optional(),
+  ),
   transaction_id: z.string().optional(),
   gclid: z.string().optional(),
+  gbraid: z.string().optional(),
+  wbraid: z.string().optional(),
+  gad_source: z.string().max(32).optional(),
+  gad_campaignid: z.string().max(64).optional(),
   fbclid: z.string().optional(),
   ttclid: z.string().optional(),
   msclkid: z.string().optional(),
@@ -228,6 +241,12 @@ function sendTrackingPixelGif(res: Response) {
  * Grava lead com metadata.funnel_step (checkout|lander). Não é venda.
  */
 async function recordFunnelStepFromPixel(req: Request, res: Response) {
+  /** Limite excedido (ex.: CGNAT): GIF normal antes da BD e sem spam de logs. */
+  const ip = extractClientIp(req);
+  if (!(await consumeTrackRateLimitAsync(ip))) {
+    return sendTrackingPixelGif(res);
+  }
+
   const stepRaw = (req.params.step || "").toLowerCase().replace(/\.gif$/i, "");
   if (!isFunnelStep(stepRaw)) {
     return sendTrackingPixelGif(res);
@@ -262,11 +281,10 @@ async function recordFunnelStepFromPixel(req: Request, res: Response) {
     firstQueryString(req.query, "network") ||
     "affiliate";
 
-  const ip = extractClientIp(req);
   const userAgent = req.headers["user-agent"] || "";
   const referrer = typeof req.headers.referer === "string" ? req.headers.referer : null;
 
-  // Soft-guard: mesmas regras que o pixel (blacklist/bot/proxy opt-in). Sempre devolve GIF.
+  // Soft-guard: mesmas regras que o pixel (blacklist/bot/proxy opt-in), sem repetir rate limit. Sempre devolve GIF.
   const funnelGuard = await enforceTrackingRules({
     ownerUserId: decoded.userId,
     presellPageId: null,
@@ -275,6 +293,7 @@ async function recordFunnelStepFromPixel(req: Request, res: Response) {
     headers: req.headers as Record<string, string | string[] | undefined>,
     channel: "funnel_pixel",
     recordedEventType: "other",
+    skipRateLimit: true,
   });
   if (!funnelGuard.ok) {
     return sendTrackingPixelGif(res);
@@ -754,24 +773,15 @@ async function hopFallbackAfterError(req: Request, res: Response, err: unknown) 
   return res.redirect(302, pickFallbackHopTarget(toRaw, dest));
 }
 
-export const trackController = {
-  async redirect(req: Request, res: Response) {
-    try {
-      return await redirectToOffer(req, res);
-    } catch (err) {
-      return hopFallbackAfterError(req, res, err);
-    }
-  },
+async function rotatorRedirectToTarget(req: Request, res: Response) {
+  const t0 = performance.now();
+  if (await earlyTrackRateLimit(req, res, { softForOfferHop: true })) return;
+  const rotatorId = req.params.rotatorId;
+  if (!z.string().uuid().safeParse(rotatorId).success) {
+    return res.status(404).json({ error: "Rotador não encontrado" });
+  }
 
-  async rotatorRedirect(req: Request, res: Response) {
-    const t0 = performance.now();
-    if (await earlyTrackRateLimit(req, res, { softForOfferHop: true })) return;
-    const rotatorId = req.params.rotatorId;
-    if (!z.string().uuid().safeParse(rotatorId).success) {
-      return res.status(404).json({ error: "Rotador não encontrado" });
-    }
-
-    const parsed = parseLenientHopQuery(rotatorPublicQuerySchema, req.query as Record<string, unknown>);
+  const parsed = parseLenientHopQuery(rotatorPublicQuerySchema, req.query as Record<string, unknown>);
     if (parsed.dropped.length) console.info("[track/rot] parâmetros inválidos ignorados", { keys: parsed.dropped });
     const q = parsed.data;
     const {
@@ -1031,6 +1041,7 @@ export const trackController = {
       utm_term,
       utm_content,
     });
+    rememberRotatorHopDest(rotatorId, landed);
     const redirectTo = appendClickIdToAffiliateUrl(landed, click.id, offerNetwork);
     if (
       rot.stickySession &&
@@ -1050,6 +1061,32 @@ export const trackController = {
     }
     recordTrackRedirectLatency(performance.now() - t0);
     return res.redirect(302, redirectTo);
+}
+
+/** Limite de `rotatorRedirectToTarget` separado para que `trackController.rotatorRedirect` use fallback em erro. */
+export const trackController = {
+  async redirect(req: Request, res: Response) {
+    try {
+      return await redirectToOffer(req, res);
+    } catch (err) {
+      return hopFallbackAfterError(req, res, err);
+    }
+  },
+
+  async rotatorRedirect(req: Request, res: Response) {
+    try {
+      return await rotatorRedirectToTarget(req, res);
+    } catch (err) {
+      const rotatorId = req.params.rotatorId;
+      if (!res.headersSent) {
+        const fallback = lastKnownRotatorHopDest(rotatorId);
+        if (fallback) {
+          console.error("[track.rotator] erro antes do redirect — fallback para destino conhecido", { rotatorId, err });
+          return res.redirect(302, fallback);
+        }
+      }
+      throw err;
+    }
   },
 
   async pixel(req: Request, res: Response) {
@@ -1408,7 +1445,26 @@ export const trackController = {
   async trackEvent(req: Request, res: Response) {
     const parsed = eventSchema.safeParse(req.body);
     if (!parsed.success) return res.status(400).json({ error: "Payload inválido", details: parsed.error.flatten() });
-    const { presell_id, event_type, metadata, value, currency, transaction_id, gclid, fbclid, ttclid, msclkid, source, medium, campaign, referrer } = parsed.data;
+    const {
+      presell_id,
+      event_type,
+      metadata,
+      value,
+      currency,
+      transaction_id,
+      gclid,
+      gbraid,
+      wbraid,
+      gad_source,
+      gad_campaignid,
+      fbclid,
+      ttclid,
+      msclkid,
+      source,
+      medium,
+      campaign,
+      referrer,
+    } = parsed.data;
 
     if (isForbiddenPublicTrackEventType(event_type)) {
       return res.status(403).json({
@@ -1461,6 +1517,25 @@ export const trackController = {
       if (existing) return res.json({ tracked: true, duplicate: true });
     }
 
+    const metaIn = (metadata || {}) as Record<string, unknown>;
+    const metaStr = (k: string) => (typeof metaIn[k] === "string" ? (metaIn[k] as string) : undefined);
+    const evGclid = cleanAdClickId(gclid ?? metaStr("gclid"));
+    const evGbraid = cleanAdClickId(gbraid ?? metaStr("gbraid"));
+    const evWbraid = cleanAdClickId(wbraid ?? metaStr("wbraid"));
+    const evFbclid = cleanAdClickId(fbclid ?? metaStr("fbclid"));
+    const evTtclid = cleanAdClickId(ttclid ?? metaStr("ttclid"));
+    const evMsclkid = cleanAdClickId(msclkid ?? metaStr("msclkid"));
+    const evGadSource = (gad_source ?? metaStr("gad_source"))?.trim() || undefined;
+    const evGadCampaignId = (gad_campaignid ?? metaStr("gad_campaignid"))?.trim() || undefined;
+    const evUtmTerm = realUtmDimensionBody(metaStr("utm_term"));
+    const evUtmContent = realUtmDimensionBody(metaStr("utm_content"));
+    const evUtmSource = metaStr("utm_source")?.trim() || undefined;
+    const evUtmMedium = realUtmDimensionBody(metaStr("utm_medium")) || metaStr("utm_medium")?.trim() || undefined;
+    const evUtmCampaign = realUtmDimensionBody(metaStr("utm_campaign")) || metaStr("utm_campaign")?.trim() || undefined;
+    const evSource = source?.trim() || evUtmSource || undefined;
+    const evMedium = medium?.trim() || evUtmMedium || undefined;
+    const evCampaign = campaign?.trim() || evUtmCampaign || undefined;
+
     const seen = visitorClickPlace(req, evIp);
     const { device: evDevice, botMeta: evBotMeta } = deviceAndBotMeta(evUa, { headers: req.headers as Record<string, string | string[] | undefined>, ip: evIp });
     const cloudMeta = seen.place ? datacenterClickMeta(evIp) : reportCloudClickMeta(evIp);
@@ -1469,22 +1544,28 @@ export const trackController = {
         userId: page.userId,
         presellPageId: presell_id,
         eventType: event_type,
-        source,
-        medium,
-        campaign,
+        source: evSource,
+        medium: evMedium,
+        campaign: evCampaign,
         referrer,
         country: seen.country ?? undefined,
         device: evDevice,
         metadata: ({
-          ...(metadata || {}),
+          ...metaIn,
           value,
           currency: currency?.toUpperCase(),
           transaction_id,
-          /** O embed envia os click IDs dentro de `metadata`; `undefined` no topo apagava-os. */
-          gclid: gclid ?? metadata?.gclid,
-          fbclid: fbclid ?? metadata?.fbclid,
-          ttclid: ttclid ?? metadata?.ttclid,
-          msclkid: msclkid ?? metadata?.msclkid,
+          /** O embed envia os click IDs dentro de `metadata`; limpar macros/vazios para preservar atribuição real. */
+          gclid: evGclid,
+          gbraid: evGbraid,
+          wbraid: evWbraid,
+          gad_source: evGadSource,
+          gad_campaignid: evGadCampaignId,
+          fbclid: evFbclid,
+          ttclid: evTtclid,
+          msclkid: evMsclkid,
+          utm_term: evUtmTerm,
+          utm_content: evUtmContent,
           ...evBotMeta,
           ...seen.countryMeta,
           ...cloudMeta,

@@ -4,6 +4,7 @@ import { readFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { collectRestrictedHtml, findRestrictedHtmlChanges, hasActiveHtml } from "./presellHtmlPolicy";
+import { sanitizeMirrorInContentRecord } from "./presellMirrorSanitizeContent";
 
 const YOUTUBE_EMBED =
   '<div class="vsl"><iframe width="560" height="315" src="https://www.youtube.com/embed/dQw4w9WgXcQ" allowfullscreen></iframe></div>';
@@ -203,5 +204,40 @@ describe("presell HTML só pelo dono: ligação nas rotas", () => {
     assert.match(apiKeys, /createdByUserId: actorUserId\(req\)/);
     const auth = readFileSync(join(controllers, "..", "middleware", "authenticateJwtOrApiKey.ts"), "utf8");
     assert.match(auth, /req\.apiKeyCreatedByUserId = matched\.createdByUserId \?\? null/);
+  });
+
+  it("domínios personalizados: verify e health-check exigem requireDomainWrite", () => {
+    const routes = readFileSync(join(controllers, "..", "routes", "customDomain.routes.ts"), "utf8");
+    assert.match(routes, /post\("\/:id\/verify",\s*requireDomainWrite,/);
+    assert.match(routes, /post\("\/:id\/health-check",\s*requireDomainWrite,/);
+  });
+
+  it("spawnVariantPack preserva offerId e isola editorWorkingDocument/manualVisualEdit", () => {
+    assert.match(ai, /"editorWorkingDocument"/);
+    assert.match(ai, /"manualVisualEdit"/);
+    const start = ai.indexOf("async spawnVariantPack(");
+    const body = ai.slice(start);
+    assert.match(body, /offerId:\s*base\.offerId/);
+  });
+});
+
+describe("sanitizeMirrorInContentRecord: widgets HTML seguros", () => {
+  it("remove meta refresh, base, iframe srcdoc e javascript:/formaction mantendo YouTube", () => {
+    const dirty = [
+      '<meta http-equiv="refresh" content="0;url=https://evil.example">',
+      '<base href="https://evil.example/">',
+      '<iframe srcdoc="<script>alert(1)</script>"></iframe>',
+      '<a href="  java\tscript:alert(1)">Click</a>',
+      '<form action="javascript:alert(1)"><button formaction="vbscript:evil()">Go</button></form>',
+      YOUTUBE_EMBED,
+    ].join("");
+    const cleaned = sanitizeMirrorInContentRecord(doc([htmlWidget("h1", dirty)]));
+    const out = (((cleaned.pageDocument as { sections: Array<{ columns: Array<{ widgets: Array<{ content: { code: string } }> }> }> })
+      .sections[0].columns[0].widgets[0].content.code));
+    assert.ok(!/http-equiv=["']?refresh/i.test(out));
+    assert.ok(!/<base\b/i.test(out));
+    assert.ok(!/srcdoc=/i.test(out));
+    assert.ok(!/javascript:|vbscript:/i.test(out));
+    assert.ok(out.includes("youtube.com/embed/dQw4w9WgXcQ"));
   });
 });

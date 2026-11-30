@@ -12,7 +12,7 @@ export const registerSchema = z.object({
 });
 
 export const recoverySchema = z.object({
-  email: z.string().min(1, "E-mail é obrigatório").email("E-mail inválido"),
+  email: z.string().trim().min(1, "E-mail é obrigatório").email("E-mail inválido"),
 });
 
 export const resetPasswordSchema = z.object({

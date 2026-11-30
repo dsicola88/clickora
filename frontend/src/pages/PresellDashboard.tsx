@@ -371,6 +371,9 @@ export default function PresellDashboard() {
         toast.success(t("pages.presells.toastCreatedAuto"));
       }
     },
+    onError: (e: Error) => {
+      toast.error(e.message || t("pages.presells.toastSaveError"));
+    },
   });
 
   const updateMutation = useMutation({
@@ -1848,7 +1851,11 @@ export default function PresellDashboard() {
                       const patch = essentialsFieldsFromImport(data as Record<string, unknown>, {
                         isDiscount,
                       });
-                      const { data: full } = await presellService.getById(editingId);
+                      const { data: full, error: fullErr } = await presellService.getById(editingId);
+                      if (fullErr) {
+                        toast.error(fullErr);
+                        return;
+                      }
                       const prev = (full?.content || {}) as Record<string, unknown>;
                       const nextContent: Record<string, unknown> = {
                         ...prev,

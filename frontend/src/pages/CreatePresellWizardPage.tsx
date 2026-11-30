@@ -539,19 +539,24 @@ export default function CreatePresellWizardPage() {
           const packPages = [pack.pages.landing, pack.pages.review, pack.pages.advertorial];
           const loadedEarly = await Promise.all(
             packPages.map(async (p) => {
-              const { data } = await presellService.getById(p.id);
+              const { data, error } = await presellService.getById(p.id);
+              if (error) return null;
               return data;
             }),
           );
+          const packPublishFailures: string[] = [];
           for (const full of loadedEarly) {
-            if (!full) continue;
+            if (!full) {
+              packPublishFailures.push("página indisponível");
+              continue;
+            }
             const c = (full.content || {}) as Record<string, unknown>;
             const pubUrl = getPublicPresellFullUrl(
               customDomains,
               full.custom_domain_id ?? pageALive.custom_domain_id ?? null,
               full,
             );
-            await bakeAndMaybePublishPresell({
+            const pubRes = await bakeAndMaybePublishPresell({
               page: full,
               content: c,
               affiliateLink: String(c.affiliateLink || offer),
@@ -563,12 +568,25 @@ export default function CreatePresellWizardPage() {
                 full.custom_domain_id ?? null,
               ),
             });
+            if (pubA.published && !pubRes.published) {
+              packPublishFailures.push(
+                `${full.slug || full.id}: ${pubRes.block?.label || (pubRes.complianceBlocked ? "conformidade" : "rascunho")}`,
+              );
+            }
           }
-          if (pubA.published) {
+          if (packPublishFailures.length > 0) {
+            toast.warning(
+              fill(t("pages.createPresell.toastVariantsRotator"), {
+                error: packPublishFailures.join(" · "),
+              }),
+            );
+          }
+          if (pubA.published && packPublishFailures.length === 0) {
             setGenPhase("rotator");
             const loaded = await Promise.all(
               packPages.map(async (p) => {
-                const { data } = await presellService.getById(p.id);
+                const { data, error } = await presellService.getById(p.id);
+                if (error) return null;
                 return data;
               }),
             );
@@ -736,10 +754,13 @@ export default function CreatePresellWizardPage() {
       setReviewVariant("a");
       setRotatorAdUrl(rotatorUrl);
       if (campaignId) {
-        await campaignsService.update(campaignId, {
+        const { error: campUpdErr } = await campaignsService.update(campaignId, {
           presell_id: page.id,
           status: mirrorOk ? "active" : "draft",
         });
+        if (campUpdErr) {
+          toast.warning(campUpdErr);
+        }
       }
       void qc.invalidateQueries({ queryKey: ["presells"] });
       void qc.invalidateQueries({ queryKey: ["campaigns"] });

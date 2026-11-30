@@ -243,11 +243,15 @@ export function PresellAdsCompliancePanel({
         return { ...body, rotator_url: null as string | null, rotator_error: publishFailures.join(" · ") };
       }
 
-      const { data: domains } = await customDomainService.list();
+      const { data: domains, error: domErr } = await customDomainService.list();
+      if (domErr) {
+        return { ...body, rotator_url: null as string | null, rotator_error: domErr };
+      }
       const customDomains = domains ?? [];
       const loaded = await Promise.all(
         packPages.map(async (p) => {
-          const { data } = await presellService.getById(p.id);
+          const { data, error: pageErr } = await presellService.getById(p.id);
+          if (pageErr) return null;
           return data;
         }),
       );
