@@ -84,6 +84,17 @@ export function coercePresellTypeForNiche(typeId: string, niche: PresellGenerati
   return isPresellTypeAllowedForNiche(typeId, niche) ? typeId : defaultPresellTypeForNiche(niche);
 }
 
+/** Super Presell não abre em cookies. Cookies continuam disponíveis se o operador os escolher depois. */
+export function presellTypeForNichePresentation(
+  typeId: string,
+  niche: PresellGenerationNiche,
+  presentation: "mirror" | "essentials",
+): string {
+  const coerced = coercePresellTypeForNiche(typeId, niche);
+  if (niche === "white" && presentation === "essentials" && coerced === "cookies") return "tsl";
+  return coerced;
+}
+
 export type ImportedPolicyUrls = {
   privacy?: string;
   terms?: string;

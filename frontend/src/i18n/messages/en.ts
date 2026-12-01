@@ -887,6 +887,8 @@ export const en = {
       googleAdsUrlStep2: "Step 2",
       googleAdsUrlExpandTwoFields: "Show final URL + suffix (two fields)",
       googleAdsUrlDisplayHint: "Visible path in the ad (your domain + /p/… only — no fake display paths):",
+      verifiedHostOnlyHint:
+        "Use only this verified hostname. www is a different host and is not this page. Do not add gclid — Google auto-tagging adds it on the click.",
       copyFinalUrlDone: "Final URL copied",
       copySuffixDone: "Suffix copied — paste in Google Ads without a leading ?",
       finalUrlBody:

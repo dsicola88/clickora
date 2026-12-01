@@ -869,6 +869,7 @@ export const es = {
       "googleAdsUrlStep2": "Paso 2",
       "googleAdsUrlExpandTwoFields": "Ver URL final + sufijo (dos campos)",
       "googleAdsUrlDisplayHint": "Ruta visible en el anuncio (solo tu dominio + /p/…, sin rutas inventadas):",
+      "verifiedHostOnlyHint": "Usa solo este hostname verificado. www es otro host y no es esta página. No añadas gclid — el auto-tagging de Google lo agrega en el clic.",
       "copyFinalUrlDone": "URL final copiada",
       "copySuffixDone": "Sufijo copiado — pegue en Google sin ? al inicio",
       "finalUrlBody": "En la URL final usa solo la presell (p. ej. https://…/p/…) sin query. En el sufijo de la URL final pega la línea de abajo — sin ? al principio.",

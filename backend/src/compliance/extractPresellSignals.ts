@@ -2,6 +2,7 @@ import { listUntrustedMirrorExternalHosts } from "../lib/mirrorExternalHosts";
 import { analyzeCustomCodeRisk } from "./customCodeRisk";
 import { createHash } from "node:crypto";
 import { isAffiliateTrustFooterEnabled } from "../lib/presellAffiliateTrustFooter";
+import { isEssentialsImportPresentation } from "../lib/presellImportPresentation";
 import type { PresellComplianceSignals } from "./types";
 
 function asRecord(value: unknown): Record<string, unknown> {
@@ -195,7 +196,9 @@ export function extractPresellSignals(input: ExtractPresellInput): PresellCompli
   ]);
 
   const claimsText = [salesText, subtitle, productName, ctaText, asString(content.social_proof)].join("\n");
-  const bodyFromMirror = mirrorHtml ? stripHtml(mirrorHtml) : "";
+  const essentialsPresentation = isEssentialsImportPresentation(content);
+  /** Super Presell não mostra o HTML importado. O gate mede a página que o comprador e o AdsBot vêem. */
+  const bodyFromMirror = !essentialsPresentation && mirrorHtml ? stripHtml(mirrorHtml) : "";
   const combinedBody = [salesText, subtitle, bodyFromMirror].filter(Boolean).join("\n").trim();
   const wordCount = countWords(combinedBody);
   const uniqueSentenceCount = uniqueSentences(combinedBody);
@@ -280,13 +283,33 @@ export function extractPresellSignals(input: ExtractPresellInput): PresellCompli
         : content.generationNiche === "black" || content.generation_niche === "black"
           ? "black"
           : null,
+    importPresentation: essentialsPresentation ? "essentials" : mirrorHtml.length > 800 ? "mirror" : null,
   };
+}
+
+/**
+ * Super Presell visível: imagem, oferta e factos do produto.
+ * Não é página ponte só por ficar abaixo das 80 palavras da carta longa.
+ */
+export function isVisibleEssentialsPage(signals: PresellComplianceSignals): boolean {
+  return (
+    signals.importPresentation === "essentials" &&
+    signals.imageCount >= 1 &&
+    Boolean(signals.affiliateLink) &&
+    signals.wordCount >= 40 &&
+    signals.uniqueSentenceCount >= 2 &&
+    signals.bodyTextLength >= 160
+  );
 }
 
 /** Heurística: só imagem + nome + botão externo, sem corpo substantivo. */
 export function isThinBridgePage(signals: PresellComplianceSignals): boolean {
+  if (isVisibleEssentialsPage(signals)) return false;
   const substantialWords = signals.wordCount >= 120 && signals.uniqueSentenceCount >= 3;
-  const hasMirrorSubstance = signals.mirrorHtmlLength >= 2500 && signals.wordCount >= 80;
+  const hasMirrorSubstance =
+    signals.importPresentation !== "essentials" &&
+    signals.mirrorHtmlLength >= 2500 &&
+    signals.wordCount >= 80;
   if (substantialWords || hasMirrorSubstance) return false;
   const hasVisual = signals.imageCount >= 1 || signals.productName.length >= 2;
   const hasCta = signals.hasExternalCta;

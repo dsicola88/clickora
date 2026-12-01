@@ -144,7 +144,7 @@ import {
 import {
   PRESELL_NICHE_OPTIONS,
   applyImportedPolicyToSettings,
-  coercePresellTypeForNiche,
+  presellTypeForNichePresentation,
   type PresellGenerationNiche,
 } from "@/lib/presellGenerationNiche";
 import {
@@ -1304,7 +1304,11 @@ export default function PresellDashboard() {
                             setFormData((prev) => ({
                               ...prev,
                               generationNiche: opt.id,
-                              presellType: coercePresellTypeForNiche(prev.presellType, opt.id),
+                              presellType: presellTypeForNichePresentation(
+                                prev.presellType,
+                                opt.id,
+                                prev.importPresentation,
+                              ),
                             }))
                           }
                           className={cn(
@@ -1338,7 +1342,11 @@ export default function PresellDashboard() {
                             key={opt.id}
                             type="button"
                             onClick={() => {
-                              setFormData((prev) => ({ ...prev, importPresentation: opt.id }));
+                              setFormData((prev) => ({
+                                ...prev,
+                                importPresentation: opt.id,
+                                presellType: presellTypeForNichePresentation(prev.presellType, "white", opt.id),
+                              }));
                               if (opt.id === "essentials") setMirrorHtmlDraft("");
                             }}
                             className={cn(

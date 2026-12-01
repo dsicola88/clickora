@@ -87,6 +87,51 @@ describe("presell compliance engine", () => {
     assert.equal(canPublishForAds(ev.gate), false);
   });
 
+  it("1b. Super Presell com factos, imagem e oferta não pausa; o espelho escondido não conta", () => {
+    const facts =
+      "Trimoryn is a once-daily capsule taken with water. The label lists berberine and cinnamon bark. Konjac fiber is also named on that label. Bitter melon appears beside those ingredients. Alpha lipoic acid is listed in the same formula. The serving is one capsule each day.";
+    const signals = extractPresellSignals({
+      title: "Trimoryn",
+      type: "tsl",
+      language: "en",
+      content: {
+        product_name: "Trimoryn",
+        sales_text: facts,
+        images: ["https://cdn.example.com/a.jpg"],
+        affiliate_link: "https://mwzenith.com/13026/4926/2/",
+        cta_text: "See the offer",
+        importPresentation: "essentials",
+        generationNiche: "white",
+        import_mirror_src_doc: `<p>${"sales letter claim ".repeat(400)}</p>`,
+      },
+    });
+    assert.equal(signals.importPresentation, "essentials");
+    assert.ok(signals.wordCount < 80, `words=${signals.wordCount}`);
+    assert.ok(signals.mirrorHtmlLength > 2500);
+    assert.equal(isThinBridgePage(signals), false);
+    const ev = evaluateCompliance({ signals, destination: destOk() });
+    assert.equal(result("OC-001", ev).status, "PASS");
+    assert.equal(result("OC-002", ev).status, "WARNING");
+    assert.notEqual(ev.gate, "blocked");
+  });
+
+  it("1c. Super Presell só com uma linha de compra continua ponte", () => {
+    const signals = extractPresellSignals({
+      title: "X",
+      content: {
+        product_name: "X",
+        sales_text: "Buy it now from the shop.",
+        images: ["https://cdn.example.com/a.jpg"],
+        affiliate_link: "https://vendor.example.com/x",
+        importPresentation: "essentials",
+      },
+    });
+    assert.equal(isThinBridgePage(signals), true);
+    const ev = evaluateCompliance({ signals, destination: destOk() });
+    assert.equal(result("OC-001", ev).status, "FAIL");
+    assert.equal(result("OC-002", ev).status, "FAIL");
+  });
+
   it("2. substantial original content can PASS OC-002", () => {
     const ev = evaluateCompliance({
       signals: baseSignals(),

@@ -42,7 +42,7 @@ import {
 import {
   PRESELL_NICHE_OPTIONS,
   applyImportedPolicyToSettings,
-  coercePresellTypeForNiche,
+  presellTypeForNichePresentation,
   defaultAbPresellTypeB,
   type PresellGenerationNiche,
 } from "@/lib/presellGenerationNiche";
@@ -897,7 +897,9 @@ export default function CreatePresellWizardPage() {
                     type="button"
                     onClick={() => {
                       setGenerationNiche(opt.id);
-                      setPresellType((prev) => coercePresellTypeForNiche(prev, opt.id));
+                      setPresellType((prev) =>
+                        presellTypeForNichePresentation(prev, opt.id, whiteImportPresentation),
+                      );
                       if (enableAbTest) setAbTypeB(defaultAbPresellTypeB(presellType, opt.id));
                     }}
                     className={cn(
@@ -925,7 +927,10 @@ export default function CreatePresellWizardPage() {
                     <button
                       key={opt.id}
                       type="button"
-                      onClick={() => setWhiteImportPresentation(opt.id)}
+                      onClick={() => {
+                        setWhiteImportPresentation(opt.id);
+                        setPresellType((prev) => presellTypeForNichePresentation(prev, "white", opt.id));
+                      }}
                       className={cn(
                         "rounded-lg border px-3 py-2.5 text-left text-xs",
                         active

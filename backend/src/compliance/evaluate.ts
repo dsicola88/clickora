@@ -1,5 +1,5 @@
 import { platformIdFromOfferHost } from "../lib/affiliatePlatforms/outboundClickParams";
-import { isThinBridgePage } from "./extractPresellSignals";
+import { isThinBridgePage, isVisibleEssentialsPage } from "./extractPresellSignals";
 import { findTemplatePlaceholders } from "./templatePlaceholders";
 import { RULES_VERSION, getPolicySource, isPolicyPackStale } from "./policySources";
 import type {
@@ -81,13 +81,15 @@ const RULES = [
           remediation: "Continue a melhorar clareza e evidências verificáveis.",
         };
       }
-      if (signals.wordCount >= 80) {
+      if (signals.wordCount >= 80 || isVisibleEssentialsPage(signals)) {
         return {
           status: "WARNING",
           confidence: 0.65,
           evidence: {
-            summary: "Conteúdo marginal — pode ser insuficiente para as plataformas.",
-            details: [`palavras=${signals.wordCount}`],
+            summary: isVisibleEssentialsPage(signals)
+              ? "Super Presell com factos do produto, imagem e oferta. O texto é curto de propósito."
+              : "Conteúdo marginal — pode ser insuficiente para as plataformas.",
+            details: [`palavras=${signals.wordCount}`, `apresentação=${signals.importPresentation ?? "n/a"}`],
           },
           remediation: "Expanda com informação original e específica do produto (sem inventar factos).",
         };

@@ -88,6 +88,7 @@ export function GoogleAdsPresellUrlBlock({
           <span className="font-medium text-foreground/80">{pathHint}</span>
         </p>
       ) : null}
+      <p className="text-[11px] leading-relaxed text-muted-foreground">{t("pages.createPresell.verifiedHostOnlyHint")}</p>
 
       <div className="space-y-2" data-testid="google-ads-final-url-primary">
         <p className={labelClass}>{t("pages.createPresell.fullTrackingUrlLabel")}</p>

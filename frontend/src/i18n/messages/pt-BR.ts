@@ -869,6 +869,7 @@ export const ptBR = {
       "googleAdsUrlStep2": "Passo 2",
       "googleAdsUrlExpandTwoFields": "Ver URL final + sufixo (dois campos)",
       "googleAdsUrlDisplayHint": "Caminho visível no anúncio (só seu domínio + /p/…, sem caminhos inventados):",
+      "verifiedHostOnlyHint": "Use só este hostname verificado. O www é outro host e não é esta página. Não acrescente gclid — o auto-tagging do Google junta-o no clique.",
       "copyFinalUrlDone": "URL final copiada",
       "copySuffixDone": "Sufixo copiado — cole no Google sem ? no início",
       "finalUrlBody": "Na URL final use só a presell (ex. https://…/p/…) sem query. No sufixo da URL final cole a linha abaixo — sem ? no início.",

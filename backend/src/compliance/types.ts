@@ -131,6 +131,8 @@ export type PresellComplianceSignals = {
   pageHostHint: string | null;
   contentFingerprint: string;
   generationNiche: "black" | "white" | null;
+  /** Super Presell conta só o texto visível. Espelho guardado não entra no word count. */
+  importPresentation: "essentials" | "mirror" | null;
 };
 
 export type EvaluateComplianceInput = {
