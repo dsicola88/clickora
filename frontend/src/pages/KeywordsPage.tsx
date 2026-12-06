@@ -38,6 +38,7 @@ import {
 } from "@/lib/keywordResults";
 import { magazineCopyText } from "@/lib/magazineCopyText";
 import { CampaignMagazineStudio, type MagazineTab } from "@/components/adsGen/CampaignMagazineStudio";
+import { LocalAdsCopyAssistant } from "@/components/adsGen/LocalAdsCopyAssistant";
 import {
   ProductPageIdentityBanner,
   type PageIdentityPreview,
@@ -172,7 +173,7 @@ export default function KeywordsPage() {
 
   useEffect(() => {
     const url = productUrl.trim();
-    if (!isHttpUrl(url) || product.trim().length < 2) {
+    if (!isHttpUrl(url)) {
       setPagePreview(null);
       return;
     }
@@ -185,7 +186,7 @@ export default function KeywordsPage() {
             product_url: url,
             language,
             page_text: pageText.trim(),
-            product_name_source: productNameSource,
+            product_name_source: product.trim().length < 2 ? "page" : productNameSource,
           })
           .then(({ data, error }) => {
             setPagePreviewLoading(false);
@@ -195,11 +196,10 @@ export default function KeywordsPage() {
             }
             setPagePreview(data);
             if (
-              productNameSource === "auto" &&
-              !data.aligned &&
-              data.suggested_product_name &&
               data.effective_product_name &&
-              data.effective_product_name.toLowerCase() !== product.trim().toLowerCase()
+              data.effective_product_name.toLowerCase() !== product.trim().toLowerCase() &&
+              (product.trim().length < 2 ||
+                (productNameSource === "auto" && !data.aligned && data.suggested_product_name))
             ) {
               setProduct(data.effective_product_name);
             }
@@ -215,7 +215,7 @@ export default function KeywordsPage() {
           product: product.trim(),
           product_url: url,
           language,
-          product_name_source: productNameSource,
+          product_name_source: product.trim().length < 2 ? "page" : productNameSource,
         })
         .then(({ data, error }) => {
           setPagePreviewLoading(false);
@@ -225,11 +225,10 @@ export default function KeywordsPage() {
           }
           setPagePreview(data);
           if (
-            productNameSource === "auto" &&
-            !data.aligned &&
-            data.suggested_product_name &&
             data.effective_product_name &&
-            data.effective_product_name.toLowerCase() !== product.trim().toLowerCase()
+            data.effective_product_name.toLowerCase() !== product.trim().toLowerCase() &&
+            (product.trim().length < 2 ||
+              (productNameSource === "auto" && !data.aligned && data.suggested_product_name))
           ) {
             setProduct(data.effective_product_name);
           }
@@ -251,7 +250,7 @@ export default function KeywordsPage() {
         product_url: url,
         final_url: landing.length && isHttpUrl(landing) ? landing : undefined,
         funnel,
-        product_name_source: productNameSource,
+        product_name_source: product.trim().length < 2 ? "page" : productNameSource,
         ...(needsPageText && pasted.length >= 40 ? { page_text: pasted } : {}),
       });
       if (error || !data) {
@@ -267,6 +266,7 @@ export default function KeywordsPage() {
     },
     onSuccess: (data) => {
       setResearch(data);
+      setProduct(data.product);
       setMarket(data.market);
       setFinalUrl(data.final_url ?? finalUrl);
       try {
@@ -283,6 +283,7 @@ export default function KeywordsPage() {
       setDraftDirty(false);
       setSaveState("saved");
       setSetupOpen(false);
+      toast.success(t("pages.keywords.generatedReady"));
       void qc.invalidateQueries({ queryKey: ["keyword-researches", "list"] });
     },
     onError: (e: Error & { noResults?: boolean; needsPageText?: boolean }) => {
@@ -423,6 +424,7 @@ export default function KeywordsPage() {
 
   useEffect(() => {
     if (!draftDirty || !research?.id || !research.bundle) return;
+    if (research.id.startsWith("local-")) return;
     setSaveState("dirty");
     const timer = window.setTimeout(() => {
       setSaveState("saving");
@@ -445,7 +447,7 @@ export default function KeywordsPage() {
         });
     }, 1600);
     return () => window.clearTimeout(timer);
-  }, [draftDirty, research?.id, research?.keywords, research?.bundle, finalUrl, qc]);
+  }, [draftDirty, research?.id, research?.keywords, research?.bundle, finalUrl, qc, t]);
 
   const selectedItems = useMemo(
     () => (research?.keywords ?? []).filter((k) => selected.has(k.keyword)),
@@ -471,10 +473,6 @@ export default function KeywordsPage() {
   }
 
   function submitGenerate() {
-    if (product.trim().length < 2) {
-      toast.error(t("pages.keywords.needProduct"));
-      return;
-    }
     const url = productUrl.trim();
     if (!isHttpUrl(url)) {
       toast.error(t("pages.keywords.needProductUrl"));
@@ -526,7 +524,7 @@ export default function KeywordsPage() {
         </div>
       </div>
 
-      <div className="grid gap-6 lg:grid-cols-[minmax(0,1fr)_16rem]">
+      <div className="grid gap-6 lg:grid-cols-[minmax(0,1fr)_18rem]">
         <div className="space-y-6 min-w-0">
           {setupOpen || !research ? (
           <form
@@ -537,6 +535,36 @@ export default function KeywordsPage() {
             }}
           >
             <div className="space-y-2">
+              <Label htmlFor="kw-url">{t("pages.keywords.productLink")}</Label>
+              <Input
+                id="kw-url"
+                value={productUrl}
+                onChange={(e) => {
+                  setProductUrl(e.target.value);
+                  setNeedsPageText(false);
+                }}
+                placeholder={t("pages.keywords.productLinkPlaceholder")}
+                inputMode="url"
+                autoComplete="off"
+              />
+              <p className="text-[11px] text-muted-foreground leading-relaxed">
+                {t("pages.keywords.productLinkHint")}
+              </p>
+              <ProductPageIdentityBanner
+                preview={pagePreview}
+                loading={pagePreviewLoading}
+                productNameSource={productNameSource}
+                onUsePageName={() => {
+                  if (pagePreview?.suggested_product_name) {
+                    setProduct(pagePreview.suggested_product_name);
+                    setProductNameSource("page");
+                  }
+                }}
+                onKeepFormName={() => setProductNameSource("form")}
+                onUseAuto={() => setProductNameSource("auto")}
+              />
+            </div>
+            <div className="space-y-2">
               <Label htmlFor="kw-product">{t("pages.keywords.productName")}</Label>
               <Input
                 id="kw-product"
@@ -546,6 +574,9 @@ export default function KeywordsPage() {
                 maxLength={200}
                 autoComplete="off"
               />
+              <p className="text-[11px] text-muted-foreground leading-relaxed">
+                {t("pages.keywords.productNameOptionalHint")}
+              </p>
             </div>
             <div className="grid gap-4 sm:grid-cols-2">
               <div className="space-y-2">
@@ -622,33 +653,6 @@ export default function KeywordsPage() {
                   {t("pages.keywords.finalUrlHint")}
                 </p>
               </div>
-            </div>
-            <div className="space-y-2">
-              <Label htmlFor="kw-url">{t("pages.keywords.productLink")}</Label>
-              <Input
-                id="kw-url"
-                value={productUrl}
-                onChange={(e) => {
-                  setProductUrl(e.target.value);
-                  setNeedsPageText(false);
-                }}
-                placeholder={t("pages.keywords.productLinkPlaceholder")}
-                inputMode="url"
-                autoComplete="off"
-              />
-              <ProductPageIdentityBanner
-                preview={pagePreview}
-                loading={pagePreviewLoading}
-                productNameSource={productNameSource}
-                onUsePageName={() => {
-                  if (pagePreview?.suggested_product_name) {
-                    setProduct(pagePreview.suggested_product_name);
-                    setProductNameSource("page");
-                  }
-                }}
-                onKeepFormName={() => setProductNameSource("form")}
-                onUseAuto={() => setProductNameSource("auto")}
-              />
             </div>
             <div className="space-y-2">
               <Label>{t("pages.keywords.funnelType")}</Label>
@@ -807,8 +811,18 @@ export default function KeywordsPage() {
                     type="button"
                     size="sm"
                     variant="secondary"
+                    disabled={research.id.startsWith("local-")}
+                    title={
+                      research.id.startsWith("local-")
+                        ? t("pages.keywords.assistantSaveAfterGenerate")
+                        : undefined
+                    }
                     onClick={() => {
                       if (!research.bundle) return;
+                      if (research.id.startsWith("local-")) {
+                        toast.message(t("pages.keywords.assistantSaveAfterGenerate"));
+                        return;
+                      }
                       setSaveState("saving");
                       void keywordResearchService
                         .update(research.id, {
@@ -857,7 +871,51 @@ export default function KeywordsPage() {
           ) : null}
         </div>
 
-        <aside className="space-y-3 min-w-0">
+        <aside className="space-y-3 min-w-0 lg:sticky lg:top-4 self-start">
+          <LocalAdsCopyAssistant
+            product={product}
+            language={language}
+            market={market}
+            funnel={funnel}
+            finalUrl={finalUrl}
+            currentBundle={research?.bundle ?? null}
+            onApply={(bundle) => {
+              if (research) {
+                setResearch({ ...research, bundle });
+                setDraftDirty(true);
+                setSaveState("dirty");
+                setStudioTab("copy");
+                setSetupOpen(false);
+                return;
+              }
+              /** Pré-visualização local sem pesquisa guardada — copy pronta; gerar campanha completa depois. */
+              const now = new Date().toISOString();
+              const langLabel = languages.find((l) => l.code === language)?.label || language;
+              const marketLabel = marketOptions.find((m) => m.code === market)?.name || market;
+              setResearch({
+                id: `local-${Date.now()}`,
+                product: product.trim() || bundle.businessName || "Offer",
+                language,
+                language_label: langLabel,
+                market,
+                market_name: marketLabel,
+                product_url: productUrl.trim() || null,
+                url_title: null,
+                final_url: finalUrl.trim() || null,
+                funnel,
+                keywords: [],
+                bundle,
+                validation: [],
+                created_at: now,
+                updated_at: now,
+              });
+              setDraftDirty(true);
+              setSaveState("dirty");
+              setStudioTab("copy");
+              setSetupOpen(false);
+              setGenerateError(null);
+            }}
+          />
           <div className="flex items-center justify-between gap-2">
             <h2 className="text-sm font-semibold">{t("pages.keywords.recentTitle")}</h2>
             {history.length > 0 ? (

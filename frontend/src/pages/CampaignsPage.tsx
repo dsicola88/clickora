@@ -1,7 +1,18 @@
+import { useState } from "react";
 import { Link, useNavigate } from "react-router-dom";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Plus, Trash2, Megaphone } from "lucide-react";
 import { toast } from "sonner";
+import {
+  AlertDialog,
+  AlertDialogAction,
+  AlertDialogCancel,
+  AlertDialogContent,
+  AlertDialogDescription,
+  AlertDialogFooter,
+  AlertDialogHeader,
+  AlertDialogTitle,
+} from "@/components/ui/alert-dialog";
 import { Button } from "@/components/ui/button";
 import { LoadingState } from "@/components/LoadingState";
 import { EmptyState } from "@/components/EmptyState";
@@ -33,6 +44,7 @@ export default function CampaignsPage() {
   const { t } = useAppLocale();
   const { user } = useAuth();
   const canWrite = userCanWriteCampaigns(user);
+  const [deleteTarget, setDeleteTarget] = useState<{ id: string; name: string } | null>(null);
 
   const statusLabel = (s: string) => {
     if (s === "active") return t("pages.campaigns.statusActive");
@@ -58,6 +70,7 @@ export default function CampaignsPage() {
       if (error) throw new Error(error);
     },
     onSuccess: () => {
+      setDeleteTarget(null);
       void qc.invalidateQueries({ queryKey: ["campaigns"] });
       toast.success(t("pages.campaigns.deleted"));
     },
@@ -148,9 +161,8 @@ export default function CampaignsPage() {
                       size="sm"
                       className="h-8 w-8 p-0 text-muted-foreground hover:text-destructive"
                       title={t("pages.campaigns.deleteTitle")}
-                      onClick={() => {
-                        if (confirm(fill(t("pages.campaigns.deleteConfirm"), { name: c.name }))) del.mutate(c.id);
-                      }}
+                      aria-label={fill(t("pages.campaigns.deleteConfirm"), { name: c.name })}
+                      onClick={() => setDeleteTarget({ id: c.id, name: c.name })}
                     >
                       <Trash2 className="h-4 w-4" />
                     </Button>
@@ -163,6 +175,35 @@ export default function CampaignsPage() {
       </ProPanel>
 
       <OffersRegistryPanel canWrite={canWrite} />
+
+      <AlertDialog open={deleteTarget != null} onOpenChange={(open) => !open && setDeleteTarget(null)}>
+        <AlertDialogContent>
+          <AlertDialogHeader>
+            <AlertDialogTitle>
+              {deleteTarget
+                ? fill(t("pages.campaigns.deleteDialogTitle"), { name: deleteTarget.name })
+                : t("pages.campaigns.deleteTitle")}
+            </AlertDialogTitle>
+            <AlertDialogDescription className="space-y-2 text-left">
+              <span className="block">{t("pages.campaigns.deleteDialogBody")}</span>
+              <span className="block text-muted-foreground">{t("pages.campaigns.deleteDialogKeep")}</span>
+            </AlertDialogDescription>
+          </AlertDialogHeader>
+          <AlertDialogFooter>
+            <AlertDialogCancel disabled={del.isPending}>{t("common.cancel")}</AlertDialogCancel>
+            <AlertDialogAction
+              className="bg-destructive text-destructive-foreground hover:bg-destructive/90"
+              disabled={del.isPending || !deleteTarget}
+              onClick={(e) => {
+                e.preventDefault();
+                if (deleteTarget) del.mutate(deleteTarget.id);
+              }}
+            >
+              {del.isPending ? t("common.saving") : t("pages.campaigns.deleteConfirmAction")}
+            </AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
     </div>
   );
 }

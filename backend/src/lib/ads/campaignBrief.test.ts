@@ -29,6 +29,25 @@ describe("extractProductPageFacts", () => {
   });
 });
 
+describe("extractProductPageFacts preço vs shipping", () => {
+  it("não usa $9.95 Shipping como preço do produto; preferir Per Bottle / Total", () => {
+    const html = `
+      <title>Alpha Fuel Pro</title>
+      <p class="common_heading">Order Now & Save Up To 50%</p>
+      <p class="package_price"><span>$49</span>/<small>Per<br> Bottle</small></p>
+      <p class="package_total">Total: $294</p>
+      <p class="package_save">You Save $120</p>
+      <p class="package_ship">$9.95 Shipping</p>
+      <p>60-Day Money-Back Guarantee</p>
+    `;
+    const facts = extractProductPageFacts(html, "Alpha Fuel Pro");
+    assert.match(facts.priceNote ?? "", /(\$49 Per Bottle|Total: \$294)/i);
+    assert.equal(/9\.95/.test(facts.priceNote ?? ""), false);
+    assert.match(facts.guaranteeNote ?? "", /60-Day Money-Back/i);
+    assert.equal(facts.promotionPercent, "50");
+  });
+});
+
 describe("extractProductPageFacts produto", () => {
   it("ignora a frase de outro produto e lê 77% mesmo sem a palavra off", () => {
     const html = `
@@ -62,6 +81,20 @@ describe("prepareCampaignInput", () => {
     assert.equal(prepared.input.platform, "both");
     assert.equal(prepared.input.objective, "purchase");
     assert.equal(prepared.input.market, "US");
+    assert.match(prepared.input.price_note ?? "", /\$49/);
+  });
+
+  it("sem nome no formulário: resolve produto a partir do texto/título colado", async () => {
+    const prepared = await prepareCampaignInput({
+      product: "",
+      language: "en",
+      affiliate_platform: "buygoods",
+      product_url: "https://example.com/alpha-fuel-pro",
+      funnel: "BOTTOM",
+      page_text:
+        "<title>Alpha Fuel Pro</title><h1>Alpha Fuel Pro</h1> Buy Alpha Fuel Pro for $49. 60 day money-back guarantee.",
+    });
+    assert.match(prepared.input.product, /Alpha Fuel/i);
     assert.match(prepared.input.price_note ?? "", /\$49/);
   });
 

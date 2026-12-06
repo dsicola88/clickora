@@ -39,7 +39,8 @@ export type CampaignFunnel = (typeof CAMPAIGN_FUNNELS)[number];
 const emptyToUndef = (v: unknown) => (v === "" || v == null ? undefined : v);
 
 export const campaignBriefSchema = z.object({
-  product: z.string().trim().min(2).max(200),
+  /** Opcional: se vazio, o nome sai do título/H1 da página do produto. */
+  product: z.string().trim().max(200).default(""),
   language: z.enum(["en", "pt", "es", "fr", "de", "it"]),
   affiliate_platform: z.enum(AFFILIATE_PLATFORMS),
   product_url: z.string().trim().url().max(2000),
@@ -214,9 +215,25 @@ export async function prepareCampaignInput(brief: CampaignBrief): Promise<{ inpu
   const identity = resolveCampaignProductName({
     userProduct: brief.product,
     html,
-    productNameSource: brief.product_name_source ?? "auto",
+    productNameSource: brief.product_name_source ?? (brief.product.trim().length < 2 ? "page" : "auto"),
   });
-  const effectiveProduct = identity.effectiveProduct;
+  let effectiveProduct = identity.effectiveProduct.trim();
+  if (effectiveProduct.length < 2) {
+    try {
+      const host = new URL(brief.product_url).hostname.replace(/^www\./i, "");
+      const guess = (host.split(".")[0] || "").replace(/[^a-zA-Z0-9-]+/g, " ").trim();
+      if (guess.length >= 2) effectiveProduct = guess.slice(0, 200);
+    } catch {
+      /* ignore */
+    }
+  }
+  if (effectiveProduct.length < 2) {
+    const err = new Error(
+      "Não foi possível identificar o nome do produto na página. Escreva o nome no formulário e tente de novo.",
+    ) as Error & { code: string };
+    err.code = "PRODUCT_NAME_REQUIRED";
+    throw err;
+  }
   const extractedFirst = extractProductPageFacts(html, effectiveProduct);
   let extracted = extractedFirst;
   if (pageStatus === "fetched" && commercialScore(extractedFirst) === 0) {
@@ -237,6 +254,7 @@ export async function prepareCampaignInput(brief: CampaignBrief): Promise<{ inpu
     funnel: brief.funnel,
     ...(extracted.priceNote ? { price_note: extracted.priceNote } : {}),
     ...(extracted.guaranteeNote ? { guarantee_note: extracted.guaranteeNote } : {}),
+    ...(extracted.offerNote ? { offer_note: extracted.offerNote } : {}),
     ...(extracted.description ? { description: extracted.description } : {}),
     ...(extracted.promotionPercent
       ? {

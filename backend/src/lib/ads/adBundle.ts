@@ -606,7 +606,7 @@ export function buildDeterministicBundle(input: AdGenerateInput, keywords: Keywo
     platform: input.platform,
     objective: input.objective,
     limitations,
-    headlines: headlineTexts.slice(0, 12).map((text, i) => ({ id: id("h", i + 1), text, pin: null, angle: headlineAngles[i] ?? null })),
+    headlines: headlineTexts.slice(0, 15).map((text, i) => ({ id: id("h", i + 1), text, pin: null, angle: headlineAngles[i] ?? null })),
     descriptions: descTexts.slice(0, 4).map((text, i) => ({ id: id("d", i + 1), text, pin: null })),
     path1,
     path2: path2 === path1 ? "" : path2,

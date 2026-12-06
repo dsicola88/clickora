@@ -11,13 +11,18 @@ export type ProductPageFacts = {
   missing: string[];
   priceNote?: string;
   guaranteeNote?: string;
+  offerNote?: string;
   description?: string;
   promotionPercent?: string;
 };
 
 const PRICE_RE = /(?:(?:US)?\$|€|£|R\$)\s?\d{1,5}(?:[.,]\d{2})?|\d{1,5}(?:[.,]\d{2})?\s?(?:USD|EUR|GBP|BRL)\b/i;
+const SHIPPING_ONLY_RE =
+  /^\s*(?:(?:US)?\$|€|£|R\$)?\s?\d{1,5}(?:[.,]\d{2})?\s*(?:\+\s*)?shipping\b|\bshipping[:\s]+(?:(?:US)?\$|€|£|R\$)\s?\d/i;
+const PRODUCT_PRICE_HINT_RE =
+  /\b(?:per\s*bottle|per\s*jar|per\s*unit|\/\s*bottle|total|package|pack|buy\s+\d+|costs?|only|just|price|from)\b/i;
 const GUARANTEE_RE =
-  /\b(\d{1,3}\s*(?:day|days|dia|dias)\s*(?:money[-\s]?back|de garantia|garantia)|money[-\s]?back guarantee|garantia de\s+\d{1,3}\s+dias|pol[ií]tica de reembolso|refund policy)\b/i;
+  /\b(\d{1,3}\s*[-–]?\s*(?:day|days|dia|dias)\s*(?:money[-\s]?back|de garantia|garantia)|money[-\s]?back guarantee|garantia de\s+\d{1,3}\s+dias|pol[ií]tica de reembolso|refund policy)\b/i;
 const PERCENT_RE = /\b(\d{1,2})\s*%\s*(?:off|desconto|discount)\b/i;
 const PERCENT_LOOSE_RE = /\b(\d{1,2})\s*%/;
 const OFFER_WORD_RE = /off|desconto|discount|save|poup|ahorr|rabatt|promo|oferta|offer|today|hoje|hoy|oggi/i;
@@ -146,6 +151,61 @@ function discountPercent(lines: string[], product: string): string {
   return "";
 }
 
+function scorePriceLine(line: string): number {
+  if (!PRICE_RE.test(line)) return -1;
+  if (SHIPPING_ONLY_RE.test(line)) return -5;
+  let score = 1;
+  if (PRODUCT_PRICE_HINT_RE.test(line)) score += 4;
+  if (/\b(?:total|you save|save \$)\b/i.test(line)) score += 3;
+  if (/\bper\s*bottle\b|\b\$\d{1,3}\s*\/\s*bottle\b/i.test(line)) {
+    score += 5;
+    // Prefer the best (lowest) per-bottle offer for MAG-style ads.
+    const amt = line.match(/\$\s?(\d{1,5})(?:[.,]\d{2})?/);
+    if (amt) {
+      const n = Number(amt[1]);
+      if (n > 0 && n < 200) score += Math.max(0, 12 - Math.floor(n / 10));
+    }
+  }
+  if (/\bshipping\b/i.test(line) && !PRODUCT_PRICE_HINT_RE.test(line)) score -= 4;
+  // Prefer shorter commercial price lines over long marketing blurbs.
+  if (line.length <= 80) score += 1;
+  if (line.length > 140) score -= 2;
+  return score;
+}
+
+function pickBestPriceSentence(lines: string[]): string {
+  let best = "";
+  let bestScore = 0;
+  for (const line of lines) {
+    const score = scorePriceLine(line);
+    if (score > bestScore) {
+      bestScore = score;
+      best = line;
+    }
+  }
+  return bestScore > 0 ? best : "";
+}
+
+/** Preços estruturados em landers tipo BuyGoods (package_price / package_total). */
+function packagePriceSnippets(html: string): string[] {
+  const out: string[] = [];
+  const totals = html.matchAll(/class=["'][^"']*package_total[^"']*["'][^>]*>\s*Total:\s*(\$[0-9]+)/gi);
+  for (const m of totals) {
+    if (m[1]) out.push(`Total: ${m[1]}`);
+  }
+  const perBottle = html.matchAll(
+    /class=["'][^"']*package_price[^"']*["'][^>]*>[\s\S]{0,120}?<span>(\$[0-9]+(?:\.[0-9]{2})?)<\/span>[\s\S]{0,80}?Per[\s\S]{0,40}?Bottle/gi,
+  );
+  for (const m of perBottle) {
+    if (m[1]) out.push(`${m[1]} Per Bottle`);
+  }
+  const saves = html.matchAll(/class=["'][^"']*package_save[^"']*["'][^>]*>\s*You Save\s+(\$[0-9]+)/gi);
+  for (const m of saves) {
+    if (m[1]) out.push(`You Save ${m[1]}`);
+  }
+  return [...new Set(out)].slice(0, 6);
+}
+
 /** Só devolve trechos que existem no texto. Não completa o que a página não diz. */
 export function extractProductPageFacts(html: string, product = ""): ProductPageFacts {
   const text = htmlToPlainText(html);
@@ -153,7 +213,8 @@ export function extractProductPageFacts(html: string, product = ""): ProductPage
   const facts: PageFact[] = [];
   const found = new Set<string>();
 
-  const priceSentence = lines.find((line) => PRICE_RE.test(line));
+  const packageSnips = packagePriceSnippets(html);
+  const priceSentence = pickBestPriceSentence([...packageSnips, ...lines]);
   const price = priceSentence ? clip(priceSentence, 120) : "";
   if (price) {
     facts.push({ label: "Preço", value: price, status: "confirmed" });
@@ -205,12 +266,22 @@ export function extractProductPageFacts(html: string, product = ""): ProductPage
     found.add("Problema que o produto resolve");
   }
 
-  const description = [price, guarantee].filter(Boolean).join(" ").slice(0, 1000);
+  const saveLine =
+    packageSnips.find((s) => /you save/i.test(s)) ||
+    lines.find((line) => /\byou save\s+\$\d+/i.test(line)) ||
+    "";
+  const offer = saveLine ? clip(saveLine, 120) : "";
+  if (offer) {
+    facts.push({ label: "Oferta / poupança", value: offer, status: "confirmed" });
+  }
+
+  const description = [price, offer, guarantee].filter(Boolean).join(" ").slice(0, 1000);
   return {
     facts,
     missing: TRACKED.filter((label) => !found.has(label)),
     ...(price ? { priceNote: price } : {}),
     ...(guarantee ? { guaranteeNote: guarantee } : {}),
+    ...(offer ? { offerNote: offer } : {}),
     ...(description ? { description } : {}),
     ...(percent ? { promotionPercent: percent } : {}),
   };

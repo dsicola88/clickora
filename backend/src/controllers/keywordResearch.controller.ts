@@ -131,7 +131,7 @@ export const keywordResearchController = {
   async previewPage(req: Request, res: Response) {
     const parsed = z
       .object({
-        product: z.string().trim().min(1).max(200),
+        product: z.string().trim().max(200).default(""),
         product_url: z.string().trim().url().max(2000),
         language: z.enum(["en", "pt", "es", "fr", "de", "it"]).default("en"),
         page_text: z.string().trim().min(40).max(8000).optional(),
@@ -207,6 +207,9 @@ export const keywordResearchController = {
       const msg = e instanceof Error ? e.message : "Não foi possível gerar as palavras-chave.";
       if (e instanceof CampaignPageUnavailableError) {
         return res.status(422).json({ error: e.message, code: e.code });
+      }
+      if (e && typeof e === "object" && "code" in e && (e as { code?: string }).code === "PRODUCT_NAME_REQUIRED") {
+        return res.status(422).json({ error: msg, code: "PRODUCT_NAME_REQUIRED" });
       }
       if (/suficientes/i.test(msg)) {
         return res.status(422).json({ error: msg, code: "NO_RESULTS" });
