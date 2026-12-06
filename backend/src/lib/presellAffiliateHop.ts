@@ -4,6 +4,7 @@
  * — igual a BuyGoods/MaxWeb — em vez de espelhar o short-link.
  */
 import http from "node:http";
+import { platformIdFromOfferHost } from "./affiliatePlatforms/outboundClickParams";
 import {
   IMPORT_MAX_HTML_BYTES,
   PresellImportBlockedError,
@@ -25,6 +26,9 @@ const AFFILIATE_HOP_ONLY_HOSTS = [
  */
 const EVERFLOW_STYLE_HOP_PATH =
   /^\/[A-Za-z0-9]{4,32}\/[A-Za-z0-9]{4,32}\/?$/;
+
+/** MaxWeb / BuyGoods em domínio próprio: /12679/3986/46/ — não é a sales page. */
+const NUMERIC_AFFILIATE_HOP_PATH = /^\/\d{2,8}(?:\/\d{1,8}){1,4}\/?$/;
 
 function hostnameNoWww(url: string): string {
   try {
@@ -52,6 +56,10 @@ export function looksLikeAffiliateHopOnlyUrl(url: string): boolean {
     if (isAffiliateHopOnlyHost(host)) return true;
     // Path Everflow em host desconhecido: só se parecer short-link (sem path “humano”)
     if (EVERFLOW_STYLE_HOP_PATH.test(u.pathname) && /knownwalk|everflow|eflow/i.test(host)) {
+      return true;
+    }
+    const platform = platformIdFromOfferHost(host);
+    if ((platform === "maxweb" || platform === "buygoods") && NUMERIC_AFFILIATE_HOP_PATH.test(u.pathname)) {
       return true;
     }
     return false;

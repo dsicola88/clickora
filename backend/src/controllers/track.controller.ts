@@ -28,6 +28,7 @@ import { sendSafeVisitorPage } from "../lib/presellEnterpriseCloak";
 import { datacenterClickMeta, datacenterClickPlace } from "../lib/ipNetworkClass";
 import { reportCloudClickMeta } from "../lib/reportCloudIpRanges";
 import { assertPresellAllowedOnRequestHost } from "../lib/presellHostAccess";
+import { getRequestHostname } from "../lib/requestHost";
 import { shouldEnforceComplianceServeBlock } from "../compliance/evaluate";
 import { pickRotatorDestination, stickyRotatorCookieName } from "../lib/trafficRotator.service";
 import { buildStickyRotatorSetCookie, isSecureRequest } from "../lib/stickyRotatorCookie";
@@ -942,8 +943,7 @@ async function rotatorRedirectToTarget(req: Request, res: Response) {
       rot.contextPresell.customDomain?.status === "verified"
         ? rot.contextPresell.customDomain.hostname
         : "";
-    const rotHost =
-      (req.get("x-forwarded-host") || req.get("host") || "").split(",")[0]?.trim().split(":")[0] || "";
+    const rotHost = getRequestHostname(req) || "";
     const rotPreferredOrigin = landerHost
       ? `https://${landerHost}`
       : rotHost && !/^(localhost|127\.0\.0\.1)$/i.test(rotHost)

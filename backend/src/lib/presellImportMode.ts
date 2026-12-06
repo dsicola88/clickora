@@ -91,7 +91,11 @@ export function classifyPresellImport(args: {
   const hasMirror = args.mirrorChars >= MIRROR_MIN_CHARS;
 
   if (args.browser === "disabled") {
-    notes.push("A renderização no browser está desligada (PRESELL_DISABLE_PLAYWRIGHT). Não há espelho da página original.");
+    notes.push(
+      args.mirrorChars >= MIRROR_MIN_CHARS
+        ? "Browser de captura desligado. O espelho veio do HTML estático da sales page."
+        : "A renderização no browser está desligada (PRESELL_DISABLE_PLAYWRIGHT). Não há espelho da página original.",
+    );
   } else if (args.browser === "unavailable") {
     notes.push("O Chromium não está disponível neste servidor. O espelho renderizado não correu. Em produção a imagem Docker instala o browser; localmente é preciso `npx playwright install chromium`.");
   } else if (args.browser === "failed") {

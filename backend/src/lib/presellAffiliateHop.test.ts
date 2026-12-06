@@ -16,6 +16,13 @@ describe("presellAffiliateHop", () => {
     assert.equal(looksLikeAffiliateHopOnlyUrl("https://knownwalk.com/abc12/def34"), true);
   });
 
+  it("reconhece hop numérico MaxWeb (mwzenith) e não a sales page do redirect", () => {
+    assert.equal(looksLikeAffiliateHopOnlyUrl("https://mwzenith.com/12679/3986/46/?"), true);
+    assert.equal(looksLikeAffiliateHopOnlyUrl("https://mwzenith.com/12271/11202/7/"), true);
+    assert.equal(looksLikeAffiliateHopOnlyUrl("https://tryvisivra.com/pv-v2?src=1"), false);
+    assert.equal(looksLikeAffiliateHopOnlyUrl("https://mwzenith.com/"), false);
+  });
+
   it("não classifica sales pages reais como hop", () => {
     assert.equal(looksLikeAffiliateHopOnlyUrl("https://melaramax.com/"), false);
     assert.equal(looksLikeAffiliateHopOnlyUrl("https://theneotonics.com/text.php?aff_id=1"), false);

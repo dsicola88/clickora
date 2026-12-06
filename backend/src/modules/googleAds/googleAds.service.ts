@@ -15,6 +15,7 @@ import {
   plainGoogleAdsError,
 } from "./googleAdsApiErrors";
 import { onlyDigits } from "../../lib/stringPrimitives";
+import { resolveMccCustomerSelection } from "./googleAdsMccSelection";
 
 const DIGITS_ONLY = /^\d+$/;
 
@@ -1376,31 +1377,21 @@ export async function bootstrapGoogleAdsAfterOAuth(userId: string): Promise<Goog
   let chosen = accounts.find((a) => a.id === customerId);
   if (chosen?.kind === "manager" && customerId) {
     const childIds = await listEnabledClientAccountIds(client, creds.refreshToken, [chosen]);
-    if (childIds.length === 0) {
+    const picked = resolveMccCustomerSelection({
+      selectedId: customerId,
+      selectedKind: "manager",
+      childIds,
+    });
+    if (!picked.ok) {
       return {
-        ...empty(
-          `A conta ${customerId} é uma MCC e não tem nenhuma conta de anúncios vinculada. No Google Ads, ligue a conta onde estão os anúncios a esta MCC. Depois indique esse número em «Número da conta» e o da MCC em «Conta de gestor».`,
-        ),
-        accounts_found: accounts.length,
-        customer_id: customerId,
-        login_customer_id: customerId,
-      };
-    }
-    if (childIds.length > 1) {
-      return {
-        ok: false,
-        customer_id: null,
-        login_customer_id: customerId,
-        conversion_action_id: null,
-        conversion_action_created: false,
-        enabled: false,
-        can_upload: false,
+        ...empty(picked.detail),
         accounts_found: accounts.length + childIds.length,
-        detail: `A conta ${customerId} é uma MCC com várias contas (${childIds.join(", ")}). Indique o número da conta dos anúncios (não o da MCC) e use «Actualizar ligação».`,
+        customer_id: childIds.length === 0 ? customerId : null,
+        login_customer_id: picked.loginCustomerId,
       };
     }
-    loginCustomerId = customerId;
-    customerId = childIds[0]!;
+    loginCustomerId = picked.loginCustomerId;
+    customerId = picked.customerId;
     chosen = accounts.find((a) => a.id === customerId) ?? {
       id: customerId,
       name: customerId,

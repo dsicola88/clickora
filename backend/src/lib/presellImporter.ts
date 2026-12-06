@@ -1673,24 +1673,61 @@ export async function importPresellFromProductUrl(input: ImportPresellInput): Pr
       if (!peeked || !origin) {
         throw new Error(affiliateHopResolveFailedMessage());
       }
-      assertExternalProductUrl(origin);
-      finalUrl = origin;
-      let host = "product";
+      assertExternalProductUrl(peeked);
+      let salesHtml = "";
+      let salesFinal = peeked;
       try {
-        host = new URL(origin).hostname;
-      } catch {
-        /* ignore */
+        const salesFetch = await safeImportFetch({
+          url: peeked,
+          timeoutMs: IMPORT_FETCH_MS,
+          maxBytes: IMPORT_MAX_HTML_BYTES,
+          headers: {
+            "user-agent": DEFAULT_UA,
+            accept: "text/html,application/xhtml+xml",
+            "accept-language": acceptLang,
+          },
+        });
+        if (salesFetch.status >= 200 && salesFetch.status < 300) {
+          const body = salesFetch.body.toString("utf8");
+          if (
+            body.length >= MIN_HTML_CHARS &&
+            !looksLikeNonProductImportBody(body, salesFetch.contentType) &&
+            !htmlLooksLikeWrongProduct(body, salesFetch.url)
+          ) {
+            salesHtml = body;
+            salesFinal = salesFetch.url;
+          }
+        }
+      } catch (e) {
+        if (e instanceof PresellImportBlockedError) throw new Error(e.message);
       }
-      const brand = brandFromSalesHostname(host);
-      html = stubHtmlForHopResolvedBrand(brand, origin);
-      browserStatus = browserStatus === "skipped" ? "failed" : browserStatus;
-      browserDetail = [
-        browserDetail,
-        "Hop Knownwalk/SmartAdv resolvido até à sales page, mas o HTML foi bloqueado (Cloudflare). Nome e CTA gerados a partir do destino; o hoplink de tracking mantém-se. Para espelho white fiel, cole a sales page no 2.º campo quando o Cloudflare permitir.",
-      ]
-        .filter(Boolean)
-        .join(" ");
-      mirrorParts = null;
+      if (salesHtml) {
+        html = salesHtml;
+        finalUrl = salesFinal;
+        assertExternalProductUrl(finalUrl);
+        browserDetail = [browserDetail, "HTML da sales page lido a partir do redirect do hoplink."]
+          .filter(Boolean)
+          .join(" ");
+      } else {
+        assertExternalProductUrl(origin);
+        finalUrl = origin;
+        let host = "product";
+        try {
+          host = new URL(origin).hostname;
+        } catch {
+          /* ignore */
+        }
+        const brand = brandFromSalesHostname(host);
+        html = stubHtmlForHopResolvedBrand(brand, origin);
+        browserStatus = browserStatus === "skipped" ? "failed" : browserStatus;
+        browserDetail = [
+          browserDetail,
+          "Hop resolvido até à sales page, mas o HTML foi bloqueado. Nome e CTA gerados a partir do destino; o hoplink de tracking mantém-se. Para espelho fiel, cole a sales page no 2.º campo quando o servidor de origem permitir.",
+        ]
+          .filter(Boolean)
+          .join(" ");
+        mirrorParts = null;
+      }
     } else {
       throw new Error(
         [
