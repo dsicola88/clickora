@@ -53,6 +53,7 @@ describe("presellTier1LocaleCopy", () => {
     const deQuiz = resolvePresellTier1Copy({
       presellType: "modelos",
       pageStyleId: "swissClean",
+      urlLang: "de",
       urlCountry: "ch",
       pageLanguage: "en",
     });
