@@ -1,10 +1,19 @@
 /**
  * Estilos de composição da presell (pele visual), ortogonal ao `type`.
  * Mesmo padrão que `cookieBannerStyle`: id em `settings.pageStyle`, default seguro.
+ * Foco: mercados US / UK / AU / DE / CH / NL / AT — confiança e clareza (não cloaking).
  * Não altera hop `/track/r/`, espelho 1:1 nem HTML da Final URL.
  */
 
-export type PresellPageStyleId = "classicLight" | "darkCta" | "shortCompact";
+export type PresellPageStyleId =
+  | "classicLight"
+  | "swissClean"
+  | "editorialIvory"
+  | "softTrust"
+  | "nordicMist"
+  | "darkCta"
+  | "inkAuthority"
+  | "shortCompact";
 
 export type PresellPageStyleTokens = {
   id: PresellPageStyleId;
@@ -31,9 +40,15 @@ export type PresellPageStyleTokens = {
 
 export const DEFAULT_PRESELL_PAGE_STYLE: PresellPageStyleId = "classicLight";
 
+/** Ordem no picker: claros/confiança primeiro, escuros e curto no fim. */
 export const PRESELL_PAGE_STYLE_ORDER: PresellPageStyleId[] = [
   "classicLight",
+  "swissClean",
+  "editorialIvory",
+  "softTrust",
+  "nordicMist",
   "darkCta",
+  "inkAuthority",
   "shortCompact",
 ];
 
@@ -53,6 +68,70 @@ const STYLES: Record<PresellPageStyleId, PresellPageStyleTokens> = {
       text: "#334155",
     },
   },
+  /** CH / DE / AT — grelha Swiss: branco frio, tipografia e ordem. */
+  swissClean: {
+    id: "swissClean",
+    heroBgOverride: "bg-gradient-to-b from-white via-slate-50 to-white text-slate-900",
+    ctaSurface: "light",
+    heroPaddingClass: "pt-10 sm:pt-12 md:pt-14 pb-12 md:pb-16",
+    compact: false,
+    hideSecondaryBlocks: false,
+    heroTextTone: "inherit",
+    preview: {
+      bgFrom: "#ffffff",
+      bgTo: "#f1f5f9",
+      cta: "#0f172a",
+      text: "#64748b",
+    },
+  },
+  /** UK editorial / review — papel de revista, tinta, leitura longa. */
+  editorialIvory: {
+    id: "editorialIvory",
+    heroBgOverride: "bg-gradient-to-b from-[#f6f3ec] via-[#faf8f3] to-[#f3efe6] text-stone-900",
+    ctaSurface: "light",
+    heroPaddingClass: "pt-8 sm:pt-10 md:pt-12 pb-10 md:pb-14",
+    compact: false,
+    hideSecondaryBlocks: false,
+    heroTextTone: "inherit",
+    preview: {
+      bgFrom: "#f6f3ec",
+      bgTo: "#ebe6da",
+      cta: "#1c1917",
+      text: "#57534e",
+    },
+  },
+  /** US health / review / Search — azul-acinzentado calmo (confiança clínica). */
+  softTrust: {
+    id: "softTrust",
+    heroBgOverride: "bg-gradient-to-b from-sky-50 via-slate-50 to-white text-slate-900",
+    ctaSurface: "light",
+    heroPaddingClass: "pt-8 sm:pt-10 md:pt-12 pb-10 md:pb-14",
+    compact: false,
+    hideSecondaryBlocks: false,
+    heroTextTone: "inherit",
+    preview: {
+      bgFrom: "#f0f9ff",
+      bgTo: "#f8fafc",
+      cta: "#0369a1",
+      text: "#475569",
+    },
+  },
+  /** DE / NL / AU lifestyle — névoa nórdica verde-acinzentada. */
+  nordicMist: {
+    id: "nordicMist",
+    heroBgOverride: "bg-gradient-to-b from-stone-100 via-emerald-50/40 to-slate-50 text-slate-900",
+    ctaSurface: "light",
+    heroPaddingClass: "pt-8 sm:pt-10 md:pt-12 pb-10 md:pb-14",
+    compact: false,
+    hideSecondaryBlocks: false,
+    heroTextTone: "inherit",
+    preview: {
+      bgFrom: "#f5f5f4",
+      bgTo: "#ecfdf5",
+      cta: "#134e4a",
+      text: "#57534e",
+    },
+  },
   darkCta: {
     id: "darkCta",
     heroBgOverride:
@@ -67,6 +146,23 @@ const STYLES: Record<PresellPageStyleId, PresellPageStyleTokens> = {
       bgTo: "#1e293b",
       cta: "#38bdf8",
       text: "#e2e8f0",
+    },
+  },
+  /** US / UK premium — navy ink (autoridade), distinto do darkCta slate. */
+  inkAuthority: {
+    id: "inkAuthority",
+    heroBgOverride:
+      "bg-gradient-to-b from-[#0b1220] via-[#111827] to-[#0c1524] text-slate-50",
+    ctaSurface: "dark",
+    heroPaddingClass: "pt-9 sm:pt-11 md:pt-12 pb-11 md:pb-14",
+    compact: false,
+    hideSecondaryBlocks: false,
+    heroTextTone: "onDark",
+    preview: {
+      bgFrom: "#0b1220",
+      bgTo: "#1e293b",
+      cta: "#f8fafc",
+      text: "#cbd5e1",
     },
   },
   shortCompact: {

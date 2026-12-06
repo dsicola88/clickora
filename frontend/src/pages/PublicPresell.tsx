@@ -137,7 +137,11 @@ import { PresellTypeFrame } from "@/components/presell/PresellTypeFrame";
 import { PresellHealthArticle } from "@/components/presell/PresellHealthArticle";
 import { resolveHealthArticle } from "@/lib/presellHealthArticle";
 import { getPresellTypeTheme } from "@/lib/presellTypeTheme";
-import { composePresellPageChrome, resolvePresellPageStyle } from "@/lib/presellPageStyles";
+import {
+  composePresellPageChrome,
+  isPresellPageStyleId,
+  resolvePresellPageStyle,
+} from "@/lib/presellPageStyles";
 import {
   readPublicTenantBranding,
   tenantBrandingCssVars,
@@ -1196,8 +1200,14 @@ export default function PublicPresell({ ownerPreview = false, presellId }: Publi
   const showVslFallback = isVideoPresellType(page.type) && !page.video_url;
   const hideHeroImageForVslFallback = showVslFallback;
   const typeTheme = getPresellTypeTheme(page.type);
-  /** Pele visual (settings.pageStyle) — só layouts compostos; espelho 1:1 não usa. */
-  const pageStyle = resolvePresellPageStyle(settings);
+  /**
+   * Pele visual (settings.pageStyle) — só layouts compostos; espelho 1:1 não usa.
+   * `?pageStyle=` / `?page_style=` permite pré-visualizar peles sem gravar (mesma Final URL / hop).
+   */
+  const pageStyleQuery = search.get("pageStyle") || search.get("page_style");
+  const pageStyle = resolvePresellPageStyle(
+    isPresellPageStyleId(pageStyleQuery) ? { pageStyle: pageStyleQuery } : settings,
+  );
   const pageChrome = composePresellPageChrome(typeTheme, pageStyle);
   const isVslLayout = isVideoPresellType(page.type);
 
