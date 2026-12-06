@@ -60,26 +60,30 @@ export function defaultPresellCtaLabel(language: string | null | undefined): str
 }
 
 /**
- * CTA pública para bridge / 1ª dobra: público EN deve ver termos profissionais de afiliado,
+ * CTA pública para bridge / 1ª dobra: público EN/DE deve ver termos profissionais de afiliado,
  * não «Add To Cart» (parece loja) nem copy PT colada no import.
+ * `preferred` = CTA Tier-1 (tipo × mercado × estilo) quando o raw é fraco/carrinho.
  */
 export function resolvePublicBridgeCtaLabel(
   raw: string | null | undefined,
   language: string | null | undefined,
-  opts?: { bridge?: boolean },
+  opts?: { bridge?: boolean; preferred?: string | null },
 ): string {
   const langBase = (language || "").trim().toLowerCase().split(/[-_]/)[0] || "en";
   const normalized = normalizeCtaLabel((raw || "").trim());
   const bridge = opts?.bridge !== false;
+  const preferred = (opts?.preferred || "").trim();
 
-  if (!normalized) return defaultPresellCtaLabel(language);
+  if (!normalized) {
+    return preferred || defaultPresellCtaLabel(language);
+  }
 
   if (langBase === "en") {
     if (looksLikePortugueseCtaLeak(normalized) || (bridge && isCartOrCheckoutCtaLabel(normalized))) {
-      return DEFAULT_CTA.en;
+      return preferred || DEFAULT_CTA.en;
     }
   } else if (bridge && isCartOrCheckoutCtaLabel(normalized)) {
-    return defaultPresellCtaLabel(language);
+    return preferred || defaultPresellCtaLabel(language);
   }
 
   return normalized;

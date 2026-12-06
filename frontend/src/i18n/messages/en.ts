@@ -841,7 +841,7 @@ export const en = {
       countryLabel: "Country (ad)",
       enMarketPackLabel: "Launch market pack",
       enMarketPackHint:
-        "Each market suggests a different page style + presentation so campaigns don’t all look the same. Sets ad country, offer market, language and disclosure. Tracking hop and Final URL stay the same.",
+        "Each market suggests style + presentation + locale copy (EN for US/CA/AU, DE for DE/CH). Preview on the live page with ?lang=de or ?country=ch. Tracking hop and Final URL stay the same.",
       enMarketPackUS: "United States",
       enMarketPackUK: "United Kingdom",
       enMarketPackAU: "Australia",

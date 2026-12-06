@@ -824,7 +824,7 @@ export const pt = {
       "countryLabel": "País (anúncio)",
       "enMarketPackLabel": "Pacote de mercado",
       "enMarketPackHint":
-        "Cada mercado sugere um estilo e uma apresentação diferentes para as campanhas não ficarem iguais. Define país, mercado da oferta, idioma e disclosure. O hop e a Final URL não mudam.",
+        "Cada mercado sugere estilo + apresentação + copy local (EN para US/CA/AU, DE para DE/CH). Pré-visualiza com ?lang=de ou ?country=ch. O hop e a Final URL não mudam.",
       "enMarketPackUS": "Estados Unidos",
       "enMarketPackUK": "Reino Unido",
       "enMarketPackAU": "Austrália",

@@ -32,8 +32,10 @@ describe("presellEnMarketPacks", () => {
   it("resolve país e disclosure EN", () => {
     expect(getPresellEnMarketPack("UK")?.offerMarket).toBe("UK");
     expect(resolvePresellEnMarketPackFromCountry("DE")?.id).toBe("DE");
-    expect(resolvePresellEnMarketPackFromCountry("CH")?.suggestedPageStyle).toBe("swissClean");
+    expect(resolvePresellEnMarketPackFromCountry("CH")?.suggestedPageStyle).toBe("legalMinimal");
     expect(affiliateDisclosureForEnMarket("en", "NL")).toMatch(/commission/i);
     expect(affiliateDisclosureForEnMarket("pt", "US")).toBeNull();
+    expect(getPresellEnMarketPack("DE")?.language).toBe("de");
+    expect(getPresellEnMarketPack("CH")?.language).toBe("de");
   });
 });

@@ -2,8 +2,30 @@ import { useCallback, useEffect, useMemo, useState } from "react";
 import type { PresellLocaleKey } from "./presellUiStrings.types";
 import { PRESHELL_LOCALE_KEYS } from "./presellUiStrings.types";
 import { normalizePresellLocale } from "./presellUiStrings";
+import {
+  readTier1UrlLocaleParams,
+  resolveTier1GroupFromCountry,
+  resolveTier1GroupFromLanguage,
+} from "./presellTier1LocaleCopy";
 
 const STORAGE_PREFIX = "presell_ui_lang:";
+
+/** `?lang=de` / `?country=ch` → locale canónico (preview Tier-1; sem cloaking por UA). */
+export function localeFromTier1UrlSearch(search: string | URLSearchParams): PresellLocaleKey | null {
+  const params = typeof search === "string" ? new URLSearchParams(search) : search;
+  const { urlLang, urlCountry } = readTier1UrlLocaleParams(params);
+  if (urlLang) {
+    const fromLang = resolveTier1GroupFromLanguage(urlLang);
+    if (fromLang === "DE") return "de";
+    if (fromLang === "EN") return "en";
+    const normalized = normalizePresellLocale(urlLang);
+    if (normalized) return normalized;
+  }
+  const fromCountry = resolveTier1GroupFromCountry(urlCountry);
+  if (fromCountry === "DE") return "de";
+  if (fromCountry === "EN") return "en";
+  return null;
+}
 
 export function readVisitorOverride(pageId: string): string | null {
   try {
@@ -61,7 +83,13 @@ export function usePresellUiLanguage(pageId: string | undefined, presellLang: st
       setOverrideState(null);
       return;
     }
-    setOverrideState(readVisitorOverride(pageId));
+    const fromUrl =
+      typeof window !== "undefined" ? localeFromTier1UrlSearch(window.location.search) : null;
+    if (fromUrl) {
+      setOverrideState(fromUrl);
+    } else {
+      setOverrideState(readVisitorOverride(pageId));
+    }
     setStorageReady(true);
   }, [pageId]);
 

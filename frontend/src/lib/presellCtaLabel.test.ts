@@ -39,6 +39,12 @@ describe("resolvePublicBridgeCtaLabel", () => {
     expect(isCartOrCheckoutCtaLabel("Add To Cart")).toBe(true);
     expect(looksLikePortugueseCtaLeak("Visitar o Site Oficial")).toBe(true);
     expect(resolvePublicBridgeCtaLabel("Add To Cart", "en", { bridge: true })).toBe("See the Offer");
+    expect(
+      resolvePublicBridgeCtaLabel("Add To Cart", "en", {
+        bridge: true,
+        preferred: "Secure My Order Now",
+      }),
+    ).toBe("Secure My Order Now");
     expect(resolvePublicBridgeCtaLabel("add to bag", "en-US", { bridge: true })).toBe("See the Offer");
     expect(resolvePublicBridgeCtaLabel("Visitar o Site Oficial", "en", { bridge: true })).toBe(
       "See the Offer",

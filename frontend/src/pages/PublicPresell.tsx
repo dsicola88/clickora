@@ -109,6 +109,10 @@ import { isEmbedPlayerVideoUrl, isYoutubeUrl, resolveVideoEmbedSrc } from "@/lib
 import { applyPublicPresellHeadMetadata } from "@/lib/publicPresellSeo";
 import { getPresellSeoPrimaryTitle } from "@/lib/publicPresellDocumentTitle";
 import { defaultPresellCtaLabel, resolvePublicBridgeCtaLabel } from "@/lib/presellCtaLabel";
+import {
+  readTier1UrlLocaleParams,
+  resolvePresellTier1Copy,
+} from "@/lib/presellTier1LocaleCopy";
 import { presellVisitorShellCopy } from "@/lib/presellVisitorShellCopy";
 import { usePresellUiLanguage } from "@/lib/presellUiLanguage";
 import { PresellLanguageSelector } from "@/components/presell/PresellLanguageSelector";
@@ -1172,7 +1176,7 @@ export default function PublicPresell({ ownerPreview = false, presellId }: Publi
   const importedClone =
     !essentialsPresentation &&
     (importMirrorSrcDocRaw.length > 800 || content.importMode === "mirror");
-  const title = presellHeadline({
+  const titleBase = presellHeadline({
     importedClone,
     productName: productLabelEarly,
     contentTitle: titleRaw,
@@ -1220,10 +1224,35 @@ export default function PublicPresell({ ownerPreview = false, presellId }: Publi
     isFirstFoldImportPresentation(content as Record<string, unknown>) ||
     pageStyle.mirrorClip === "firstFold";
   const mirrorClipMode = mirrorFirstFoldClip ? "firstFold" : "full";
+
+  /** Tier-1 EN/DE: copy dinâmica por tipo × país/idioma × estilo (+ ?lang / ?country). */
+  const tier1Url = readTier1UrlLocaleParams(search);
+  const marketCountry = readMarketCountryHint(settings, content as Record<string, unknown>);
+  const forceTier1Copy = settings.tier1LocaleCopy === true || settings.tier1_locale_copy === true;
+  const tier1Copy = resolvePresellTier1Copy({
+    presellType: page.type,
+    pageStyleId: pageStyle.id,
+    urlLang: tier1Url.urlLang,
+    urlCountry: tier1Url.urlCountry,
+    marketCountry,
+    pageLanguage: uiLang || page.language,
+  });
+  const copyLang = tier1Copy?.language || uiLang || page.language;
+  const title =
+    !importedClone &&
+    tier1Copy &&
+    (forceTier1Copy ||
+      !titleBase ||
+      looksLikeVariantCode(titleBase) ||
+      (tier1Copy.archetype !== "standard" && titleRaw.trim().length < 48))
+      ? tier1Copy.headline
+      : titleBase;
   const ctaTextRaw = resolvePublicBridgeCtaLabel(
-    (content.ctaText as string) || defaultPresellCtaLabel(uiLang || page.language),
-    uiLang || page.language,
-    { bridge: mirrorFirstFoldClip },
+    (content.ctaText as string) ||
+      tier1Copy?.cta ||
+      defaultPresellCtaLabel(copyLang),
+    copyLang,
+    { bridge: mirrorFirstFoldClip, preferred: tier1Copy?.cta },
   );
   const isVslLayout = isVideoPresellType(page.type);
 
