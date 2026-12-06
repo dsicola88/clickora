@@ -122,7 +122,8 @@ export function resolveTier1GroupFromLanguage(language: string | null | undefine
 }
 
 /**
- * Prioridade: `?lang=` → `?country=` → settings.marketCountry → page.language.
+ * Prioridade (CTA/headline seguem o idioma que o visitante/afiliado escolhe):
+ * `?lang=` → idioma UI (seletor / page.language) → `?country=` → settings.marketCountry.
  * Não usa User-Agent (conformidade Ads — sem cloaking).
  */
 export function resolveTier1LocaleGroup(input: {
@@ -135,13 +136,13 @@ export function resolveTier1LocaleGroup(input: {
   if (langParam === "de" || langParam.startsWith("de-")) return "DE";
   if (langParam === "en" || langParam.startsWith("en-")) return "EN";
 
+  const fromUiLang = resolveTier1GroupFromLanguage(input.pageLanguage);
+  if (fromUiLang) return fromUiLang;
+
   const fromUrlCountry = resolveTier1GroupFromCountry(input.urlCountry);
   if (fromUrlCountry) return fromUrlCountry;
 
-  const fromMarket = resolveTier1GroupFromCountry(input.marketCountry);
-  if (fromMarket) return fromMarket;
-
-  return resolveTier1GroupFromLanguage(input.pageLanguage);
+  return resolveTier1GroupFromCountry(input.marketCountry);
 }
 
 /** Estilos de urgência / dobra → preferir CTA alt (desconto / Rabatt). */

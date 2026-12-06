@@ -26,7 +26,7 @@ describe("presellTier1LocaleCopy", () => {
     expect(TIER1_LOCALE_DE.advertorial.headline).toMatch(/nicht die Genetik/);
   });
 
-  it("arquétipo por tipo + grupo por país/idioma/URL", () => {
+  it("arquétipo por tipo + grupo: idioma UI manda sobre país do pack", () => {
     expect(resolvePresellTier1Archetype("advertorial")).toBe("advertorial");
     expect(resolvePresellTier1Archetype("modelos")).toBe("quiz");
     expect(resolvePresellTier1Archetype("cookies")).toBe("standard");
@@ -34,6 +34,10 @@ describe("presellTier1LocaleCopy", () => {
     expect(resolveTier1LocaleGroup({ pageLanguage: "en-US" })).toBe("EN");
     expect(resolveTier1LocaleGroup({ urlLang: "de" })).toBe("DE");
     expect(resolveTier1LocaleGroup({ urlCountry: "au" })).toBe("EN");
+    // Visitante escolhe DE com pack US → CTAs em alemão
+    expect(resolveTier1LocaleGroup({ pageLanguage: "de", marketCountry: "US" })).toBe("DE");
+    // Visitante escolhe EN com pack CH → CTAs em inglês
+    expect(resolveTier1LocaleGroup({ pageLanguage: "en", marketCountry: "CH" })).toBe("EN");
   });
 
   it("resolve CTA dinâmico por estilo (urgência → alt)", () => {

@@ -1247,13 +1247,21 @@ export default function PublicPresell({ ownerPreview = false, presellId }: Publi
       (tier1Copy.archetype !== "standard" && titleRaw.trim().length < 48))
       ? tier1Copy.headline
       : titleBase;
-  const ctaTextRaw = resolvePublicBridgeCtaLabel(
-    (content.ctaText as string) ||
-      tier1Copy?.cta ||
-      defaultPresellCtaLabel(copyLang),
-    copyLang,
-    { bridge: mirrorFirstFoldClip, preferred: tier1Copy?.cta },
-  );
+  /**
+   * CTAs Tier-1 seguem o idioma UI (seletor / ?lang=): catálogo EN|DE tem prioridade
+   * sobre `content.ctaText` fixo em inglês (ex. import «Add To Cart»).
+   * Fora de EN/DE → default por idioma + limpeza de carrinho na bridge.
+   */
+  const ctaTextRaw = tier1Copy
+    ? resolvePublicBridgeCtaLabel(tier1Copy.cta, copyLang, {
+        bridge: mirrorFirstFoldClip,
+        preferred: tier1Copy.cta,
+      })
+    : resolvePublicBridgeCtaLabel(
+        (content.ctaText as string) || defaultPresellCtaLabel(copyLang),
+        copyLang,
+        { bridge: mirrorFirstFoldClip },
+      );
   const isVslLayout = isVideoPresellType(page.type);
 
   const isDiscount = isDiscountPresellType(page.type);
