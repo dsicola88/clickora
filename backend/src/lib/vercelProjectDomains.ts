@@ -380,6 +380,9 @@ export function dnsRecordNameForHostname(hostname: string): string {
   return parts.slice(0, parts.length - registrableLabels).join(".");
 }
 
+/** IP que a Vercel pede no registro A do domínio raiz. O antigo 76.76.21.21 fica Invalid Configuration. */
+export const VERCEL_APEX_A_RECORD = "216.198.79.1";
+
 /** Sugestão de CNAME (ou A no apex) alinhada com a Vercel. */
 export function vercelCnameHint(hostname: string): { host: string; target: string; note: string } {
   const sub = dnsRecordNameForHostname(hostname);
@@ -399,7 +402,7 @@ export function vercelCnameHint(hostname: string): { host: string; target: strin
   }
   return {
     host: "@",
-    target: "76.76.21.21",
-    note: "No domínio raiz, aponte para 76.76.21.21 (tipo A ou equivalente no seu painel).",
+    target: VERCEL_APEX_A_RECORD,
+    note: `No domínio raiz, aponte o registro A de @ para ${VERCEL_APEX_A_RECORD}.`,
   };
 }

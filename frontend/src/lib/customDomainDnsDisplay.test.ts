@@ -1,13 +1,14 @@
 import { describe, expect, it } from "vitest";
-import { buildVercelCnameHint, dnsRecordNameForHostname, resolvePendingDnsForDisplay } from "./customDomainDnsDisplay";
+import { VERCEL_APEX_A_RECORD, buildVercelCnameHint, dnsRecordNameForHostname, resolvePendingDnsForDisplay } from "./customDomainDnsDisplay";
 import type { CustomDomainDto } from "@/types/api";
 
 describe("buildVercelCnameHint — domínio registável com sufixos de dois níveis", () => {
-  it("apex .com.br / .co.uk → A 76.76.21.21 em @", () => {
+  it("apex .com.br / .co.uk → A que a Vercel pede em @", () => {
     for (const h of ["meusite.com.br", "shop.co.uk", "loja.com.au", "promo.co.za", "z.com.pt"]) {
       const hint = buildVercelCnameHint(h);
       expect(hint.host, h).toBe("@");
-      expect(hint.target, h).toBe("76.76.21.21");
+      expect(hint.target, h).toBe(VERCEL_APEX_A_RECORD);
+      expect(hint.target, h).toBe("216.198.79.1");
     }
     expect(buildVercelCnameHint("example.com").host).toBe("@");
   });

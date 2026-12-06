@@ -101,7 +101,7 @@ function testAffiliateDnsPayloadForRegistrar() {
   assert.equal(apexVercel.mode, "vercel");
   if (apexVercel.mode !== "vercel") throw new Error("unexpected");
   assert.equal(apexVercel.cname.host, "@");
-  assert.equal(apexVercel.cname.target, "76.76.21.21");
+  assert.equal(apexVercel.cname.target, "216.198.79.1");
 
   console.log(
     "[Afiliado → DNS] Modo dclickora: txt_name + txt_value preenchíveis no painel Hostinger (tipo TXT).",

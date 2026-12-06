@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { existsSync, readFileSync } from "node:fs";
 import path from "node:path";
 import { describe, it } from "node:test";
-import { MULTI_LABEL_PUBLIC_SUFFIXES, dnsRecordNameForHostname, vercelCnameHint } from "./vercelProjectDomains";
+import { MULTI_LABEL_PUBLIC_SUFFIXES, VERCEL_APEX_A_RECORD, dnsRecordNameForHostname, vercelCnameHint } from "./vercelProjectDomains";
 
 describe("dnsRecordNameForHostname", () => {
   it("apex com sufixo de dois níveis (ccTLD) → @", () => {
@@ -27,10 +27,11 @@ describe("dnsRecordNameForHostname", () => {
 });
 
 describe("vercelCnameHint", () => {
-  it("apex .com.br → registo A 76.76.21.21 em @", () => {
+  it("apex .com.br → registo A que a Vercel pede em @", () => {
     const h = vercelCnameHint("meusite.com.br");
     assert.equal(h.host, "@");
-    assert.equal(h.target, "76.76.21.21");
+    assert.equal(h.target, VERCEL_APEX_A_RECORD);
+    assert.equal(h.target, "216.198.79.1");
   });
 
   it("subdomínio de vários níveis → CNAME com o nome relativo completo", () => {

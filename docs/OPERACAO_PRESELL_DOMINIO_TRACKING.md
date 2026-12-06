@@ -95,7 +95,7 @@ A app regista o hostname no projecto Vercel e devolve `pending_dns`. O assinante
 
 Com Vercel ligado, são obrigatórios:
 
-- **Apontamento:** subdomínio → CNAME `cname.vercel-dns.com`; apex → A `76.76.21.21` (ou ALIAS, conforme o registrador).
+- **Apontamento:** subdomínio → CNAME `cname.vercel-dns.com`; apex → A `216.198.79.1` (o IP que a Vercel mostra em Domains).
 - **Posse dclickora:** TXT `_dclickora-verify.<hostname>` = `dclickora-verification=<token>`. Sem este TXT, um CNAME já apontado para a Vercel de outra conta não fica verificado.
 - **TXT que a Vercel pedir** (quando a API os devolver).
 

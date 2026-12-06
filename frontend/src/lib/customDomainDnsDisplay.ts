@@ -43,6 +43,9 @@ export function dnsRecordNameForHostname(hostname: string): string {
   return parts.slice(0, parts.length - registrableLabels).join(".");
 }
 
+/** O mesmo IP que `VERCEL_APEX_A_RECORD` no backend e o que a Vercel mostra em Domains. */
+export const VERCEL_APEX_A_RECORD = "216.198.79.1";
+
 /** Alinhado com `vercelCnameHint` no backend — garante CNAME/A na UI mesmo se `pending_dns` não vier na API. */
 export function buildVercelCnameHint(hostname: string): { host: string; target: string; note: string } {
   const sub = dnsRecordNameForHostname(hostname);
@@ -63,16 +66,15 @@ export function buildVercelCnameHint(hostname: string): { host: string; target: 
   }
   return {
     host: "@",
-    target: "76.76.21.21",
-    note:
-      "Para domínio raiz (apex), use registo A para 76.76.21.21 ou ALIAS/ANAME conforme o registrador; veja a documentação Vercel.",
+    target: VERCEL_APEX_A_RECORD,
+    note: `No domínio raiz, crie um registro A de @ para ${VERCEL_APEX_A_RECORD}.`,
   };
 }
 
 const VERCEL_PENDING_NOTE =
   "O domínio foi registado no projeto do site. Configure o CNAME (ou A no apex), o TXT de posse (_dclickora-verify) e o(s) TXT da Vercel abaixo; depois use «Verificar».";
 
-/** Tipo de registo DNS para exibição (alinhado à Vercel: apex → A 76.76.21.21, subdomínio → CNAME). */
+/** Tipo de registo DNS para exibição (apex → A 216.198.79.1, subdomínio → CNAME). */
 export function inferDnsRecordKind(target: string): "A" | "CNAME" {
   const t = target.trim();
   if (/^\d{1,3}(\.\d{1,3}){3}$/.test(t)) return "A";

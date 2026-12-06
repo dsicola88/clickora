@@ -15,7 +15,7 @@ export type CustomDomainLiveSslInput = {
 /**
  * Probe go-live: HTTPS no edge + estado Vercel.
  * O HTTPS é sempre testado (mesmo sem VERCEL_TOKEN) para não ficar eternamente
- * em «A activar segurança» quando o domínio já aponta para 76.76.21.21.
+ * em «A activar segurança» quando o domínio já aponta para o A da Vercel.
  */
 export async function probeCustomDomainLiveSsl(
   row: CustomDomainLiveSslInput,
