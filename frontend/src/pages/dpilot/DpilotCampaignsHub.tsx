@@ -35,6 +35,7 @@ import {
 import { cn } from "@/lib/utils";
 import { GoogleAdsBudgetDialog } from "@/components/dpilot/GoogleAdsBudgetDialog";
 import { GoogleAdsDuplicateDialog } from "@/components/dpilot/GoogleAdsDuplicateDialog";
+import { DpilotGoogleMccAccountSwitcher } from "@/components/dpilot/DpilotGoogleMccAccountSwitcher";
 import { useAppLocale } from "@/i18n/AppLocaleProvider";
 import { useGoogleManagerPrefs } from "@/hooks/useGoogleManagerPrefs";
 import { googleManagerPresetLabel } from "@/lib/googleManagerPrefs";
@@ -323,10 +324,11 @@ export function DpilotCampaignsHub() {
   }, [workList, plat, st, q, servingOf]);
 
   const paidOk = isConnConnected(overview?.connection);
+  const googleCustomerId =
+    (overview?.connection as { google_customer_id?: string | null } | undefined)?.google_customer_id ?? null;
   const accountLabel =
-    (overview?.connection as { account_name?: string | null; google_customer_id?: string | null } | undefined)
-      ?.account_name ||
-    (overview?.connection as { google_customer_id?: string | null } | undefined)?.google_customer_id ||
+    (overview?.connection as { account_name?: string | null } | undefined)?.account_name ||
+    googleCustomerId ||
     null;
 
   const syncAccount = async () => {
@@ -470,7 +472,17 @@ export function DpilotCampaignsHub() {
             }
             actions={
               <div className="flex flex-wrap items-center gap-2">
-                {paidOk && accountLabel ? (
+                {paidOk ? (
+                  <DpilotGoogleMccAccountSwitcher
+                    projectId={projectId}
+                    currentCustomerId={googleCustomerId}
+                    variant="light"
+                    onSwitched={() => {
+                      reload();
+                      void loadMetrics();
+                    }}
+                  />
+                ) : accountLabel ? (
                   <Badge variant="outline" className="font-mono text-[11px] font-normal">
                     {accountLabel}
                   </Badge>

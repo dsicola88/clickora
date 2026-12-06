@@ -34,7 +34,9 @@ import {
   SelectValue,
 } from "@/components/ui/select";
 import { DpilotGoogleNetworkBanner } from "@/components/dpilot/DpilotGoogleNetworkBanner";
+import { DpilotGoogleMccAccountSwitcher } from "@/components/dpilot/DpilotGoogleMccAccountSwitcher";
 import { useAppLocale } from "@/i18n/AppLocaleProvider";
+import { formatGoogleAdsCustomerId } from "@/lib/googleAdsAccounts";
 import { paidModeCanonicalLine, paidModeShortChip } from "@/lib/paidModeCopy";
 import { cn } from "@/lib/utils";
 import { paidAdsService } from "@/services/paidAdsService";
@@ -72,7 +74,7 @@ export function DpilotGoogleCampaignManagerLayout() {
   const location = useLocation();
   const navigate = useNavigate();
   const { projectId: pid } = useParams();
-  const { projectId, overview, isConnConnected, changeRequests } = useDpilotPaid();
+  const { projectId, overview, isConnConnected, changeRequests, reload } = useDpilotPaid();
   const id = projectId || pid;
   const base = `/tracking/dpilot/p/${id}`;
   const pendingApprovals = changeRequests.filter((c) => c.status === "pending").length;
@@ -111,8 +113,9 @@ export function DpilotGoogleCampaignManagerLayout() {
     };
   }, [id, connected, conn?.google_customer_id]);
 
+  const rawCustomerId = liveCustomerId ?? conn?.google_customer_id ?? null;
   const accountLabel =
-    (liveCustomerId ?? conn?.google_customer_id)?.replace(/(\d{3})(\d{3})(\d{4})/, "$1-$2-$3") ||
+    (rawCustomerId ? formatGoogleAdsCustomerId(rawCustomerId) : null) ||
     conn?.account_name ||
     null;
   const badgeLabel = !connected
@@ -220,7 +223,20 @@ export function DpilotGoogleCampaignManagerLayout() {
               {badgeLabel}
             </span>
           </div>
-          {accountLabel ? (
+          {connected && id ? (
+            <div className="mt-1.5 flex justify-end">
+              <DpilotGoogleMccAccountSwitcher
+                projectId={id}
+                currentCustomerId={rawCustomerId}
+                variant="dark"
+                onSwitched={() => {
+                  setNetworkOk(null);
+                  setLiveCustomerId(null);
+                  reload();
+                }}
+              />
+            </div>
+          ) : accountLabel ? (
             <p className="mt-1 font-mono text-[11px] text-slate-300">
               {t("pages.dpilot.google.cm.accountPrefix")} {accountLabel}
             </p>

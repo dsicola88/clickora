@@ -33,6 +33,7 @@ import {
 import { approvalQueueTransparencyBullets, explainOptimizerDecision } from "@/lib/paidAdsTransparency";
 import type { CampaignRow, ChangeRequestRow, OptimizerDecisionRow, PaidOverviewDto } from "@/services/paidAdsService";
 import { cn } from "@/lib/utils";
+import { DpilotGoogleMccAccountSwitcher } from "@/components/dpilot/DpilotGoogleMccAccountSwitcher";
 import { integrationsService } from "@/services/integrationsService";
 import { paidAdsService } from "@/services/paidAdsService";
 import { useDpilotPaid } from "./DpilotPaidContext";
@@ -438,33 +439,48 @@ export function DpilotGooglePage() {
                 {fill(t("pages.dpilot.google.cm.settings.readyDesc"), { account: readyAccount })}
               </CardDescription>
             </CardHeader>
-            <CardContent className="flex flex-wrap gap-2">
-              <Button asChild>
-                <Link to={`/tracking/dpilot/p/${projectId}/google/campanhas`}>
-                  {t("pages.dpilot.google.cm.common.openCampaigns")}
-                </Link>
-              </Button>
-              <Button
-                type="button"
-                variant="outline"
-                size="sm"
-                disabled={oauthBusy}
-                onClick={() => void syncFromIntegrations()}
-              >
-                {linking ? <Loader2 className="h-4 w-4 animate-spin" /> : t("pages.dpilot.google.cm.settings.resyncShort")}
-              </Button>
-              <Button
-                type="button"
-                variant="ghost"
-                size="sm"
-                disabled={oauthBusy}
-                onClick={() => {
-                  if (!window.confirm(t("pages.dpilot.google.cm.settings.disconnectConfirm"))) return;
-                  void disconnect("google");
+            <CardContent className="space-y-3">
+              <DpilotGoogleMccAccountSwitcher
+                projectId={projectId}
+                currentCustomerId={customerLabel}
+                variant="light"
+                onSwitched={() => {
+                  reload();
+                  void integrationsService.getGoogleAdsSettings().then((res) => {
+                    if (res.data?.google_ads_customer_id) {
+                      setCustomerLabel(res.data.google_ads_customer_id);
+                    }
+                  });
                 }}
-              >
-                {t("pages.dpilot.google.cm.settings.disconnectStudio")}
-              </Button>
+              />
+              <div className="flex flex-wrap gap-2">
+                <Button asChild>
+                  <Link to={`/tracking/dpilot/p/${projectId}/google/campanhas`}>
+                    {t("pages.dpilot.google.cm.common.openCampaigns")}
+                  </Link>
+                </Button>
+                <Button
+                  type="button"
+                  variant="outline"
+                  size="sm"
+                  disabled={oauthBusy}
+                  onClick={() => void syncFromIntegrations()}
+                >
+                  {linking ? <Loader2 className="h-4 w-4 animate-spin" /> : t("pages.dpilot.google.cm.settings.resyncShort")}
+                </Button>
+                <Button
+                  type="button"
+                  variant="ghost"
+                  size="sm"
+                  disabled={oauthBusy}
+                  onClick={() => {
+                    if (!window.confirm(t("pages.dpilot.google.cm.settings.disconnectConfirm"))) return;
+                    void disconnect("google");
+                  }}
+                >
+                  {t("pages.dpilot.google.cm.settings.disconnectStudio")}
+                </Button>
+              </div>
             </CardContent>
           </Card>
         )}

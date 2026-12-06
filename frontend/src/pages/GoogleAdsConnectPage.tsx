@@ -21,125 +21,7 @@ import {
   ProAlert,
   ProInlineLink,
 } from "@/components/enterprise/ProShell";
-
-type AdsAccountRow = {
-  id: string;
-  name: string;
-  role: "manager" | "client";
-  manager_id: string | null;
-};
-
-function AccountPickRow({
-  account,
-  current,
-  locked,
-  onPick,
-}: {
-  account: AdsAccountRow;
-  current: boolean;
-  locked: boolean;
-  onPick: (account: { id: string; manager_id: string | null }) => void;
-}) {
-  const { t } = useAppLocale();
-  const label = account.name && account.name !== account.id ? account.name : account.id;
-  return (
-    <div className="flex items-center justify-between gap-3 rounded-md border border-border/60 px-2.5 py-2">
-      <div className="min-w-0">
-        <p className="truncate text-xs font-medium text-foreground">{label}</p>
-        <p className="font-mono text-[10px] text-muted-foreground">{account.id}</p>
-      </div>
-      <Button
-        size="sm"
-        variant={current ? "secondary" : "outline"}
-        disabled={locked || current}
-        onClick={() => onPick({ id: account.id, manager_id: account.manager_id })}
-      >
-        {current ? t("pages.googleAds.accountsCurrent") : t("pages.googleAds.accountsUse")}
-      </Button>
-    </div>
-  );
-}
-
-function MccAccountList({
-  loading,
-  accounts,
-  detail,
-  currentId,
-  locked,
-  onPick,
-}: {
-  loading: boolean;
-  accounts: AdsAccountRow[];
-  detail: string;
-  currentId: string;
-  locked: boolean;
-  onPick: (account: { id: string; manager_id: string | null }) => void;
-}) {
-  const { t } = useAppLocale();
-  if (loading) {
-    return <p className="text-xs text-muted-foreground">{t("pages.googleAds.accountsLoading")}</p>;
-  }
-  const managers = accounts.filter((account) => account.role === "manager");
-  const clients = accounts.filter((account) => account.role === "client");
-  if (managers.length === 0 && clients.length === 0) {
-    return (
-      <div className="space-y-1 rounded-md border border-border/70 px-3 py-3">
-        <p className="text-xs font-semibold text-foreground">{t("pages.googleAds.accountsTitle")}</p>
-        <p className="text-[11px] leading-relaxed text-muted-foreground">{detail || t("pages.googleAds.accountsEmpty")}</p>
-      </div>
-    );
-  }
-  const linkedClients = clients.filter((account) => account.manager_id);
-  const directClients = clients.filter((account) => !account.manager_id);
-
-  return (
-    <div className="space-y-3 rounded-md border border-border/70 px-3 py-3">
-      {clients.length > 1 ? (
-        <p className="text-[11px] leading-relaxed text-muted-foreground">{t("pages.googleAds.accountsChoose")}</p>
-      ) : null}
-      {managers.map((manager) => {
-        const children = linkedClients.filter((account) => account.manager_id === manager.id);
-        const managerLabel = manager.name && manager.name !== manager.id ? `${manager.name} · ${manager.id}` : manager.id;
-        return (
-          <div key={manager.id} className="space-y-1.5">
-            <p className="text-xs font-semibold text-foreground">{t("pages.googleAds.accountsTitle")}</p>
-            <p className="text-[11px] leading-relaxed text-muted-foreground">{t("pages.googleAds.accountsDesc")}</p>
-            <p className="text-[11px] font-medium text-muted-foreground">
-              {fill(t("pages.googleAds.accountsManager"), { name: managerLabel })}
-            </p>
-            {children.length === 0 ? (
-              <p className="text-[11px] leading-relaxed text-muted-foreground">{t("pages.googleAds.accountsEmpty")}</p>
-            ) : (
-              children.map((account) => (
-                <AccountPickRow
-                  key={account.id}
-                  account={account}
-                  current={account.id === currentId}
-                  locked={locked}
-                  onPick={onPick}
-                />
-              ))
-            )}
-          </div>
-        );
-      })}
-      {directClients.length > 0 ? (
-        <div className="space-y-1.5">
-          <p className="text-xs font-semibold text-foreground">{t("pages.googleAds.accountsDirectTitle")}</p>
-          {directClients.map((account) => (
-            <AccountPickRow
-              key={account.id}
-              account={account}
-              current={account.id === currentId}
-              locked={locked}
-              onPick={onPick}
-            />
-          ))}
-        </div>
-      ) : null}
-    </div>
-  );
-}
+import { GoogleAdsMccAccountList } from "@/components/googleAds/GoogleAdsMccAccountList";
 
 /**
  * Ligação Google Ads one-click: OAuth → conta + ação GCLID + upload + sync custos.
@@ -425,7 +307,7 @@ export default function GoogleAdsConnectPage() {
                   {accountsQuery.error instanceof Error ? accountsQuery.error.message : t("pages.googleAds.accountsLoading")}
                 </p>
               ) : (
-                <MccAccountList
+                <GoogleAdsMccAccountList
                   loading={accountsQuery.isLoading}
                   accounts={accountsQuery.data?.accounts ?? []}
                   detail={accountsQuery.data?.detail ?? ""}
