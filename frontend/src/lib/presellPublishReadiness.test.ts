@@ -67,6 +67,16 @@ describe("countUntrackedOfferHrefs", () => {
       '<link rel="canonical" href="https://mwebkivo.com/offer/"><link rel="preload" href="https://mwebkivo.com/offer/hero"><a href="/api/track/r/abc">Buy</a>';
     expect(countUntrackedOfferHrefs(html, "https://mwebkivo.com/offer/")).toBe(0);
   });
+
+  it("ignora privacidade/contacto no mesmo host (não prende espelho em rascunho)", () => {
+    const html = [
+      '<a href="https://tryvisivra.com/contact">Contact</a>',
+      '<a href="https://tryvisivra.com/terms-of-privacy">Privacy</a>',
+      '<a href="https://tryvisivra.com/returns">Returns</a>',
+      '<a href="/api/track/r/abc">Buy</a>',
+    ].join("");
+    expect(countUntrackedOfferHrefs(html, "https://tryvisivra.com/pv-v2")).toBe(0);
+  });
 });
 
 describe("publishBlockedByReadiness", () => {

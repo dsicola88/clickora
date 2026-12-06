@@ -1,6 +1,6 @@
 import { CheckCircle2, Circle } from "lucide-react";
 import { parsePresellBuilderPageDocument } from "@/lib/presellBuilderContent";
-import { hrefLooksLikeOfferLink } from "@/lib/presellOfferHrefBake";
+import { hrefLooksLikeOfferLink, isSoftNavOfferExemptHref } from "@/lib/presellOfferHrefBake";
 import { cn } from "@/lib/utils";
 import type { PageDocument } from "@/page-builder/types";
 
@@ -67,7 +67,7 @@ function countQuotedOfferAttrs(
   let m: RegExpExecArray | null;
   while ((m = re.exec(html)) !== null) {
     const href = (m[hrefGroup] || "").trim();
-    if (!href || isTrackHref(href)) continue;
+    if (!href || isTrackHref(href) || isSoftNavOfferExemptHref(href)) continue;
     if (hrefLooksLikeOfferLink(href, affiliateHref)) n += 1;
   }
   return n;

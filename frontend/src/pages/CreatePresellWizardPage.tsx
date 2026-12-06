@@ -131,8 +131,9 @@ export default function CreatePresellWizardPage() {
   const [offerMarket, setOfferMarket] = useState<"" | OfferMarketCode>("");
   const [generationNiche, setGenerationNiche] = useState<PresellGenerationNiche>("black");
   /** White: espelho total vs só essencial (estilo SuperPresell — hero + copy + /track). */
+  /** Espelho fiel: default mirror — «essentials» só se o afiliado escolher Super Presell. */
   const [whiteImportPresentation, setWhiteImportPresentation] =
-    useState<PresellImportPresentation>("essentials");
+    useState<PresellImportPresentation>("mirror");
   const [presellType, setPresellType] = useState("cookies");
   const [enableAbTest, setEnableAbTest] = useState(false);
   /** Pacote landing (tsl) + review + advertorial — estilo SuperPresell. */
@@ -289,7 +290,8 @@ export default function CreatePresellWizardPage() {
             subtitle: data.subtitle,
             salesText: data.sales_text,
             ctaText: isDiscount ? data.official_buy_cta : data.cta_text,
-            affiliateLink: data.affiliate_link || offer,
+            /** Hoplink do formulário primeiro — a sales page (tryvisivra…) não pode substituir o hop MaxWeb. */
+            affiliateLink: offer || data.affiliate_link,
             productName: titleLooksWeak ? pageTitle : data.product_name || resolvedTitle,
             productImages: data.images,
             sourceUrl: data.source_url || productPage,

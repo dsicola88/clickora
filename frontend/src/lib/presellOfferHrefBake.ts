@@ -82,6 +82,18 @@ function hostnameNoWww(url: string): string {
   }
 }
 
+/**
+ * Privacidade, termos, contacto, FAQ… — o visitante deve vê-los, mas não passam por `/track/r/`.
+ * Se contarem como «oferta sem rastreio», o espelho fiel fica eternamente em rascunho.
+ */
+export function isSoftNavOfferExemptHref(rawHref: string): boolean {
+  const href = (rawHref || "").trim();
+  if (!href) return false;
+  if (/^(mailto|tel|javascript|data):/i.test(href)) return true;
+  if (/\/cdn-cgi\//i.test(href)) return true;
+  return SOFT_NAV.test(href);
+}
+
 /** Href de checkout / afiliado / CTA comercial — deve ir para `/track/r/`. */
 export function hrefLooksLikeOfferLink(rawHref: string, affiliateHref = ""): boolean {
   const href = (rawHref || "").trim();
@@ -89,6 +101,8 @@ export function hrefLooksLikeOfferLink(rawHref: string, affiliateHref = ""): boo
     return false;
   }
   if (href === CLICKORA_MIRROR_TRACK_MARKER) return true;
+  /** Contacto / privacidade no mesmo host da oferta não é CTA de compra. */
+  if (isSoftNavOfferExemptHref(href)) return false;
   try {
     const abs = new URL(href, "https://example.invalid/");
     if (abs.protocol !== "http:" && abs.protocol !== "https:") return false;
@@ -121,10 +135,40 @@ export function isSoftNavLabel(text: string): boolean {
 }
 
 function isSoftNavHref(href: string): boolean {
-  const h = (href || "").trim();
-  if (!h) return false;
-  if (/^(mailto|tel|javascript|data):/i.test(h)) return true;
-  return SOFT_NAV.test(h);
+  return isSoftNavOfferExemptHref(href);
+}
+
+/** Host da sales page no `<base href>` — CTAs nesse domínio (exceto soft-nav) vão para `/track/r/`. */
+function extraOfferHostsFromMirror(html: string, affiliateHref: string): Set<string> {
+  const hosts = new Set<string>();
+  const aff = hostnameNoWww(affiliateHref);
+  const base = html.match(/<base\b[^>]*\bhref\s*=\s*(["'])([^"']+)\1/i)?.[2];
+  if (base) {
+    try {
+      const h = new URL(base, "https://example.invalid/").hostname.replace(/^www\./, "").toLowerCase();
+      if (h && h.includes(".") && h !== aff) hosts.add(h);
+    } catch {
+      /* ignore */
+    }
+  }
+  return hosts;
+}
+
+function hrefLooksLikeOfferLinkForMirror(
+  href: string,
+  affiliateHref: string,
+  extraHosts: Set<string>,
+): boolean {
+  if (hrefLooksLikeOfferLink(href, affiliateHref)) return true;
+  if (!href || isSoftNavOfferExemptHref(href)) return false;
+  try {
+    const abs = new URL(href, "https://example.invalid/");
+    if (abs.protocol !== "http:" && abs.protocol !== "https:") return false;
+    const h = abs.hostname.replace(/^www\./, "").toLowerCase();
+    return Boolean(h && extraHosts.has(h));
+  } catch {
+    return false;
+  }
 }
 
 function isTrackOrMarkerHref(href: string): boolean {
@@ -171,6 +215,9 @@ export function bakeHtmlOfferHrefs(code: string, trackHref: string, affiliateHre
   const track = trackHref.trim();
   if (!track || !code) return code;
 
+  const extraHosts = extraOfferHostsFromMirror(code, affiliateHref);
+  const offerHitOf = (href: string) => hrefLooksLikeOfferLinkForMirror(href, affiliateHref, extraHosts);
+
   let out = neutralizeMirrorBaseHref(code.split(CLICKORA_MIRROR_TRACK_MARKER).join(track));
 
   // Remove chrome PT acidental no topo (skip-links / “voltar ao topo”) em páginas EN.
@@ -185,7 +232,7 @@ export function bakeHtmlOfferHrefs(code: string, trackHref: string, affiliateHre
     const href = (hrefMatch?.[2] || "").trim();
     const labelHit = isCtaLabel(inner);
     const softLabel = isSoftNavLabel(inner);
-    const offerHit = hrefLooksLikeOfferLink(href, affiliateHref);
+    const offerHit = offerHitOf(href);
     const hashOrder = isCommerceHashHref(href);
     const buttonish = hasButtonishClass(attrs);
     const soft = isSoftNavHref(href);
@@ -233,7 +280,7 @@ export function bakeHtmlOfferHrefs(code: string, trackHref: string, affiliateHre
 
   // formaction / action em forms de checkout
   out = out.replace(/\b(formaction|action)\s*=\s*(["'])([^"']+)\2/gi, (full, attr, q, href) => {
-    if (!hrefLooksLikeOfferLink(href, affiliateHref)) return full;
+    if (!offerHitOf(href)) return full;
     return `${attr}=${q}${track}${q}`;
   });
   /** Forms cujo `action` aponta ao hop rastreado submetem na janela principal (sem JS no iframe). */
@@ -246,7 +293,7 @@ export function bakeHtmlOfferHrefs(code: string, trackHref: string, affiliateHre
   out = out.replace(/<a\b([^>]*)\bhref\s*=\s*(["'])([\s\S]*?)\2/gi, (full, attrs: string, _q: string, href: string) => {
     const h = (href || "").trim();
     if (!h || isTrackOrMarkerHref(h) || isSoftNavHref(h)) return full;
-    if (!hrefLooksLikeOfferLink(h, affiliateHref)) return full;
+    if (!offerHitOf(h)) return full;
     const innerMatch = full.match(/>([\s\S]*?)<\/a>/i);
     const inner = innerMatch?.[1] || "";
     if (isSoftNavLabel(inner) && !isCtaLabel(inner)) return full;

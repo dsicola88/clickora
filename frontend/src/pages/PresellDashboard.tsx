@@ -990,7 +990,7 @@ export default function PresellDashboard() {
           subtitle: data.subtitle,
           salesText: data.sales_text,
           ctaText: isDiscount ? data.official_buy_cta : data.cta_text,
-          affiliateLink: data.affiliate_link,
+          affiliateLink: formData.affiliateLink.trim() || data.affiliate_link,
           productName: data.product_name,
           productImages: data.images,
           sourceUrl: data.source_url,
