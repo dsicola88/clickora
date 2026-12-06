@@ -1,3 +1,4 @@
+import { platformIdFromOfferHost } from "./affiliatePlatforms/outboundClickParams";
 import type { BrowserRenderStatus } from "./presellFoldBrowser";
 import type { PresellGenerationNiche } from "./presellGenerationNiche";
 
@@ -38,6 +39,7 @@ export function looksLikeAffiliateCommerceHop(url: string | undefined): boolean 
     const u = new URL(raw);
     if (u.protocol !== "http:" && u.protocol !== "https:") return false;
     const host = u.hostname.replace(/^www\./i, "").toLowerCase();
+    if (platformIdFromOfferHost(host)) return true;
     return AFFILIATE_HOP_HOST_MARKERS.some((m) => host === m || host.endsWith(`.${m}`) || host.includes(m));
   } catch {
     return false;

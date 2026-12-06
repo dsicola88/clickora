@@ -28,6 +28,29 @@ describe("getRequestHostname", () => {
     assert.equal(h, "honestverdictguide.online");
   });
 
+  it("ignora o alias *.vercel.app do rewrite e fica com o domínio do assinante", () => {
+    const h = getRequestHostname(
+      req({
+        "x-forwarded-host": "clickora-production.vercel.app",
+        origin: "https://honestverdictguide.online",
+        host: "clickora-production.up.railway.app",
+      }),
+    );
+    assert.equal(h, "honestverdictguide.online");
+  });
+
+  it("visitor_host ganha ao alias Vercel quando o rewrite não traz o domínio", () => {
+    const h = getRequestHostname({
+      headers: {
+        "x-forwarded-host": "clickora-production.vercel.app",
+        host: "clickora-production.up.railway.app",
+      },
+      hostname: "clickora-production.up.railway.app",
+      query: { visitor_host: "honestverdictguide.online" },
+    } as unknown as Request);
+    assert.equal(h, "honestverdictguide.online");
+  });
+
   it("usa Referer como fallback", () => {
     const h = getRequestHostname(
       req({

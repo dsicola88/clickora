@@ -128,8 +128,8 @@ function buildPublicPresellFetchUrl(param: string): string {
     ? `/public/presells/id/${encodeURIComponent(param)}`
     : `/public/presells/slug/${encodeURIComponent(param)}`;
   const url = resolveApiUrl(base, path);
-  /** Rewrite Vercel→Railway pode perder o Host do visitante — o SPA envia o hostname da janela. */
-  if (!isPresellUuidParam(param) && typeof window !== "undefined" && window.location?.hostname) {
+  /** Rewrite Vercel→Railway troca o Host pelo alias do projeto. O hostname da janela é o domínio real. */
+  if (typeof window !== "undefined" && window.location?.hostname) {
     url.searchParams.set("visitor_host", window.location.hostname);
   }
   return url.toString();

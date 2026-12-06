@@ -40,6 +40,7 @@ const COMMERCE_HOST_MARKERS = [
   "mwebinsight.com",
   "mwebdatawatch.com",
   "mwebkivo.com",
+  "mwzenith.com",
   "knownwalk.com",
   "everflow",
   "maxweb",

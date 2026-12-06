@@ -169,11 +169,12 @@ export function classifyTenantPath(pathname) {
 }
 
 /**
- * `/l/<id>` é reescrito para a Railway pelo vercel.json e lá o host do visitante não chega nos
- * cabeçalhos: sem `visitor_host` a API não reconhece o domínio do assinante e responde 404.
+ * `/l/<id>` e `/api/*` são reescritos para a Railway pelo vercel.json. Nesse salto o host que
+ * chega é muitas vezes `*.vercel.app` ou `*.railway.app`, não o domínio do assinante.
+ * Sem `visitor_host` a API não reconhece o domínio e a presell/o clique falham.
  * O valor vem sempre do Host real (sobrepõe o que vier na query); o resto da query (gclid, UTMs) fica.
  */
-function liteWithVisitorHost(request, url, host) {
+function withVisitorHost(request, url, host) {
   if (url.searchParams.get("visitor_host") === host) return undefined;
   const target = new URL(url.toString());
   target.searchParams.set("visitor_host", host);
@@ -347,12 +348,15 @@ export default function middleware(request) {
     case "shell":
       return rewriteTo(request, TENANT_SHELL_PATH);
     case "lite":
-      return liteWithVisitorHost(request, url, host);
+      return withVisitorHost(request, url, host);
     case "panel":
       return Response.redirect(`${MAIN_SITE_ORIGIN}${pathname}${url.search}`, 308);
     case "not_found":
       return notFound();
     default:
+      if (pathname === "/api" || pathname.startsWith("/api/")) {
+        return withVisitorHost(request, url, host);
+      }
       return undefined;
   }
 }

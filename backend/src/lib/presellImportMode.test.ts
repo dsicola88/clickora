@@ -88,6 +88,19 @@ describe("classifyPresellImport", () => {
     assert.equal(out.publishable, true);
   });
 
+  it("reconhece domínio MaxWeb próprio (mwzenith) como hoplink", () => {
+    const out = classifyPresellImport({
+      mirrorChars: 0,
+      imageCount: 0,
+      salesChars: 0,
+      title: "Zenith",
+      browser: "failed",
+      affiliateHopLink: "https://mwzenith.com/12679/3986/46/?",
+    });
+    assert.equal(out.publishable, true);
+    assert.match(out.notes.join(" "), /Hoplink de afiliado/i);
+  });
+
   it("publica com hoplink MaxWeb mesmo sem texto/imagem na origem", () => {
     const out = classifyPresellImport({
       mirrorChars: 0,

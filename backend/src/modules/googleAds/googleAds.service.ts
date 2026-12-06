@@ -1170,6 +1170,38 @@ async function probeGoogleAdsAccounts(
   return accounts;
 }
 
+async function listEnabledClientAccountIds(
+  client: AdsProbeClient,
+  refreshToken: string,
+  managers: ProbedAdsAccount[],
+): Promise<string[]> {
+  const childIds: string[] = [];
+  for (const manager of managers) {
+    try {
+      const mc = client.Customer({
+        customer_id: manager.id,
+        refresh_token: refreshToken,
+        login_customer_id: manager.id,
+      });
+      const rows = await mc.query(`
+        SELECT customer_client.client_customer, customer_client.manager, customer_client.status
+        FROM customer_client
+        WHERE customer_client.status = 'ENABLED'
+        LIMIT 40
+      `);
+      for (const row of Array.isArray(rows) ? rows : []) {
+        const cc = row.customer_client as { client_customer?: string; manager?: boolean };
+        if (cc?.manager) continue;
+        const m = /customers\/(\d+)/.exec(String(cc?.client_customer || ""));
+        if (m?.[1] && !childIds.includes(m[1])) childIds.push(m[1]);
+      }
+    } catch (e) {
+      console.warn("[bootstrapGoogleAdsAfterOAuth] customer_client", e);
+    }
+  }
+  return childIds;
+}
+
 async function managerLoginForClient(
   client: AdsProbeClient,
   refreshToken: string,
@@ -1313,30 +1345,7 @@ export async function bootstrapGoogleAdsAfterOAuth(userId: string): Promise<Goog
       };
     } else {
       /** Só MCC no probe — listar filhos; exigir exactamente 1 cliente (nunca escolher o 1.º em silêncio). */
-      const childIds: string[] = [];
-      for (const manager of managers) {
-        try {
-          const mc = client.Customer({
-            customer_id: manager.id,
-            refresh_token: creds.refreshToken,
-            login_customer_id: manager.id,
-          });
-          const rows = await mc.query(`
-            SELECT customer_client.client_customer, customer_client.manager, customer_client.status
-            FROM customer_client
-            WHERE customer_client.status = 'ENABLED'
-            LIMIT 40
-          `);
-          for (const row of Array.isArray(rows) ? rows : []) {
-            const cc = row.customer_client as { client_customer?: string; manager?: boolean };
-            if (cc?.manager) continue;
-            const m = /customers\/(\d+)/.exec(String(cc?.client_customer || ""));
-            if (m?.[1] && !childIds.includes(m[1])) childIds.push(m[1]);
-          }
-        } catch (e) {
-          console.warn("[bootstrapGoogleAdsAfterOAuth] customer_client", e);
-        }
-      }
+      const childIds = await listEnabledClientAccountIds(client, creds.refreshToken, managers);
       if (childIds.length === 1) {
         customerId = childIds[0]!;
         loginCustomerId = managers[0]?.id ?? loginCustomerId;
@@ -1364,7 +1373,40 @@ export async function bootstrapGoogleAdsAfterOAuth(userId: string): Promise<Goog
     }
   }
 
-  const chosen = accounts.find((a) => a.id === customerId);
+  let chosen = accounts.find((a) => a.id === customerId);
+  if (chosen?.kind === "manager" && customerId) {
+    const childIds = await listEnabledClientAccountIds(client, creds.refreshToken, [chosen]);
+    if (childIds.length === 0) {
+      return {
+        ...empty(
+          `A conta ${customerId} é uma MCC e não tem nenhuma conta de anúncios vinculada. No Google Ads, ligue a conta onde estão os anúncios a esta MCC. Depois indique esse número em «Número da conta» e o da MCC em «Conta de gestor».`,
+        ),
+        accounts_found: accounts.length,
+        customer_id: customerId,
+        login_customer_id: customerId,
+      };
+    }
+    if (childIds.length > 1) {
+      return {
+        ok: false,
+        customer_id: null,
+        login_customer_id: customerId,
+        conversion_action_id: null,
+        conversion_action_created: false,
+        enabled: false,
+        can_upload: false,
+        accounts_found: accounts.length + childIds.length,
+        detail: `A conta ${customerId} é uma MCC com várias contas (${childIds.join(", ")}). Indique o número da conta dos anúncios (não o da MCC) e use «Actualizar ligação».`,
+      };
+    }
+    loginCustomerId = customerId;
+    customerId = childIds[0]!;
+    chosen = accounts.find((a) => a.id === customerId) ?? {
+      id: customerId,
+      name: customerId,
+      kind: "needs_manager",
+    };
+  }
   if (chosen?.kind === "direct") {
     loginCustomerId = null;
   } else if (customerId && !loginCustomerId && chosen?.kind === "needs_manager") {
@@ -1478,9 +1520,11 @@ export async function bootstrapGoogleAdsAfterOAuth(userId: string): Promise<Goog
     const seen = accounts.some((a) => a.id === customerId);
     const hint = !seen
       ? ` A conta ${customerId} não está na conta Google que ligou. Contas que esta autorização vê: ${visible}.`
-      : others.length > 0
-        ? ` Esta autorização vê mais ${others.length} conta(s) e nenhuma permitiu a leitura. Contas: ${visible}.`
-        : " Esta autorização só vê esta conta. Se os anúncios estão numa conta gerida por outra, indique o número dessa conta gestora.";
+      : chosen?.kind === "needs_manager" && others.length > 0
+        ? ` A conta ${customerId} só se lê através de uma MCC. Nenhuma das outras contas desta autorização (${others.map((a) => a.id).join(", ")}) serviu de conta gestora. Confirme no Google Ads que a conta de anúncios está vinculada à MCC e escreva o número da MCC em «Conta de gestor».`
+        : others.length > 0
+          ? ` Esta autorização vê mais ${others.length} conta(s) e nenhuma permitiu a leitura. Contas: ${visible}. Se ${customerId} for a MCC, ligue lá dentro a conta dos anúncios e indique esse número aqui.`
+          : " Esta autorização só vê esta conta. Se os anúncios estão numa conta gerida por outra, indique o número dessa conta gestora.";
     return {
       ...empty(`${humanizeGoogleAdsApiError(msg)}${hint}`),
       accounts_found: accounts.length,

@@ -103,7 +103,10 @@ describe("middleware", () => {
   it("host de assinante: marketing da plataforma (plans-landing) não é servido", () => {
     expect(run("wellformulas.store", "/api/public/plans-landing")?.status).toBe(404);
     expect(run("wellformulas.store", "/api/public/plans-landing/hero-image")?.status).toBe(404);
-    expect(run("wellformulas.store", "/api/public/branding")).toBeUndefined();
+    const branding = run("wellformulas.store", "/api/public/branding");
+    expect(new URL(branding?.headers.get("x-middleware-rewrite") || "").searchParams.get("visitor_host")).toBe(
+      "wellformulas.store",
+    );
     expect(run("www.dclickora.com", "/api/public/plans-landing")).toBeUndefined();
   });
 
@@ -158,6 +161,13 @@ describe("middleware", () => {
     expect(new URL(spoofed as string).searchParams.get("visitor_host")).toBe("wellformulas.store");
 
     expect(run("wellformulas.store", `/l/${ID}?visitor_host=wellformulas.store`)).toBeUndefined();
+
+    const track = run("wellformulas.store", `/api/track/r/${ID}?gclid=abc`)?.headers.get("x-middleware-rewrite");
+    const trackUrl = new URL(track as string);
+    expect(trackUrl.pathname).toBe(`/api/track/r/${ID}`);
+    expect(trackUrl.searchParams.get("visitor_host")).toBe("wellformulas.store");
+    expect(trackUrl.searchParams.get("gclid")).toBe("abc");
+    expect(run("wellformulas.store", `/api/track/r/${ID}?visitor_host=wellformulas.store`)).toBeUndefined();
     expect(run("www.dclickora.com", `/l/${ID}`)?.status).toBe(404);
   });
 
@@ -265,7 +275,9 @@ describe("middleware", () => {
 
     it("domínios de assinante, previews e localhost mantêm o comportamento", () => {
       expect(call("wellformulas.store", `/l/${ID}`)?.headers.get("x-middleware-rewrite")).toContain(`/l/${ID}?visitor_host=wellformulas.store`);
-      expect(call("wellformulas.store", `/api/public/presells/id/${ID}`)).toBeUndefined();
+      expect(call("wellformulas.store", `/api/public/presells/id/${ID}`)?.headers.get("x-middleware-rewrite")).toContain(
+        `visitor_host=wellformulas.store`,
+      );
       expect(call("clickora-git-main.vercel.app", "/presells")).toBeUndefined();
       expect(call("localhost", `/api/public/presells/id/${ID}`)).toBeUndefined();
     });

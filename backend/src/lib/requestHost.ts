@@ -41,6 +41,7 @@ function isForwardedInfrastructureHost(h: string): boolean {
     h.endsWith(".railway.app") ||
     h.endsWith(".railway.dev") ||
     h.endsWith(".run.app") ||
+    h.endsWith(".vercel.app") ||
     h === "localhost" ||
     h === "127.0.0.1"
   );
@@ -82,6 +83,7 @@ function pushUrlHostname(raw: string | undefined, out: string[]): void {
  * Com Vercel → Railway, `Host` pode ser `*.railway.app`; por isso lemos vários forwarded headers
  * e preferimos o primeiro hostname que não seja infraestrutura.
  * `x-vercel-forwarded-host` costuma ser o domínio do visitante (antes de `x-forwarded-host`).
+ * `*.vercel.app` conta como infra: o rewrite externo põe o alias do projeto à frente do domínio do assinante.
  * Se o rewrite externo não preservar o host do visitante, usamos Origin/Referer (SPA no domínio custom).
  */
 export function getRequestHostname(req: Request): string | null {
