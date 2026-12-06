@@ -541,9 +541,15 @@ export function buildLocalAdsCopyBundle(args: {
   const base = args.base;
   const promotion = pack.promotion
     ? {
+        kind: (/^\d+%$/.test(pack.promotion.value.trim()) || /%\s*off/i.test(pack.promotion.value)
+          ? "percent"
+          : "amount") as "percent" | "amount",
         value: fitAdsText(pack.promotion.value, 25),
         item: fitAdsText(pack.promotion.item, 25),
+        start: "",
+        end: "",
         terms: fitAdsText(pack.promotion.terms, 90),
+        url: finalUrl,
       }
     : base?.promotion ?? null;
 
