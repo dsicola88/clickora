@@ -31,13 +31,15 @@ export function buildEliteQualityBar(input: {
   /** false = página limpa sem rodapé POLICIES — identidade deixa de ser hard-fail. */
   showAffiliateTrustFooter?: boolean;
 }): { items: EliteQualityItem[]; score: number; ready: boolean } {
+  /** Soft Ads (disclosure/fold/mercado) ficam no checklist — não entram no score elite. */
   const publish = buildPublishReadinessFromPresell({
     status: input.status,
     affiliateLink: input.affiliateLink,
     mirrorHtml: input.mirrorHtml,
     customDomainId: input.customDomainId,
     publicUrl: input.publicUrl,
-  });
+    affiliateDisclosure: input.hasAffiliateDisclosure ? "affiliate-disclosure-present" : "",
+  }).filter((p) => !p.soft);
 
   const name = (input.businessName || input.brandKitName || "").trim();
   const email = (input.contactEmail || "").trim();
