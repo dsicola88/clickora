@@ -321,6 +321,25 @@ async function main() {
     `ok=${manyBoot.ok} customer=${manyUser?.googleAdsCustomerId ?? "vazio"} login=${manyUser?.googleAdsLoginCustomerId ?? "vazio"} ${manyBoot.detail}`,
   );
 
+  const picked = await prisma.user.create({
+    data: {
+      email: `e2e-gads-picked-${stamp}@clickora.test`,
+      password: "x",
+      fullName: "E2E picked child",
+      googleAdsRefreshToken: "mcc-switch-token",
+      googleAdsCustomerId: CLIENT,
+      googleAdsLoginCustomerId: MANAGER,
+      googleAdsConversionActionId: "999",
+      googleAdsEnabled: true,
+    },
+  });
+  const pickedBoot = await bootstrapGoogleAdsAfterOAuth(picked.id);
+  record(
+    "conta escolhida dentro da MCC não é apagada no bootstrap",
+    pickedBoot.ok === true && pickedBoot.customer_id === CLIENT && pickedBoot.login_customer_id === MANAGER,
+    `customer=${pickedBoot.customer_id} login=${pickedBoot.login_customer_id ?? "vazio"} ${pickedBoot.detail}`,
+  );
+
   const failed = results.filter((r) => !r.ok);
   console.log(`\n${results.length - failed.length}/${results.length} passaram`);
   await prisma.$disconnect();

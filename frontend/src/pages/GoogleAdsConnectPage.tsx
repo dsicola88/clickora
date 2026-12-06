@@ -22,6 +22,113 @@ import {
   ProInlineLink,
 } from "@/components/enterprise/ProShell";
 
+type AdsAccountRow = {
+  id: string;
+  name: string;
+  role: "manager" | "client";
+  manager_id: string | null;
+};
+
+function AccountPickRow({
+  account,
+  current,
+  locked,
+  onPick,
+}: {
+  account: AdsAccountRow;
+  current: boolean;
+  locked: boolean;
+  onPick: (account: { id: string; manager_id: string | null }) => void;
+}) {
+  const { t } = useAppLocale();
+  const label = account.name && account.name !== account.id ? account.name : account.id;
+  return (
+    <div className="flex items-center justify-between gap-3 rounded-md border border-border/60 px-2.5 py-2">
+      <div className="min-w-0">
+        <p className="truncate text-xs font-medium text-foreground">{label}</p>
+        <p className="font-mono text-[10px] text-muted-foreground">{account.id}</p>
+      </div>
+      <Button
+        size="sm"
+        variant={current ? "secondary" : "outline"}
+        disabled={locked || current}
+        onClick={() => onPick({ id: account.id, manager_id: account.manager_id })}
+      >
+        {current ? t("pages.googleAds.accountsCurrent") : t("pages.googleAds.accountsUse")}
+      </Button>
+    </div>
+  );
+}
+
+function MccAccountList({
+  loading,
+  accounts,
+  currentId,
+  locked,
+  onPick,
+}: {
+  loading: boolean;
+  accounts: AdsAccountRow[];
+  currentId: string;
+  locked: boolean;
+  onPick: (account: { id: string; manager_id: string | null }) => void;
+}) {
+  const { t } = useAppLocale();
+  if (loading) {
+    return <p className="text-xs text-muted-foreground">{t("pages.googleAds.accountsLoading")}</p>;
+  }
+  const managers = accounts.filter((account) => account.role === "manager");
+  const clients = accounts.filter((account) => account.role === "client");
+  if (managers.length === 0 && clients.length === 0) return null;
+  const linkedClients = clients.filter((account) => account.manager_id);
+  const directClients = clients.filter((account) => !account.manager_id);
+
+  return (
+    <div className="space-y-3 rounded-md border border-border/70 px-3 py-3">
+      {managers.map((manager) => {
+        const children = linkedClients.filter((account) => account.manager_id === manager.id);
+        const managerLabel = manager.name && manager.name !== manager.id ? `${manager.name} · ${manager.id}` : manager.id;
+        return (
+          <div key={manager.id} className="space-y-1.5">
+            <p className="text-xs font-semibold text-foreground">{t("pages.googleAds.accountsTitle")}</p>
+            <p className="text-[11px] leading-relaxed text-muted-foreground">{t("pages.googleAds.accountsDesc")}</p>
+            <p className="text-[11px] font-medium text-muted-foreground">
+              {fill(t("pages.googleAds.accountsManager"), { name: managerLabel })}
+            </p>
+            {children.length === 0 ? (
+              <p className="text-[11px] leading-relaxed text-muted-foreground">{t("pages.googleAds.accountsEmpty")}</p>
+            ) : (
+              children.map((account) => (
+                <AccountPickRow
+                  key={account.id}
+                  account={account}
+                  current={account.id === currentId}
+                  locked={locked}
+                  onPick={onPick}
+                />
+              ))
+            )}
+          </div>
+        );
+      })}
+      {directClients.length > 0 ? (
+        <div className="space-y-1.5">
+          <p className="text-xs font-semibold text-foreground">{t("pages.googleAds.accountsDirectTitle")}</p>
+          {directClients.map((account) => (
+            <AccountPickRow
+              key={account.id}
+              account={account}
+              current={account.id === currentId}
+              locked={locked}
+              onPick={onPick}
+            />
+          ))}
+        </div>
+      ) : null}
+    </div>
+  );
+}
+
 /**
  * Ligação Google Ads one-click: OAuth → conta + ação GCLID + upload + sync custos.
  */
@@ -40,6 +147,16 @@ export default function GoogleAdsConnectPage() {
       const { data, error } = await integrationsService.getGoogleAdsSettings();
       if (error) throw new Error(error);
       return data!;
+    },
+  });
+
+  const accountsQuery = useQuery({
+    queryKey: ["integrations", "google-ads-accounts"],
+    enabled: Boolean(data?.has_refresh_token),
+    queryFn: async () => {
+      const { data: listed, error } = await integrationsService.listGoogleAdsAccounts();
+      if (error) throw new Error(error);
+      return listed!;
     },
   });
 
@@ -64,6 +181,7 @@ export default function GoogleAdsConnectPage() {
         toast.message(t("pages.googleAds.oauthConfirming"));
       }
       void qc.invalidateQueries({ queryKey: ["integrations", "google-ads"] });
+      void qc.invalidateQueries({ queryKey: ["integrations", "google-ads-accounts"] });
       void qc.invalidateQueries({ queryKey: ["dashboard"] });
     } else if (st === "error") {
       const reason = params.get("reason") || "";
@@ -98,6 +216,7 @@ export default function GoogleAdsConnectPage() {
     onSuccess: (d) => {
       toast.success(d.detail);
       void qc.invalidateQueries({ queryKey: ["integrations", "google-ads"] });
+      void qc.invalidateQueries({ queryKey: ["integrations", "google-ads-accounts"] });
     },
     onError: (e: Error) => {
       toast.error(e.message);
@@ -127,6 +246,52 @@ export default function GoogleAdsConnectPage() {
       }
     },
     onError: (e: Error) => toast.error(e.message),
+  });
+
+  const removeAccount = useMutation({
+    mutationFn: async () => {
+      const { error } = await integrationsService.patchGoogleAdsSettings({
+        clear_google_ads_refresh_token: true,
+        google_ads_enabled: false,
+        google_ads_customer_id: "",
+        google_ads_login_customer_id: "",
+        google_ads_conversion_action_id: "",
+      });
+      if (error) throw new Error(error);
+    },
+    onSuccess: () => {
+      setCustomerDraft("");
+      setMccDraft("");
+      toast.success(t("pages.googleAds.removed"));
+      void qc.invalidateQueries({ queryKey: ["integrations", "google-ads"] });
+      void qc.invalidateQueries({ queryKey: ["integrations", "google-ads-accounts"] });
+      void qc.invalidateQueries({ queryKey: ["dashboard"] });
+    },
+    onError: (e: Error) => toast.error(e.message),
+  });
+
+  const pickAccount = useMutation({
+    mutationFn: async (account: { id: string; manager_id: string | null }) => {
+      const { error } = await integrationsService.patchGoogleAdsSettings({
+        google_ads_customer_id: account.id,
+        google_ads_login_customer_id: account.manager_id ?? "",
+        google_ads_enabled: true,
+      });
+      if (error) throw new Error(error);
+      const boot = await integrationsService.bootstrapGoogleAds();
+      if (boot.error) throw new Error(boot.error);
+      if (!boot.data?.ok) throw new Error(boot.data?.detail || boot.data?.error || t("pages.googleAds.bootstrapIncomplete"));
+      return boot.data;
+    },
+    onSuccess: (d) => {
+      toast.success(d.detail);
+      void qc.invalidateQueries({ queryKey: ["integrations", "google-ads"] });
+      void qc.invalidateQueries({ queryKey: ["integrations", "google-ads-accounts"] });
+    },
+    onError: (e: Error) => {
+      toast.error(e.message);
+      void qc.invalidateQueries({ queryKey: ["integrations", "google-ads"] });
+    },
   });
 
   if (isLoading) {
@@ -224,7 +389,36 @@ export default function GoogleAdsConnectPage() {
                   {t("pages.googleAds.refreshLink")}
                 </Button>
               ) : null}
+              {data?.has_refresh_token || data?.google_ads_customer_id ? (
+                <Button
+                  variant="outline"
+                  className="text-destructive"
+                  disabled={locked || removeAccount.isPending}
+                  onClick={() => {
+                    if (window.confirm(t("pages.googleAds.removeConfirm"))) removeAccount.mutate();
+                  }}
+                >
+                  {removeAccount.isPending ? <Loader2 className="h-4 w-4 animate-spin" /> : null}
+                  {t("pages.googleAds.removeAccount")}
+                </Button>
+              ) : null}
             </div>
+
+            {data?.has_refresh_token ? (
+              accountsQuery.isError ? (
+                <p className="text-xs text-muted-foreground">
+                  {accountsQuery.error instanceof Error ? accountsQuery.error.message : t("pages.googleAds.accountsLoading")}
+                </p>
+              ) : (
+                <MccAccountList
+                  loading={accountsQuery.isLoading}
+                  accounts={accountsQuery.data?.accounts ?? []}
+                  currentId={data.google_ads_customer_id}
+                  locked={locked || pickAccount.isPending}
+                  onPick={(account) => pickAccount.mutate(account)}
+                />
+              )
+            ) : null}
 
             {ready ? (
               <div className="flex items-start gap-2 rounded-md border border-emerald-500/30 bg-emerald-500/5 px-3 py-2.5">

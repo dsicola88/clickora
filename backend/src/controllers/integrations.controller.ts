@@ -25,8 +25,11 @@ import {
   bootstrapGoogleAdsAfterOAuth,
   getGoogleAdsApiClientConfigFromEnv,
   isGoogleAdsClickUploadReadyForUser,
+  listGoogleAdsAccountsForUser,
+  resolveUserGoogleAdsRefreshToken,
 } from "../modules/googleAds/googleAds.service";
 import { linkAllPaidProjectsFromIntegrations } from "../paid/google-ads-link-from-integrations";
+import { detachStaleGoogleCampaignLinks } from "../paid/google-ads-detach-stale";
 import { syncAdCostsForUser } from "../modules/affiliateOps/costSync.service";
 import {
   isMetaCapiReadyForUser,
@@ -1309,8 +1312,25 @@ export const integrationsController = {
       const digits = onlyDigits(d.google_ads_login_customer_id);
       data.googleAdsLoginCustomerId = digits;
     }
-    if (d.clear_google_ads_refresh_token) data.googleAdsRefreshToken = null;
-    else if (d.google_ads_refresh_token !== undefined && d.google_ads_refresh_token.trim()) {
+    if (d.clear_google_ads_refresh_token) {
+      const existing = await prisma.user.findUnique({
+        where: { id: userId },
+        select: { googleAdsRefreshToken: true },
+      });
+      const plain = existing ? resolveUserGoogleAdsRefreshToken(existing) : null;
+      if (plain) {
+        void fetch("https://oauth2.googleapis.com/revoke", {
+          method: "POST",
+          headers: { "Content-Type": "application/x-www-form-urlencoded" },
+          body: `token=${encodeURIComponent(plain)}`,
+        }).catch(() => undefined);
+      }
+      data.googleAdsRefreshToken = null;
+      data.googleAdsEnabled = false;
+      data.googleAdsCustomerId = null;
+      data.googleAdsConversionActionId = null;
+      data.googleAdsLoginCustomerId = null;
+    } else if (d.google_ads_refresh_token !== undefined && d.google_ads_refresh_token.trim()) {
       data.googleAdsRefreshToken = encryptSecretField(d.google_ads_refresh_token.trim());
     }
 
@@ -1320,7 +1340,30 @@ export const integrationsController = {
 
     /** Conta/MCC alterados em Integrações → alinhar todos os projectos Paid (sem import pesado). */
     let paid_projects_linked = 0;
-    if (
+    if (d.clear_google_ads_refresh_token) {
+      const projects = await prisma.paidAdsProject.findMany({
+        where: { userId },
+        select: { id: true },
+      });
+      await prisma.paidAdsGoogleAdsConnection.updateMany({
+        where: { userId },
+        data: {
+          status: "disconnected",
+          tokenRef: null,
+          googleCustomerId: null,
+          accountName: null,
+          errorMessage: null,
+          lastSyncAt: null,
+        },
+      });
+      for (const project of projects) {
+        try {
+          await detachStaleGoogleCampaignLinks(project.id);
+        } catch (e) {
+          console.warn("[patchGoogleAdsSettings] detach google campaigns", e);
+        }
+      }
+    } else if (
       d.google_ads_customer_id !== undefined ||
       d.google_ads_login_customer_id !== undefined ||
       (d.google_ads_refresh_token !== undefined && d.google_ads_refresh_token.trim())
@@ -1447,6 +1490,22 @@ export const integrationsController = {
     }
 
     return redirectOk(bootDetail);
+  },
+
+  /** MCC e contas de anúncios visíveis com a autorização já guardada. */
+  async listGoogleAdsAccounts(req: Request, res: Response) {
+    const userId = billingUserId(req);
+    try {
+      const listed = await listGoogleAdsAccountsForUser(userId);
+      return res.status(listed.ok ? 200 : 422).json(listed);
+    } catch (e) {
+      console.error("[listGoogleAdsAccounts]", e);
+      return res.status(500).json({
+        ok: false,
+        detail: e instanceof Error ? e.message : "Falha ao listar contas Google Ads",
+        accounts: [],
+      });
+    }
   },
 
   /** Re-executa bootstrap (escolher conta / criar ação) sem novo OAuth. */

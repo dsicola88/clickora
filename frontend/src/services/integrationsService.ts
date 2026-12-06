@@ -120,6 +120,19 @@ export const integrationsService = {
     }>("/integrations/google-ads");
   },
 
+  async listGoogleAdsAccounts() {
+    return apiClient.get<{
+      ok: boolean;
+      detail: string;
+      accounts: Array<{
+        id: string;
+        name: string;
+        role: "manager" | "client";
+        manager_id: string | null;
+      }>;
+    }>("/integrations/google-ads/accounts");
+  },
+
   async beginGoogleAdsOAuth() {
     return apiClient.post<{ authorize_url: string }>("/integrations/google-ads/oauth/begin");
   },

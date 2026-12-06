@@ -1,5 +1,50 @@
 export type ProbedAdsKind = "manager" | "direct" | "needs_manager" | "unknown";
 
+export type VisibleGoogleAdsAccount = {
+  id: string;
+  name: string;
+  role: "manager" | "client";
+  manager_id: string | null;
+};
+
+/** Junta o que o login vê: a MCC e as contas de anúncios vinculadas por baixo dela. */
+export function assembleVisibleGoogleAdsAccounts(input: {
+  probed: { id: string; name: string; kind: ProbedAdsKind }[];
+  children: { id: string; name: string; managerId: string }[];
+}): VisibleGoogleAdsAccount[] {
+  const managers = input.probed.filter((account) => account.kind === "manager");
+  const managerIds = new Set(managers.map((account) => account.id));
+  const accounts: VisibleGoogleAdsAccount[] = managers.map((account) => ({
+    id: account.id,
+    name: account.name || account.id,
+    role: "manager",
+    manager_id: null,
+  }));
+  const seenClients = new Set<string>();
+  for (const child of input.children) {
+    if (!child.id || child.id === child.managerId || managerIds.has(child.id) || seenClients.has(child.id)) continue;
+    seenClients.add(child.id);
+    accounts.push({
+      id: child.id,
+      name: child.name || child.id,
+      role: "client",
+      manager_id: child.managerId,
+    });
+  }
+  for (const account of input.probed) {
+    if (account.kind !== "direct" && account.kind !== "needs_manager") continue;
+    if (seenClients.has(account.id) || managerIds.has(account.id)) continue;
+    seenClients.add(account.id);
+    accounts.push({
+      id: account.id,
+      name: account.name || account.id,
+      role: "client",
+      manager_id: null,
+    });
+  }
+  return accounts;
+}
+
 /**
  * A conta gravada veio de um login anterior. Só se mantém se esta autorização
  * a consegue descrever, ou se o Google a devolveu em listAccessibleCustomers.

@@ -15,6 +15,7 @@ const authed = Router();
 authed.use(authenticate, tenantIsolation, requireActiveSubscription);
 authed.get("/affiliate-webhook-info", integrationsController.getAffiliateWebhookInfo);
 authed.get("/google-ads", integrationsController.getGoogleAdsSettings);
+authed.get("/google-ads/accounts", integrationsController.listGoogleAdsAccounts);
 authed.patch("/google-ads", requireWorkspaceIntegrationsWrite, integrationsController.patchGoogleAdsSettings);
 authed.post("/google-ads/oauth/begin", requireWorkspaceIntegrationsWrite, integrationsController.beginGoogleAdsOAuth);
 authed.post("/google-ads/bootstrap", requireWorkspaceIntegrationsWrite, integrationsController.bootstrapGoogleAds);

@@ -1,6 +1,10 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
-import { resolveMccCustomerSelection, savedCustomerBelongsToAuthorization } from "./googleAdsMccSelection";
+import {
+  assembleVisibleGoogleAdsAccounts,
+  resolveMccCustomerSelection,
+  savedCustomerBelongsToAuthorization,
+} from "./googleAdsMccSelection";
 
 describe("resolveMccCustomerSelection", () => {
   it("MCC sem contas vinculadas explica que falta ligar a conta de anúncios", () => {
@@ -70,6 +74,25 @@ describe("resolveMccCustomerSelection", () => {
       }),
       true,
     );
+  });
+
+  it("mostra a MCC e as contas de anúncios vinculadas, sem repetir a própria MCC", () => {
+    const accounts = assembleVisibleGoogleAdsAccounts({
+      probed: [
+        { id: "4594388705", name: "Gestora", kind: "manager" },
+        { id: "1608280409", name: "1608280409", kind: "unknown" },
+      ],
+      children: [
+        { id: "1112223333", name: "Loja", managerId: "4594388705" },
+        { id: "4594388705", name: "Gestora", managerId: "4594388705" },
+        { id: "4445556666", name: "Outra", managerId: "4594388705" },
+      ],
+    });
+    assert.deepEqual(accounts, [
+      { id: "4594388705", name: "Gestora", role: "manager", manager_id: null },
+      { id: "1112223333", name: "Loja", role: "client", manager_id: "4594388705" },
+      { id: "4445556666", name: "Outra", role: "client", manager_id: "4594388705" },
+    ]);
   });
 
   it("conta directa não é tratada como MCC", () => {

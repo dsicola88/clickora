@@ -15,7 +15,12 @@ import {
   plainGoogleAdsError,
 } from "./googleAdsApiErrors";
 import { onlyDigits } from "../../lib/stringPrimitives";
-import { resolveMccCustomerSelection, savedCustomerBelongsToAuthorization } from "./googleAdsMccSelection";
+import {
+  assembleVisibleGoogleAdsAccounts,
+  resolveMccCustomerSelection,
+  savedCustomerBelongsToAuthorization,
+  type VisibleGoogleAdsAccount,
+} from "./googleAdsMccSelection";
 
 const DIGITS_ONLY = /^\d+$/;
 
@@ -1171,12 +1176,12 @@ async function probeGoogleAdsAccounts(
   return accounts;
 }
 
-async function listEnabledClientAccountIds(
+async function listEnabledClientAccounts(
   client: AdsProbeClient,
   refreshToken: string,
   managers: ProbedAdsAccount[],
-): Promise<string[]> {
-  const childIds: string[] = [];
+): Promise<{ id: string; name: string; managerId: string }[]> {
+  const children: { id: string; name: string; managerId: string }[] = [];
   for (const manager of managers) {
     try {
       const mc = client.Customer({
@@ -1185,22 +1190,91 @@ async function listEnabledClientAccountIds(
         login_customer_id: manager.id,
       });
       const rows = await mc.query(`
-        SELECT customer_client.client_customer, customer_client.manager, customer_client.status
+        SELECT
+          customer_client.client_customer,
+          customer_client.descriptive_name,
+          customer_client.manager,
+          customer_client.status
         FROM customer_client
         WHERE customer_client.status = 'ENABLED'
-        LIMIT 40
+        LIMIT 50
       `);
       for (const row of Array.isArray(rows) ? rows : []) {
-        const cc = row.customer_client as { client_customer?: string; manager?: boolean };
+        const cc = row.customer_client as {
+          client_customer?: string;
+          descriptive_name?: string;
+          manager?: boolean;
+        };
         if (cc?.manager) continue;
         const m = /customers\/(\d+)/.exec(String(cc?.client_customer || ""));
-        if (m?.[1] && !childIds.includes(m[1])) childIds.push(m[1]);
+        if (!m?.[1] || children.some((child) => child.id === m[1])) continue;
+        children.push({
+          id: m[1],
+          name: cc?.descriptive_name?.trim() || m[1],
+          managerId: manager.id,
+        });
       }
     } catch (e) {
       console.warn("[bootstrapGoogleAdsAfterOAuth] customer_client", e);
     }
   }
-  return childIds;
+  return children;
+}
+
+async function listEnabledClientAccountIds(
+  client: AdsProbeClient,
+  refreshToken: string,
+  managers: ProbedAdsAccount[],
+): Promise<string[]> {
+  const children = await listEnabledClientAccounts(client, refreshToken, managers);
+  return children.map((child) => child.id);
+}
+
+export async function listGoogleAdsAccountsForUser(userId: string): Promise<{
+  ok: boolean;
+  detail: string;
+  accounts: VisibleGoogleAdsAccount[];
+}> {
+  const user = await systemPrisma.user.findUnique({
+    where: { id: userId },
+    select: { googleAdsRefreshToken: true },
+  });
+  const creds = user ? buildGoogleAdsCredentialsForUser(user) : null;
+  if (!creds) {
+    return { ok: false, detail: "oauth_or_server_config_missing", accounts: [] };
+  }
+  const client = new GoogleAdsApi({
+    client_id: creds.clientId,
+    client_secret: creds.clientSecret,
+    developer_token: creds.developerToken,
+  });
+  let resourceNames: string[] = [];
+  try {
+    const listed = await client.listAccessibleCustomers(creds.refreshToken);
+    if (Array.isArray(listed)) resourceNames = listed as string[];
+    else if (listed && typeof listed === "object") {
+      const rn = (listed as { resource_names?: unknown }).resource_names;
+      if (Array.isArray(rn)) resourceNames = rn.map(String);
+    }
+  } catch (e) {
+    return {
+      ok: false,
+      detail: humanizeGoogleAdsApiError(plainGoogleAdsError(e)),
+      accounts: [],
+    };
+  }
+  const accessibleIds = resourceNames
+    .map((resource) => /customers\/(\d+)/.exec(resource)?.[1] ?? null)
+    .filter((id): id is string => Boolean(id))
+    .slice(0, 40);
+  const probed = await probeGoogleAdsAccounts(client, creds.refreshToken, accessibleIds);
+  const managers = probed.filter((account) => account.kind === "manager");
+  const children = await listEnabledClientAccounts(client, creds.refreshToken, managers);
+  return {
+    ok: true,
+    detail: "",
+    accounts: assembleVisibleGoogleAdsAccounts({ probed, children }),
+  };
 }
 
 async function managerLoginForClient(
@@ -1333,9 +1407,24 @@ export async function bootstrapGoogleAdsAfterOAuth(userId: string): Promise<Goog
         probedKind: probed?.kind,
       })
     ) {
-      /** Login novo (MCC) não vê a conta gravada. Não a manter como needs_manager. */
-      clients = clients.filter((account) => account.id !== customerId);
-      await releaseStaleCustomer(managers.length === 1 ? managers[0]!.id : null);
+      const managed = managers.length
+        ? (await listEnabledClientAccounts(client, creds.refreshToken, managers)).find(
+            (child) => child.id === customerId,
+          )
+        : undefined;
+      if (managed) {
+        /** Conta escolhida na lista da MCC: não está em listAccessibleCustomers, mas a MCC a gere. */
+        const row: ProbedAdsAccount = probed ?? { id: customerId, name: managed.name, kind: "needs_manager" };
+        row.kind = "needs_manager";
+        row.name = managed.name || row.name;
+        if (!probed) accounts.push(row);
+        if (!clients.some((account) => account.id === customerId)) clients.push(row);
+        loginCustomerId = managed.managerId;
+      } else {
+        /** Login novo (MCC) não vê a conta gravada. Não a manter como needs_manager. */
+        clients = clients.filter((account) => account.id !== customerId);
+        await releaseStaleCustomer(managers.length === 1 ? managers[0]!.id : null);
+      }
     }
   }
 
