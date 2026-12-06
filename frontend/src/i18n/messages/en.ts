@@ -2455,7 +2455,9 @@ export const en = {
       uaLimitNotice:
         "OS and browser come from the User-Agent. In-app browsers and empty UAs are reported as Other and do not match a filled OS or browser list. Detection never changes the page because the visitor is a bot or Googlebot.",
       adsDestinationNotice:
-        "If this rotator is the Google Ads final URL, do not use redirect, country or device rules to send reviewers a different page from the one shoppers were promised.",
+        "Final URL = this rotator’s public link. Arms must be published landers (/p/ or /l/), never /track/r/. Set a backup URL. Avoid country/OS/redirect rules that send AdsBot and shoppers to different pages. Antifraud is report-only on this hop (same 302 for everyone).",
+      backupRecommendedAds:
+        "Recommended for Ads: set a backup lander URL so exhausted arms never return an error page.",
       empty: "No rotators yet. Create one to test A/B or rotation by country/device.",
       copyLink: "Copy link",
       deleteConfirm: "Delete this rotator? Clicks already recorded stay in reports.",

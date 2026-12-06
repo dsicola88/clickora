@@ -13,14 +13,32 @@ export function effectiveAutoBlacklistThreshold(raw: number): number {
  *
  * Por defeito / compliance Ads: **nenhum** — blacklist, whitelist, bot, proxy,
  * rate-limit e UA vazio NÃO alteram o HTML da Final URL.
- * No hop `/track/r/` e no rotador, bot / UA vazio / proxy são **report-only**
- * (302 igual para AdsBot e humanos; o sinal fica nos relatórios).
- * Blacklist/whitelist duras e owner sem acesso ainda podem 403 no hop.
+ * No hop `/track/r/`, bot / UA vazio / proxy são **report-only**;
+ * blacklist/whitelist duras ainda podem 403 no hop da oferta.
+ * No rotador (`/track/rot/` = Final URL típica) ver `isRotatorFinalUrlReportOnlyReason`.
  *
  * Sem cloak geo nem página segura na landing, e sem HTML diferente por User-Agent.
  */
 export function isIntentionalPublicPageCloakReason(_reason: string): boolean {
   return false;
+}
+
+/**
+ * Rotador como Final URL Ads: estes sinais ficam só no relatório.
+ * Nunca trocam o 302 por HTML «Informação» (padrão de cloaking).
+ */
+export function isRotatorFinalUrlReportOnlyReason(reason: string | null | undefined): boolean {
+  switch (String(reason || "").trim()) {
+    case "bot_blocked":
+    case "empty_user_agent":
+    case "proxy_blocked":
+    case "blacklist":
+    case "whitelist":
+    case "rate_limit":
+      return true;
+    default:
+      return false;
+  }
 }
 
 function isRealPaidClickSignal(value: string | null | undefined): boolean {

@@ -97,6 +97,13 @@ function originTrackRedirect(env, presellId, search, pathTail = "") {
   return Response.redirect(`${base}/track/r/${encodeURIComponent(presellId)}${pathTail}${search || ""}`, 302);
 }
 
+/** Rotador = Final URL Ads: sempre no origin (pick/sticky/regras). Worker só encaminha. */
+function originRotatorRedirect(env, rotatorId, search) {
+  const base = originApiBase(env);
+  if (!base) return null;
+  return Response.redirect(`${base}/track/rot/${encodeURIComponent(rotatorId)}${search || ""}`, 302);
+}
+
 /**
  * O origin herda gclid do clique pai, grava sub-IDs do caminho e chaves estilo Voluum/ttp.
  * O edge não replica isso: estes pedidos vão directos ao origin para não perder atribuição.
@@ -361,9 +368,17 @@ async function createClick(env, presellId, request, url, redirectTo) {
 export default {
   async fetch(request, env) {
     const url = new URL(request.url);
+    const rotM = url.pathname.match(/\/(?:api\/)?track\/rot\/([0-9a-f-]{36})\/?$/i);
+    if (rotM) {
+      if (!originApiBase(env)) {
+        return json({ error: "ORIGIN_API_BASE em falta" }, 500);
+      }
+      const via = originRotatorRedirect(env, rotM[1], url.search);
+      return via || json({ error: "ORIGIN_API_BASE em falta" }, 500);
+    }
     const m = url.pathname.match(/\/(?:api\/)?track\/r\/([0-9a-f-]{36})(\/.*)?$/i);
     if (!m) {
-      return json({ error: "Use /api/track/r/:presellId" }, 404);
+      return json({ error: "Use /api/track/r/:presellId ou /api/track/rot/:rotatorId" }, 404);
     }
     const presellId = m[1];
     const pathTail = m[2] || "";

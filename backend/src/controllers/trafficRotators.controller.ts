@@ -60,8 +60,14 @@ function sanitizeDestinationOrThrow(raw: string, preferredOrigin: string | null)
     if (u.hostname === "localhost" || u.hostname === "127.0.0.1") {
       throw new Error("URL de destino não pode ser localhost em produção.");
     }
+    /** Braços = landers públicas — nunca o hop de oferta nem outro rotador (loop / Final URL errada). */
+    if (/\/(?:api\/)?track\/(?:r|rot)\//i.test(u.pathname)) {
+      throw new Error(
+        "O destino do braço deve ser a lander pública (/p/… ou /l/…), não /track/r/ nem /track/rot/.",
+      );
+    }
   } catch (e) {
-    if (e instanceof Error && e.message.includes("localhost")) throw e;
+    if (e instanceof Error && (e.message.includes("localhost") || e.message.includes("lander"))) throw e;
     throw new Error("URL de destino inválida.");
   }
   return fixed;

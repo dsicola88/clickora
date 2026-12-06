@@ -206,7 +206,15 @@ export async function pickRotatorDestination(
       rotatorClicksTodayUtc,
     });
 
-    if (pe.effect === "block") return { kind: "policy_block" as const };
+    /**
+     * `block` na Final URL do rotador não pode devolver HTML diferente (Ads).
+     * Preferir backup; sem backup → continua a escolha normal de braços.
+     */
+    if (pe.effect === "block") {
+      const bu = String(rot.backupUrl || "").trim();
+      if (bu) return { kind: "force_backup" as const, rot: rot as unknown as RotRow };
+      return { kind: "pick" as const, rot: rot as unknown as RotRow, policyBlockIgnored: true as const };
+    }
     if (pe.effect === "redirect") {
       return {
         kind: "policy_redirect" as const,
@@ -221,7 +229,6 @@ export async function pickRotatorDestination(
   });
 
   if (loaded.kind === "missing") return { ok: false, reason: "not_found" };
-  if (loaded.kind === "policy_block") return { ok: false, reason: "policy_block" };
   if (loaded.kind === "policy_redirect") {
     return {
       ok: true,

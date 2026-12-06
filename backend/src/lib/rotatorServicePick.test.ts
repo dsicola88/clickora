@@ -399,4 +399,44 @@ describe("pickRotatorDestination", () => {
     );
     assert.equal(r.ok && r.armId, "a");
   });
+
+  it("policy block com backup → force backup (sem HTML diferente)", async () => {
+    const { db } = fakeDb({
+      backupUrl: "https://backup.example/p/safe",
+      rulesPolicy: {
+        version: 1,
+        rules: [{ when: {}, action: { type: "block" } }],
+      },
+    });
+    const r = await pickRotatorDestination(
+      "rot-1",
+      { country: "US", device: "desktop" },
+      { db: db as never, randomUnit: 0.1, probeEnabled: false },
+    );
+    assert.equal(r.ok, true);
+    if (r.ok) {
+      assert.equal(r.usedBackup, true);
+      assert.equal(r.destinationUrl, "https://backup.example/p/safe");
+    }
+  });
+
+  it("policy block sem backup → continua braços (Final URL Ads-safe)", async () => {
+    const { db } = fakeDb({
+      backupUrl: null,
+      rulesPolicy: {
+        version: 1,
+        rules: [{ when: {}, action: { type: "block" } }],
+      },
+    });
+    const r = await pickRotatorDestination(
+      "rot-1",
+      { country: "US", device: "desktop" },
+      { db: db as never, randomUnit: 0.1, probeEnabled: false },
+    );
+    assert.equal(r.ok, true);
+    if (r.ok) {
+      assert.equal(r.usedBackup, false);
+      assert.ok(r.armId);
+    }
+  });
 });

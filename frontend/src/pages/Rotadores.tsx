@@ -890,6 +890,14 @@ export default function Rotadores() {
                 placeholder={t("pages.rotators.fallbackPlaceholder")}
               />
               <p className="text-[11px] text-muted-foreground">{t("pages.rotators.fallbackHint")}</p>
+              {!backupUrl.trim() ? (
+                <p
+                  className="text-[11px] rounded-md border border-amber-500/30 bg-amber-500/5 px-2.5 py-2 text-amber-950 dark:text-amber-100 leading-relaxed"
+                  data-testid="rotator-backup-recommended"
+                >
+                  {t("pages.rotators.backupRecommendedAds")}
+                </p>
+              ) : null}
             </div>
 
             <div className="space-y-2">

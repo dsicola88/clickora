@@ -72,4 +72,14 @@ describe("sem tratamento diferenciado por User-Agent ou país", () => {
     assert.match(src, /reason === "empty_user_agent"/);
     assert.match(src, /reason === "proxy_blocked"/);
   });
+
+  it("rotador Final URL: blacklist/whitelist também report-only + fallback 302", () => {
+    const src = read("controllers/track.controller.ts");
+    assert.match(src, /isRotatorFinalUrlReportOnlyReason/);
+    assert.match(src, /resolveRotatorHopFallbackUrl/);
+    assert.equal(/\[track\.rotator\][\s\S]{0,400}sendSafeVisitorPage/.test(src), false);
+    const policy = read("lib/trackingGuardPolicy.ts");
+    assert.match(policy, /case "blacklist"/);
+    assert.match(policy, /case "whitelist"/);
+  });
 });

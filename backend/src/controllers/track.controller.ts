@@ -22,7 +22,11 @@ import { isFastlyEdgeIp } from "../lib/fastlyEdges";
 import { assessClickQuality } from "../lib/detectBot";
 import { enforceTrackingRules } from "../lib/trackGuard";
 import { routingVisitorContext } from "../lib/routingRules";
-import { shouldBypassProxyBlockForPaidClick } from "../lib/trackingGuardPolicy";
+import {
+  isRotatorFinalUrlReportOnlyReason,
+  shouldBypassProxyBlockForPaidClick,
+} from "../lib/trackingGuardPolicy";
+import { resolveRotatorHopFallbackUrl } from "../lib/rotatorHopFallback";
 import { consumeTrackRateLimitAsync } from "../lib/trackRateLimit";
 import { sendSafeVisitorPage } from "../lib/presellEnterpriseCloak";
 import { datacenterClickMeta, datacenterClickPlace } from "../lib/ipNetworkClass";
@@ -866,8 +870,15 @@ async function rotatorRedirectToTarget(req: Request, res: Response) {
         },
       },
     });
-    if (!rot || rot.contextPresell.status !== "published") {
+    if (!rot) {
       return res.status(404).json({ error: "Rotador não encontrado" });
+    }
+    /** Contexto em rascunho: ainda faz 302 (Final URL Ads) — atribuição pode ser fraca. */
+    if (rot.contextPresell.status !== "published") {
+      console.warn("[track.rotator] contexto não publicado — hop Ads-safe continua", {
+        rotatorId,
+        status: rot.contextPresell.status,
+      });
     }
 
     if (rot.accessCode && rot.accessCode.length > 0) {
@@ -882,9 +893,9 @@ async function rotatorRedirectToTarget(req: Request, res: Response) {
     }
 
     const accessCheck = await validateOwnerCanTrack(rot.userId);
-    if (!accessCheck.ok) {
-      console.warn("[track.rotator] owner sem acesso → sem oferta", { rotatorId });
-      return sendSafeVisitorPage(res, rot.contextPresell.settings);
+    const ownerBlocked = !accessCheck.ok;
+    if (ownerBlocked) {
+      console.warn("[track.rotator] owner sem acesso — report-only, tenta 302 Ads-safe", { rotatorId });
     }
 
     const ip = extractClientIp(req);
@@ -914,18 +925,13 @@ async function rotatorRedirectToTarget(req: Request, res: Response) {
         gad_source: rotGadSource,
       });
       /**
-       * A URL do rotador é muitas vezes a Final URL do anúncio. Bot, UA vazio e proxy
-       * ficam só no relatório — não trocam a página que o Googlebot ou o visitante vê.
+       * Final URL do anúncio: blacklist/whitelist/bot/proxy/UA/rate ficam só no relatório.
+       * Mesmo 302 para AdsBot e humanos — sem HTML «Informação».
        */
-      const reportOnly =
-        guard.reason === "bot_blocked" ||
-        guard.reason === "empty_user_agent" ||
-        guard.reason === "proxy_blocked";
+      const reportOnly = isRotatorFinalUrlReportOnlyReason(guard.reason);
       if (!paidProxyBypass && !reportOnly) {
-        console.warn("[track.rotator] bloqueado sem oferta", { rotatorId, reason: guard.reason });
-        return sendSafeVisitorPage(res, rot.contextPresell.settings);
-      }
-      if (reportOnly) {
+        console.warn("[track.rotator] sinal guard (continua Ads-safe)", { rotatorId, reason: guard.reason });
+      } else if (reportOnly) {
         console.info("[track.rotator] sinal antifraude só em relatório", { rotatorId, reason: guard.reason });
       } else {
         console.info("[track.rotator] proxy bypass com click-id pago", {
@@ -939,22 +945,48 @@ async function rotatorRedirectToTarget(req: Request, res: Response) {
     const stickyCookie = stickyRotatorCookieName(rotatorId);
     const stickyArmId = rot.stickySession ? requestCookieValue(req, stickyCookie) : undefined;
     const visitor = routingVisitorContext(userAgent, req.headers["accept-language"]);
-    const pick = await pickRotatorDestination(
+    let pick = await pickRotatorDestination(
       rotatorId,
       { country, device: routingDevice, ...visitor },
       { stickyArmId },
     );
     if (!pick.ok) {
-      if (pick.reason === "policy_block") {
-        return sendSafeVisitorPage(res, rot.contextPresell.settings);
-      }
-      return res.status(503).json({
-        error:
-          pick.reason === "not_found"
-            ? "Rotador indisponível."
-            : "Nenhum destino elegível. Configure um URL de recurso ou braços do rotador.",
-        code: pick.reason,
+      const arms = await systemPrisma.trafficRotatorArm.findMany({
+        where: { rotatorId },
+        orderBy: { orderIndex: "asc" },
+        select: { destinationUrl: true },
+        take: 8,
       });
+      const landerHostEarly =
+        rot.contextPresell.customDomain?.status === "verified"
+          ? rot.contextPresell.customDomain.hostname
+          : "";
+      const contextPublic =
+        landerHostEarly && rot.contextPresellId
+          ? `https://${landerHostEarly}/p/${rot.contextPresellId}`
+          : null;
+      const fallbackUrl = resolveRotatorHopFallbackUrl({
+        rotatorId,
+        backupUrl: rot.backupUrl,
+        armUrls: arms.map((a) => a.destinationUrl),
+        contextPublicUrl: contextPublic,
+      });
+      if (!fallbackUrl) {
+        console.error("[track.rotator] sem destino Ads-safe", { rotatorId, reason: pick.reason });
+        return res.status(404).json({ error: "Rotador sem destino configurado" });
+      }
+      console.warn("[track.rotator] pick falhou — fallback 302", {
+        rotatorId,
+        reason: pick.reason,
+        ownerBlocked,
+      });
+      pick = {
+        ok: true,
+        destinationUrl: fallbackUrl,
+        armId: null,
+        armLabel: null,
+        usedBackup: true,
+      };
     }
     const landerHost =
       rot.contextPresell.customDomain?.status === "verified"
