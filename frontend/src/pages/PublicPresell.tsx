@@ -108,7 +108,7 @@ import { PresellMarketingOverlays } from "@/components/presell/PresellMarketingO
 import { isEmbedPlayerVideoUrl, isYoutubeUrl, resolveVideoEmbedSrc } from "@/lib/youtubeEmbed";
 import { applyPublicPresellHeadMetadata } from "@/lib/publicPresellSeo";
 import { getPresellSeoPrimaryTitle } from "@/lib/publicPresellDocumentTitle";
-import { normalizeCtaLabel, defaultPresellCtaLabel } from "@/lib/presellCtaLabel";
+import { defaultPresellCtaLabel, resolvePublicBridgeCtaLabel } from "@/lib/presellCtaLabel";
 import { presellVisitorShellCopy } from "@/lib/presellVisitorShellCopy";
 import { usePresellUiLanguage } from "@/lib/presellUiLanguage";
 import { PresellLanguageSelector } from "@/components/presell/PresellLanguageSelector";
@@ -1180,7 +1180,6 @@ export default function PublicPresell({ ownerPreview = false, presellId }: Publi
   });
   const subtitle = importedClone ? "" : subtitleRaw;
   const salesText = importedClone ? "" : salesTextRaw;
-  const ctaTextRaw = normalizeCtaLabel((content.ctaText as string) || defaultPresellCtaLabel(uiLang || page.language));
 
   const contentPolicyUrls = policyUrlsFromPresellContent(content as Record<string, unknown>);
   const footerSettingsProps = {
@@ -1221,6 +1220,11 @@ export default function PublicPresell({ ownerPreview = false, presellId }: Publi
     isFirstFoldImportPresentation(content as Record<string, unknown>) ||
     pageStyle.mirrorClip === "firstFold";
   const mirrorClipMode = mirrorFirstFoldClip ? "firstFold" : "full";
+  const ctaTextRaw = resolvePublicBridgeCtaLabel(
+    (content.ctaText as string) || defaultPresellCtaLabel(uiLang || page.language),
+    uiLang || page.language,
+    { bridge: mirrorFirstFoldClip },
+  );
   const isVslLayout = isVideoPresellType(page.type);
 
   const isDiscount = isDiscountPresellType(page.type);
@@ -1481,9 +1485,17 @@ export default function PublicPresell({ ownerPreview = false, presellId }: Publi
               interactionLocked={Boolean(interactiveKind && !ctaEnabled)}
               clipMode={mirrorClipMode}
               foldMaxVh={pageStyle.foldMaxVh}
+              foldFadeTone={pageChrome.onDark ? "dark" : "light"}
             />
             {mirrorFirstFoldClip ? (
-              <section className="sticky bottom-0 z-40 border-t border-border/50 bg-background/95 px-3 py-4 backdrop-blur-md sm:px-4">
+              <section
+                className={cn(
+                  "sticky bottom-0 z-40 border-t px-3 py-4 backdrop-blur-md sm:px-4",
+                  pageChrome.onDark
+                    ? "border-white/10 bg-slate-950/95"
+                    : "border-border/50 bg-background/95",
+                )}
+              >
                 <div className="mx-auto flex max-w-3xl justify-center">
                   <PresellCta href={href} disabled={!ctaEnabled} surface={pageChrome.ctaSurface}>
                     {ctaText}
@@ -1572,7 +1584,11 @@ export default function PublicPresell({ ownerPreview = false, presellId }: Publi
             />
           ) : null}
           {gateKind === "cookies" && cookieAllAccepted ? (
-            <CookieSettingsChip language={complianceLang} onClick={reopenCookieSettings} />
+            <CookieSettingsChip
+              language={complianceLang}
+              onClick={reopenCookieSettings}
+              liftForFoldCta={mirrorFirstFoldClip}
+            />
           ) : null}
           {showSegmentationModal ? (
             <SegmentationChoiceModal
@@ -1707,9 +1723,17 @@ export default function PublicPresell({ ownerPreview = false, presellId }: Publi
             affiliateHref={affiliateLink.trim()}
             clipMode={mirrorClipMode}
             foldMaxVh={pageStyle.foldMaxVh}
+            foldFadeTone={pageChrome.onDark ? "dark" : "light"}
           />
           {mirrorFirstFoldClip ? (
-            <section className="sticky bottom-0 z-40 border-t border-border/50 bg-background/95 px-3 py-4 backdrop-blur-md sm:px-4">
+            <section
+              className={cn(
+                "sticky bottom-0 z-40 border-t px-3 py-4 backdrop-blur-md sm:px-4",
+                pageChrome.onDark
+                  ? "border-white/10 bg-slate-950/95"
+                  : "border-border/50 bg-background/95",
+              )}
+            >
               <div className="mx-auto flex max-w-3xl justify-center">
                 <PresellCta href={href} disabled={!ctaEnabled} surface={pageChrome.ctaSurface}>
                   {ctaText}
@@ -2393,7 +2417,11 @@ export default function PublicPresell({ ownerPreview = false, presellId }: Publi
         suppressWhileCookieGate={showCookieModal}
       />
       {gateKind === "cookies" && cookieAllAccepted ? (
-        <CookieSettingsChip language={complianceLang} onClick={reopenCookieSettings} />
+        <CookieSettingsChip
+          language={complianceLang}
+          onClick={reopenCookieSettings}
+          liftForFoldCta={mirrorFirstFoldClip}
+        />
       ) : null}
       {!useHealthArticleBody && !essentialsPublicLayout ? (
         <PresellLanguageSelector language={uiLang} override={override} onModeChange={setMode} />

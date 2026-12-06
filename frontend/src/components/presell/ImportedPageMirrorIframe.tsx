@@ -22,6 +22,8 @@ type Props = {
   clipMode?: "full" | "firstFold";
   /** Altura máx. da dobra em vh (default 88). */
   foldMaxVh?: number;
+  /** Fade inferior alinhado ao fundo (espelhos escuros vs claros). */
+  foldFadeTone?: "light" | "dark";
 };
 
 /**
@@ -37,6 +39,7 @@ export function ImportedPageMirrorIframe({
   interactionLocked = false,
   clipMode = "full",
   foldMaxVh = 88,
+  foldFadeTone = "light",
 }: Props) {
   const ref = useRef<HTMLIFrameElement>(null);
   const roRef = useRef<ResizeObserver | null>(null);
@@ -197,7 +200,12 @@ export function ImportedPageMirrorIframe({
       />
       {firstFold ? (
         <div
-          className="pointer-events-none absolute inset-x-0 bottom-0 h-16 bg-gradient-to-t from-background via-background/70 to-transparent"
+          className={cn(
+            "pointer-events-none absolute inset-x-0 bottom-0 h-16 bg-gradient-to-t to-transparent",
+            foldFadeTone === "dark"
+              ? "from-black via-black/70"
+              : "from-background via-background/70",
+          )}
           aria-hidden
         />
       ) : null}

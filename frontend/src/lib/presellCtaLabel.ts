@@ -28,8 +28,59 @@ const DEFAULT_CTA: Record<string, string> = {
   it: "Visita il Sito Ufficiale",
 };
 
+/** CTA bridge EN — linguagem de afiliado, não de carrinho da loja. */
+export const EN_BRIDGE_CTA_LABELS = [
+  "See the Offer",
+  "Continue to Official Site",
+  "Check Availability",
+  "Try It Risk-Free",
+  "See Official Website",
+] as const;
+
+const CART_OR_CHECKOUT_RE =
+  /\b(add\s*to\s*(cart|bag|basket)|checkout|view\s*cart|go\s*to\s*cart|proceed\s*to\s*checkout|comprar\s*agora|adicionar\s*ao\s*carrinho|finalizar\s*compra|ir\s*para\s*o\s*carrinho)\b/i;
+
+const PT_CTA_LEAK_RE =
+  /\b(visitar\s+o\s+site|site\s+oficial|ver\s+oferta|comprar\s+agora|adicionar|carrinho|saiba\s+mais|clique\s+aqui|garantir\s+desconto)\b/i;
+
+/** Detecta CTA de e-commerce / carrinho (inadequado numa bridge / 1ª dobra). */
+export function isCartOrCheckoutCtaLabel(raw: string | null | undefined): boolean {
+  return CART_OR_CHECKOUT_RE.test((raw || "").trim());
+}
+
+/** Detecta fuga de copy PT numa página EN. */
+export function looksLikePortugueseCtaLeak(raw: string | null | undefined): boolean {
+  return PT_CTA_LEAK_RE.test((raw || "").trim());
+}
+
 /** CTA quando a presell não define `ctaText` — segue o idioma da página (mercados US/CA/AU/UK → inglês). */
 export function defaultPresellCtaLabel(language: string | null | undefined): string {
   const base = (language || "").trim().toLowerCase().split(/[-_]/)[0];
   return DEFAULT_CTA[base] ?? DEFAULT_CTA.en;
+}
+
+/**
+ * CTA pública para bridge / 1ª dobra: público EN deve ver termos profissionais de afiliado,
+ * não «Add To Cart» (parece loja) nem copy PT colada no import.
+ */
+export function resolvePublicBridgeCtaLabel(
+  raw: string | null | undefined,
+  language: string | null | undefined,
+  opts?: { bridge?: boolean },
+): string {
+  const langBase = (language || "").trim().toLowerCase().split(/[-_]/)[0] || "en";
+  const normalized = normalizeCtaLabel((raw || "").trim());
+  const bridge = opts?.bridge !== false;
+
+  if (!normalized) return defaultPresellCtaLabel(language);
+
+  if (langBase === "en") {
+    if (looksLikePortugueseCtaLeak(normalized) || (bridge && isCartOrCheckoutCtaLabel(normalized))) {
+      return DEFAULT_CTA.en;
+    }
+  } else if (bridge && isCartOrCheckoutCtaLabel(normalized)) {
+    return defaultPresellCtaLabel(language);
+  }
+
+  return normalized;
 }
