@@ -94,6 +94,9 @@ function MccAccountList({
 
   return (
     <div className="space-y-3 rounded-md border border-border/70 px-3 py-3">
+      {clients.length > 1 ? (
+        <p className="text-[11px] leading-relaxed text-muted-foreground">{t("pages.googleAds.accountsChoose")}</p>
+      ) : null}
       {managers.map((manager) => {
         const children = linkedClients.filter((account) => account.manager_id === manager.id);
         const managerLabel = manager.name && manager.name !== manager.id ? `${manager.name} · ${manager.id}` : manager.id;

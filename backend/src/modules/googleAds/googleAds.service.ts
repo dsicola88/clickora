@@ -17,6 +17,7 @@ import {
 import { onlyDigits } from "../../lib/stringPrimitives";
 import {
   assembleVisibleGoogleAdsAccounts,
+  chooseAdsAccount,
   clientAccountFromCustomerClientRow,
   resolveMccCustomerSelection,
   savedCustomerBelongsToAuthorization,
@@ -1452,80 +1453,47 @@ export async function bootstrapGoogleAdsAfterOAuth(userId: string): Promise<Goog
   }
 
   if (!customerId) {
-    if (clients.length > 1) {
+    const listedChildren = await listEnabledClientAccounts(client, creds.refreshToken, managers);
+    const childById = new Map(listedChildren.children.map((child) => [child.id, child]));
+    const managerId = managers.length === 1 ? managers[0]!.id : loginCustomerId;
+    const decision = chooseAdsAccount({
+      savedCustomerId: null,
+      clientIds: [...clients.map((account) => account.id), ...listedChildren.children.map((child) => child.id)],
+      managerId,
+    });
+    if (decision.action === "ask") {
+      await releaseStaleCustomer(decision.loginCustomerId);
       return {
         ok: false,
         customer_id: null,
-        login_customer_id: loginCustomerId,
+        login_customer_id: decision.loginCustomerId,
         conversion_action_id: null,
         conversion_action_created: false,
         enabled: false,
         can_upload: false,
-        accounts_found: accounts.length,
-        detail: `Encontrámos várias contas de anúncios (${clients.map((account) => account.id).join(", ")}). Indique o número da conta e use «Actualizar ligação».`,
+        accounts_found: accounts.length + decision.customerIds.length,
+        detail: `Há várias contas de anúncios (${decision.customerIds.join(", ")}). Escolha qual integrar na lista. A app não escolhe a primeira.`,
       };
     }
-    if (clients.length === 1) {
-      customerId = clients[0]!.id;
-      if (!loginCustomerId && clients[0]!.kind === "needs_manager") {
+    if (decision.action === "use") {
+      customerId = decision.customerId;
+      const child = childById.get(customerId);
+      const probedClient = clients.find((account) => account.id === customerId);
+      if (child) loginCustomerId = child.managerId;
+      else if (probedClient?.kind === "direct") loginCustomerId = null;
+      else if (!loginCustomerId && probedClient?.kind === "needs_manager") {
         loginCustomerId = await managerLoginForClient(client, creds.refreshToken, customerId, managers);
       }
-    } else if (clients.length > 1) {
-      return {
-        ok: false,
-        customer_id: null,
-        login_customer_id: loginCustomerId,
-        conversion_action_id: null,
-        conversion_action_created: false,
-        enabled: false,
-        can_upload: false,
-        accounts_found: accounts.length,
-        detail: `Encontrámos várias contas de anúncios (${clients.map((account) => account.id).join(", ")}). Indique o número da conta cliente em Integrações e use «Actualizar ligação».`,
-      };
     } else {
-      /** Só MCC no probe — listar filhos; exigir exactamente 1 cliente (nunca escolher o 1.º em silêncio). */
-      const childIds = await listEnabledClientAccountIds(client, creds.refreshToken, managers);
-      if (managers.length === 1) {
-        const picked = resolveMccCustomerSelection({
-          selectedId: managers[0]!.id,
-          selectedKind: "manager",
-          childIds,
-        });
-        if (!picked.ok) {
-          await releaseStaleCustomer(picked.loginCustomerId);
-          return {
-            ...empty(picked.detail),
-            accounts_found: accounts.length + childIds.length,
-            customer_id: null,
-            login_customer_id: picked.loginCustomerId,
-          };
-        }
-        customerId = picked.customerId;
-        loginCustomerId = picked.loginCustomerId;
-      } else if (childIds.length === 1) {
-        customerId = childIds[0]!;
-        loginCustomerId = managers[0]?.id ?? loginCustomerId;
-      } else if (childIds.length > 1) {
-        return {
-          ok: false,
-          customer_id: null,
-          login_customer_id: managers[0]?.id ?? loginCustomerId,
-          conversion_action_id: null,
-          conversion_action_created: false,
-          enabled: false,
-          can_upload: false,
-          accounts_found: accounts.length + childIds.length,
-          detail: `Conta gestor com várias contas cliente (${childIds.join(", ")}). Indique em Integrações o número da conta onde estão os anúncios (não a MCC).`,
-        };
-      } else {
-        return {
-          ...empty(
-            "Ligou uma conta que gere outras, mas não há conta de anúncios acessível. Escolha a conta onde estão os anúncios e volte a ligar.",
-          ),
-          accounts_found: accounts.length,
-          login_customer_id: managers[0]?.id ?? loginCustomerId,
-        };
-      }
+      return {
+        ...empty(
+          managers.length
+            ? "Ligou uma conta que gere outras, mas não há conta de anúncios acessível. No Google Ads, vincule a conta dos anúncios a esta MCC."
+            : "Nenhuma conta de anúncios acessível com este login.",
+        ),
+        accounts_found: accounts.length,
+        login_customer_id: managerId,
+      };
     }
   }
 

@@ -72,6 +72,31 @@ export function assembleVisibleGoogleAdsAccounts(input: {
 }
 
 /**
+ * Com uma conta de anúncios, a ligação pode seguir. Com várias, o afiliado escolhe
+ * na lista — a app não integra a primeira.
+ */
+export function chooseAdsAccount(input: {
+  savedCustomerId: string | null;
+  clientIds: string[];
+  managerId: string | null;
+}):
+  | { action: "use"; customerId: string; loginCustomerId: string | null }
+  | { action: "ask"; customerIds: string[]; loginCustomerId: string | null }
+  | { action: "none"; loginCustomerId: string | null } {
+  const ids = [...new Set(input.clientIds.filter(Boolean))];
+  if (input.savedCustomerId && ids.includes(input.savedCustomerId)) {
+    return { action: "use", customerId: input.savedCustomerId, loginCustomerId: input.managerId };
+  }
+  if (ids.length === 1) {
+    return { action: "use", customerId: ids[0]!, loginCustomerId: input.managerId };
+  }
+  if (ids.length > 1) {
+    return { action: "ask", customerIds: ids, loginCustomerId: input.managerId };
+  }
+  return { action: "none", loginCustomerId: input.managerId };
+}
+
+/**
  * A conta gravada veio de um login anterior. Só se mantém se esta autorização
  * a consegue descrever, ou se o Google a devolveu em listAccessibleCustomers.
  * Um id antigo que o probe nem consegue ler (típico ao trocar para uma MCC)
@@ -118,7 +143,7 @@ export function resolveMccCustomerSelection(input: {
     return {
       ok: false,
       loginCustomerId: input.selectedId,
-      detail: `A conta ${input.selectedId} é uma MCC com várias contas (${input.childIds.join(", ")}). Indique o número da conta dos anúncios (não o da MCC) e use «Actualizar ligação».`,
+      detail: `A conta ${input.selectedId} é uma MCC com várias contas (${input.childIds.join(", ")}). Escolha qual integrar na lista. A app não escolhe a primeira.`,
     };
   }
   return {

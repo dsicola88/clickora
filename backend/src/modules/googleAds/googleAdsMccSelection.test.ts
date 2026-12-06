@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 import {
   assembleVisibleGoogleAdsAccounts,
+  chooseAdsAccount,
   clientAccountFromCustomerClientRow,
   resolveMccCustomerSelection,
   savedCustomerBelongsToAuthorization,
@@ -105,6 +106,30 @@ describe("resolveMccCustomerSelection", () => {
       { id: "1112223333", name: "Loja", role: "client", manager_id: "4594388705" },
       { id: "4445556666", name: "Outra", role: "client", manager_id: "4594388705" },
     ]);
+  });
+
+  it("várias contas ficam para o afiliado escolher", () => {
+    const out = chooseAdsAccount({
+      savedCustomerId: null,
+      clientIds: ["111", "222"],
+      managerId: "4594388705",
+    });
+    assert.equal(out.action, "ask");
+    if (out.action === "ask") assert.deepEqual(out.customerIds, ["111", "222"]);
+  });
+
+  it("uma só conta pode ser integrada sem pergunta", () => {
+    assert.deepEqual(
+      chooseAdsAccount({ savedCustomerId: null, clientIds: ["111"], managerId: "4594388705" }),
+      { action: "use", customerId: "111", loginCustomerId: "4594388705" },
+    );
+  });
+
+  it("a conta já escolhida mantém-se mesmo que existam outras", () => {
+    assert.deepEqual(
+      chooseAdsAccount({ savedCustomerId: "222", clientIds: ["111", "222"], managerId: null }),
+      { action: "use", customerId: "222", loginCustomerId: null },
+    );
   });
 
   it("conta directa não é tratada como MCC", () => {
