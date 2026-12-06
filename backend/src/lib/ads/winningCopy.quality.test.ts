@@ -71,6 +71,12 @@ describe("winning copy qualidade MAG + limites 30/90", () => {
     assert.equal(bundle.descriptions.length, 4);
     assert.ok(bundle.headlines.every((h) => adTextLength(h.text) <= 30));
     assert.ok(bundle.descriptions.every((d) => adTextLength(d.text) <= 90));
+    assert.equal(bundle.sitelinks.length, 4);
+    assert.ok(bundle.sitelinks.every((s) => adTextLength(s.text) <= 25));
+    assert.ok(bundle.sitelinks.every((s) => adTextLength(s.description1) <= 35));
+    assert.ok(bundle.sitelinks.every((s) => adTextLength(s.description2) <= 35));
+    const sl = bundle.sitelinks.map((s) => s.text).join(" | ");
+    assert.match(sl, /Buy |\$49|Save |Guarantee|Official/i);
   });
 
   it("nome longo: encurta produto em vez de falhar o título", () => {

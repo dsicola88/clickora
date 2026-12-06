@@ -4,12 +4,31 @@ import { htmlToPlainText } from "./productPageFacts";
 const TITLE_RE = /<title[^>]*>([\s\S]*?)<\/title>/i;
 const OG_RE = /<meta[^>]+property=["']og:title["'][^>]+content=["']([^"']+)["']/i;
 const OG_RE_REV = /<meta[^>]+content=["']([^"']+)["'][^>]+property=["']og:title["']/i;
+const OG_SITE_RE = /<meta[^>]+property=["']og:site_name["'][^>]+content=["']([^"']+)["']/i;
+const OG_SITE_RE_REV = /<meta[^>]+content=["']([^"']+)["'][^>]+property=["']og:site_name["']/i;
+const DESC_RE = /<meta[^>]+name=["']description["'][^>]+content=["']([^"']+)["']/i;
+const DESC_RE_REV = /<meta[^>]+content=["']([^"']+)["'][^>]+name=["']description["']/i;
 const H1_RE = /<h1\b[^>]*>([\s\S]*?)<\/h1>/i;
 
 const TITLE_JUNK =
-  /\b(official\s+site|buy\s+now|order\s+now|special\s+offer|limited\s+time|discount|free\s+shipping|homepage|home\s+page|welcome)\b/gi;
+  /\b(official\s+site|buy\s+now|order\s+now|special\s+offer|limited\s+time|discount|free\s+shipping|homepage|home\s+page|welcome|review\s+page|consumer\s+reports?|complaints?|pros\s+and\s+cons|updated:?\s*\d{4}|bg\s*-?\s*white|white\s+label)\b/gi;
 
 const SEGMENT_SPLIT = /\s*[|–—]\s*|\s+-\s+/;
+
+/** Títulos internos de funil (ex.: "PV V2") — não são o nome comercial. */
+const INTERNAL_PAGE_CODE_RE = /^(?:[a-z]{1,5}\s*v?\d{1,3}|v\d{1,3}|page\s*\d+|test(?:ing)?|untitled|new\s+page)$/i;
+
+const BRAND_STOP = new Set([
+  "the", "and", "for", "you", "your", "this", "that", "with", "from", "review", "reviews", "official",
+  "website", "page", "order", "today", "free", "shipping", "money", "back", "guarantee", "formula",
+  "natural", "support", "health", "what", "does", "really", "deliver", "results", "analysis", "truth",
+  "updated", "worth", "still", "keep", "reading", "informed", "decision", "before", "purchasing",
+  "white", "black", "clickbank", "buygoods", "digistore", "most", "popular", "total", "save",
+  "ready", "here", "now", "best", "safe", "only", "just", "get", "buy", "try", "shop", "cart",
+  "bonus", "offer", "special", "limited", "hours", "days", "weeks", "month", "years", "click",
+  "button", "image", "frame", "section", "container", "widget", "strong", "span", "html", "http",
+  "https", "www", "com", "pdf", "faq", "usda", "gmp", "ssl", "fda", "html", "json", "null",
+]);
 
 function normalizeKey(s: string): string {
   return canonicalProductName(s)
@@ -48,6 +67,14 @@ export function productAlignmentScore(userProduct: string, candidate: string): n
   return overlap;
 }
 
+/** Códigos de funil / variante (PV V2, V2, Page 3) — não usar como marca. */
+export function looksLikeInternalPageCode(value: string): boolean {
+  const t = value.replace(/\s+/g, " ").trim();
+  if (!t || t.length > 18) return false;
+  if (/^pv\b/i.test(t)) return true;
+  return INTERNAL_PAGE_CODE_RE.test(t) || /^[A-Za-z]{1,6}(?:\s+[A-Za-z]?\d+|\s*v\d+)$/i.test(t);
+}
+
 export function deriveProductNameFromPageTitle(raw: string): string {
   let t = raw.replace(/\s+/g, " ").trim();
   if (!t) return "";
@@ -58,21 +85,29 @@ export function deriveProductNameFromPageTitle(raw: string): string {
     return s;
   });
   scored.sort((x, y) => {
+    const xCode = looksLikeInternalPageCode(x) ? 1 : 0;
+    const yCode = looksLikeInternalPageCode(y) ? 1 : 0;
+    if (xCode !== yCode) return xCode - yCode;
     const tx = tokens(x).length;
     const ty = tokens(y).length;
     if (tx !== ty) return ty - tx;
     return y.length - x.length;
   });
-  const best = scored[0] ?? t;
+  const best = scored.find((s) => s && !looksLikeInternalPageCode(s)) ?? scored[0] ?? t;
+  if (looksLikeInternalPageCode(best)) return "";
   return canonicalProductName(best).slice(0, 200);
 }
 
 export function parsePageHeadIdentity(html: string): {
   pageTitle: string | null;
   ogTitle: string | null;
+  ogSiteName: string | null;
+  metaDescription: string | null;
   h1: string | null;
 } {
   const og = html.match(OG_RE)?.[1] || html.match(OG_RE_REV)?.[1];
+  const site = html.match(OG_SITE_RE)?.[1] || html.match(OG_SITE_RE_REV)?.[1];
+  const desc = html.match(DESC_RE)?.[1] || html.match(DESC_RE_REV)?.[1];
   const titleRaw = html.match(TITLE_RE)?.[1];
   const h1Raw = html.match(H1_RE)?.[1];
   const clean = (s: string | undefined) => {
@@ -83,13 +118,82 @@ export function parsePageHeadIdentity(html: string): {
   return {
     pageTitle: clean(titleRaw ?? undefined),
     ogTitle: clean(og ?? undefined),
+    ogSiteName: clean(site ?? undefined),
+    metaDescription: clean(desc ?? undefined),
     h1: clean(h1Raw ?? undefined),
   };
 }
 
-function rankCandidates(head: ReturnType<typeof parsePageHeadIdentity>): string[] {
-  const raw = [head.h1, head.ogTitle, head.pageTitle].filter(Boolean) as string[];
-  const derived = raw.map(deriveProductNameFromPageTitle).filter(Boolean);
+/** Marca dominante no HTML (VISIVRA em reviews cujo title é "PV V2"). */
+export function extractDominantBrandFromHtml(html: string): string | null {
+  const text = htmlToPlainText(html).slice(0, 80_000);
+  const counts = new Map<string, { count: number; sample: string }>();
+
+  const bump = (raw: string, weight = 1) => {
+    const cleaned = raw.replace(/[™®©]/g, "").trim();
+    if (cleaned.length < 4 || cleaned.length > 28) return;
+    if (looksLikeInternalPageCode(cleaned)) return;
+    // Marcas de suplemento/oferta costumam ser 1 palavra capitalizada (Visivra) ou Title Case curto.
+    if (/\s/.test(cleaned) && cleaned.split(/\s+/).length > 3) return;
+    const key = normalizeKey(cleaned).replace(/\s/g, "");
+    if (key.length < 4 || BRAND_STOP.has(key)) return;
+    if (/^\d+$/.test(key)) return;
+    // Evitar inglês comum em MAIÚSCULAS (READY, FREE…).
+    if (/^[a-z]+$/.test(key) && BRAND_STOP.has(key)) return;
+    const sample =
+      /^[A-Z0-9]+$/.test(cleaned) && cleaned.length >= 4
+        ? cleaned.charAt(0) + cleaned.slice(1).toLowerCase()
+        : canonicalProductName(cleaned);
+    const prev = counts.get(key);
+    if (prev) prev.count += weight;
+    else counts.set(key, { count: weight, sample });
+  };
+
+  for (const m of text.matchAll(/\b(?:what\s+is|buy|order|try|get)\s+([A-Z][A-Za-z0-9]{3,24})\b/gi)) {
+    bump(m[1] ?? "", 4);
+  }
+  for (const m of text.matchAll(/\b([A-Z]{5,20})\b/g)) {
+    bump(m[1] ?? "", 1);
+  }
+  for (const m of html.matchAll(/<strong[^>]*>\s*([A-Za-z][A-Za-z0-9]{3,24})\s*<\/strong>/gi)) {
+    bump(m[1] ?? "", 3);
+  }
+  for (const m of text.matchAll(/\b([A-Z][A-Za-z0-9]{3,24})\s+Reviews?\b/gi)) {
+    bump(m[1] ?? "", 5);
+  }
+
+  let best: { count: number; sample: string } | null = null;
+  for (const entry of counts.values()) {
+    if (!best || entry.count > best.count) best = entry;
+  }
+  if (!best || best.count < 6) return null;
+  return best.sample.slice(0, 200);
+}
+
+function rankCandidates(html: string, head: ReturnType<typeof parsePageHeadIdentity>): string[] {
+  const brand = extractDominantBrandFromHtml(html);
+  const siteBrand = head.ogSiteName ? deriveProductNameFromPageTitle(head.ogSiteName) : "";
+  const fromDesc = (() => {
+    const d = head.metaDescription || "";
+    const m = d.match(/\b(?:does|is|what\s+is|buy|try)\s+([A-Z][A-Za-z0-9]{3,24})\b/i);
+    return m?.[1] ? canonicalProductName(m[1]) : "";
+  })();
+
+  const titleLooksInternal =
+    looksLikeInternalPageCode(head.pageTitle || "") || looksLikeInternalPageCode(head.ogTitle || "");
+
+  const headFirst = [head.h1, head.ogTitle, head.pageTitle]
+    .map((value) => (value ? deriveProductNameFromPageTitle(value) : ""))
+    .filter((value) => value && !looksLikeInternalPageCode(value));
+
+  const raw = titleLooksInternal
+    ? [brand, siteBrand, fromDesc, ...headFirst]
+    : [...headFirst, siteBrand, fromDesc, brand];
+
+  const derived = (raw.filter(Boolean) as string[])
+    .map((value) => canonicalProductName(value).slice(0, 200))
+    .filter((value) => value && !looksLikeInternalPageCode(value));
+
   const unique: string[] = [];
   for (const d of derived) {
     const k = normalizeKey(d);
@@ -122,7 +226,7 @@ export function resolveCampaignProductName(input: {
 }): ProductIdentityResult {
   const user = canonicalProductName(input.userProduct.trim());
   const head = parsePageHeadIdentity(input.html);
-  const candidates = rankCandidates(head);
+  const candidates = rankCandidates(input.html, head);
   const suggested = candidates[0] ?? null;
   const mode = input.productNameSource ?? "auto";
 

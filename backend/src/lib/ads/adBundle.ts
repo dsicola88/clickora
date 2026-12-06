@@ -1,8 +1,8 @@
 import { z } from "zod";
 import type { KeywordItem } from "../keywordGenerator";
 import { adPath, adDisplayName, adTextLength, normalizeAdText } from "./adText";
-import { sentenceBelongsToProduct, winningDescriptions, winningHeadlines } from "./winningCopy";
-import { CALLOUT_MAX, GOOGLE_RSA } from "./platformSpecs";
+import { offerSignals, sentenceBelongsToProduct, winningDescriptions, winningHeadlines } from "./winningCopy";
+import { CALLOUT_MAX, GOOGLE_RSA, GOOGLE_SITELINK } from "./platformSpecs";
 
 export const AD_PLATFORMS = ["google", "microsoft", "both"] as const;
 export const AD_OBJECTIVES = ["purchase", "leads", "comparison", "commercial"] as const;
@@ -242,7 +242,25 @@ const SITELINK_PACKS: Record<LocaleId, SitelinkPack> = {
   },
 };
 
-function buildProfessionalSitelinks(locale: LocaleId, destination: string): SitelinkAsset[] {
+function fitSitelinkPart(value: string, max: number): string {
+  const text = normalizeAdText(value);
+  if (!text) return "";
+  if (adTextLength(text) <= max) return text;
+  let out = text;
+  while (out.length > 0 && adTextLength(out) > max) {
+    const cut = out.lastIndexOf(" ");
+    out = cut > 6 ? out.slice(0, cut) : out.slice(0, Math.max(0, out.length - 1));
+    out = out.replace(/[.,;:!?-]+$/g, "").trim();
+  }
+  return out;
+}
+
+/** Sitelinks estilo MAG: oferta/preço/garantia quando confirmados; senão pack neutro do idioma. */
+function buildProfessionalSitelinks(
+  locale: LocaleId,
+  destination: string,
+  input?: AdGenerateInput,
+): SitelinkAsset[] {
   const pack = SITELINK_PACKS[locale];
   if (!destination.trim()) {
     return [
@@ -255,12 +273,98 @@ function buildProfessionalSitelinks(locale: LocaleId, destination: string): Site
       },
     ];
   }
-  return pack.links.map((text, i) => ({
+
+  const textMax = GOOGLE_SITELINK.textMax;
+  const descMax = GOOGLE_SITELINK.descriptionMax;
+  const signals = input ? offerSignals(input) : { price: null, percent: null, saveAmount: null, guaranteeDays: null };
+  const product = adDisplayName(input?.brand?.trim() || input?.product || "").trim();
+  const short = fitSitelinkPart(product, 14) || product.slice(0, 14);
+  const isEn = locale.startsWith("en");
+  const isPt = locale.startsWith("pt");
+  const isEs = locale.startsWith("es");
+  const isDe = locale.startsWith("de");
+  const isFr = locale.startsWith("fr");
+
+  const dynamic: Array<{ text: string; d1: string; d2: string }> = [];
+  if (isEn) {
+    dynamic.push({ text: `Buy ${short} Today`, d1: "Open the official offer", d2: "Secure checkout page" });
+    if (signals.price) dynamic.push({ text: `Only ${signals.price}`, d1: "Price from the page", d2: "See packages online" });
+    if (signals.saveAmount) dynamic.push({ text: `Save ${signals.saveAmount}`, d1: "Confirmed on the page", d2: "Limited-time value" });
+    if (signals.guaranteeDays) {
+      dynamic.push({
+        text: `${signals.guaranteeDays}-Day Guarantee`,
+        d1: "Money-back terms",
+        d2: "Details on the page",
+      });
+    }
+    if (signals.percent) dynamic.push({ text: `${signals.percent}% Off Today`, d1: "Discount on the page", d2: "Claim on official site" });
+    dynamic.push({ text: "Official Site", d1: "Product info & FAQ", d2: "Order when ready" });
+  } else if (isPt) {
+    dynamic.push({ text: `Comprar ${short}`, d1: "Abrir oferta oficial", d2: "Checkout seguro" });
+    if (signals.price) dynamic.push({ text: `Só ${signals.price}`, d1: "Preço da página", d2: "Ver packs online" });
+    if (signals.saveAmount) dynamic.push({ text: `Poupe ${signals.saveAmount}`, d1: "Confirmado na página", d2: "Oferta limitada" });
+    if (signals.guaranteeDays) {
+      dynamic.push({ text: `${signals.guaranteeDays} dias garantia`, d1: "Termos de reembolso", d2: "Detalhes na página" });
+    }
+    dynamic.push({ text: "Site oficial", d1: "Info e FAQ", d2: "Encomendar quando quiser" });
+  } else if (isEs) {
+    dynamic.push({ text: `Comprar ${short}`, d1: "Abrir oferta oficial", d2: "Pago seguro" });
+    if (signals.price) dynamic.push({ text: `Solo ${signals.price}`, d1: "Precio de la página", d2: "Ver packs online" });
+    if (signals.saveAmount) dynamic.push({ text: `Ahorre ${signals.saveAmount}`, d1: "Confirmado en la página", d2: "Oferta limitada" });
+    if (signals.guaranteeDays) {
+      dynamic.push({ text: `${signals.guaranteeDays} días garantía`, d1: "Términos de reembolso", d2: "Detalles en la página" });
+    }
+    dynamic.push({ text: "Sitio oficial", d1: "Info y FAQ", d2: "Pedir cuando quiera" });
+  } else if (isDe) {
+    dynamic.push({ text: `${short} kaufen`, d1: "Offizielles Angebot", d2: "Sicherer Checkout" });
+    if (signals.price) dynamic.push({ text: `Nur ${signals.price}`, d1: "Preis von der Seite", d2: "Pakete ansehen" });
+    if (signals.guaranteeDays) {
+      dynamic.push({ text: `${signals.guaranteeDays} Tage Garantie`, d1: "Geld-zurück-Bedingungen", d2: "Details auf der Seite" });
+    }
+    dynamic.push({ text: "Offizielle Seite", d1: "Infos & FAQ", d2: "Jetzt bestellen" });
+  } else if (isFr) {
+    dynamic.push({ text: `Acheter ${short}`, d1: "Offre officielle", d2: "Paiement sécurisé" });
+    if (signals.price) dynamic.push({ text: `Seulement ${signals.price}`, d1: "Prix de la page", d2: "Voir les packs" });
+    if (signals.guaranteeDays) {
+      dynamic.push({ text: `Garantie ${signals.guaranteeDays} j`, d1: "Conditions de remboursement", d2: "Détails sur la page" });
+    }
+    dynamic.push({ text: "Site officiel", d1: "Infos & FAQ", d2: "Commander" });
+  } else {
+    dynamic.push({ text: `Compra ${short}`, d1: "Offerta ufficiale", d2: "Checkout sicuro" });
+    if (signals.price) dynamic.push({ text: `Solo ${signals.price}`, d1: "Prezzo dalla pagina", d2: "Vedi pacchetti" });
+    if (signals.guaranteeDays) {
+      dynamic.push({ text: `${signals.guaranteeDays} gg garanzia`, d1: "Termini di rimborso", d2: "Dettagli nella pagina" });
+    }
+    dynamic.push({ text: "Sito ufficiale", d1: "Info e FAQ", d2: "Ordina ora" });
+  }
+
+  const seen = new Set<string>();
+  const picked: Array<{ text: string; d1: string; d2: string }> = [];
+  for (const row of dynamic) {
+    const text = fitSitelinkPart(row.text, textMax);
+    if (!text || seen.has(text.toLowerCase())) continue;
+    seen.add(text.toLowerCase());
+    picked.push({
+      text,
+      d1: fitSitelinkPart(row.d1, descMax),
+      d2: fitSitelinkPart(row.d2, descMax),
+    });
+    if (picked.length >= 4) break;
+  }
+  while (picked.length < 4) {
+    const i = picked.length;
+    const text = pack.links[i] ?? pack.links[0];
+    if (seen.has(text.toLowerCase())) break;
+    seen.add(text.toLowerCase());
+    picked.push({ text, d1: pack.line1[i] ?? "", d2: pack.line2[i] ?? "" });
+  }
+
+  return picked.map((row, i) => ({
     id: `sl-${i + 1}`,
-    text,
+    text: row.text,
     url: destination,
-    description1: pack.line1[i] ?? "",
-    description2: pack.line2[i] ?? "",
+    description1: row.d1,
+    description2: row.d2,
   }));
 }
 
@@ -566,7 +670,7 @@ export function buildDeterministicBundle(input: AdGenerateInput, keywords: Keywo
   const descTexts = winningDescriptions(input, locale, usableForProduct, GOOGLE_RSA.descriptionMax);
 
   const destination = (input.final_url || input.product_url || "").trim();
-  const sitelinks = buildProfessionalSitelinks(locale, destination);
+  const sitelinks = buildProfessionalSitelinks(locale, destination, input);
   if (!destination) {
     limitations.push("Indique a URL final da presell para preencher sitelinks e caminhos como num pacote Search completo.");
   } else if (sitelinks.length < 4) {

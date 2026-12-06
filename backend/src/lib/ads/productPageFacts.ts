@@ -154,9 +154,12 @@ function discountPercent(lines: string[], product: string): string {
 function scorePriceLine(line: string): number {
   if (!PRICE_RE.test(line)) return -1;
   if (SHIPPING_ONLY_RE.test(line)) return -5;
+  // "You save $200!" é oferta, não preço unitário — não usar como priceNote principal.
+  if (/^\s*you save\b/i.test(line) && !/\btotal\b/i.test(line)) return -3;
   let score = 1;
   if (PRODUCT_PRICE_HINT_RE.test(line)) score += 4;
-  if (/\b(?:total|you save|save \$)\b/i.test(line)) score += 3;
+  if (/\btotal\b/i.test(line)) score += 6;
+  if (/\byou save\b|\bsave \$/i.test(line) && /\btotal\b/i.test(line)) score += 2;
   if (/\bper\s*bottle\b|\b\$\d{1,3}\s*\/\s*bottle\b/i.test(line)) {
     score += 5;
     // Prefer the best (lowest) per-bottle offer for MAG-style ads.
@@ -191,6 +194,10 @@ function packagePriceSnippets(html: string): string[] {
   const out: string[] = [];
   const totals = html.matchAll(/class=["'][^"']*package_total[^"']*["'][^>]*>\s*Total:\s*(\$[0-9]+)/gi);
   for (const m of totals) {
+    if (m[1]) out.push(`Total: ${m[1]}`);
+  }
+  // Landers Visivra / Agenus: "Total $358 $158" (riscado + preço).
+  for (const m of html.matchAll(/>\s*Total\s*(?:<\/strong>)?\s*(?:<\/span>)?\s*(?:<s>\s*\$[0-9]+\s*<\/s>)?\s*(?:<span[^>]*>)?\s*(?:<strong>)?\s*(\$[0-9]+)/gi)) {
     if (m[1]) out.push(`Total: ${m[1]}`);
   }
   const perBottle = html.matchAll(
