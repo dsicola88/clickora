@@ -1,6 +1,10 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { CookieBannerStylePicker } from "@/components/presell/CookieBannerStylePicker";
 import { PresellPageStylePicker } from "@/components/presell/PresellPageStylePicker";
+import { PresellTier1CtaPicker } from "@/components/presell/PresellTier1CtaPicker";
+import { PresellMirrorHealthBanner } from "@/components/presell/PresellMirrorHealthBanner";
+import { PresellSingleKpiStrip } from "@/components/presell/PresellSingleKpiStrip";
+import { PresellMarketPackCloneBar } from "@/components/presell/PresellMarketPackCloneBar";
 import type { PresellPageStyleId } from "@/lib/presellPageStyles";
 import { isCookieRedirectToOfferEnabled } from "@/components/presell/PresellTypeControls";
 import {
@@ -451,7 +455,10 @@ export default function PresellDashboard() {
     /** Oferta associada (entidade Offer); vazio = manual/legado. */
     offerId: "",
     importPresentation: "essentials" as PresellImportPresentation,
+    /** CTA bridge — vazio = auto Tier-1 por idioma/estilo. */
+    ctaText: "",
   });
+  const [mirrorMobilePreview, setMirrorMobilePreview] = useState(false);
   const [formErrors, setFormErrors] = useState<Record<string, string>>({});
   /** Quando false, o slug segue o «Nome da página»; ao editar o slug à mão, passa a true (edição/alteração manual). */
   const [slugTouchedByUser, setSlugTouchedByUser] = useState(false);
@@ -593,7 +600,9 @@ export default function PresellDashboard() {
       customDomainId: presetDomainId,
       offerId: "",
       importPresentation: "essentials",
+      ctaText: "",
     });
+    setMirrorMobilePreview(false);
     setCreatorStep(1);
     setSlugTouchedByUser(false);
     setTypeOptions({
@@ -637,7 +646,9 @@ export default function PresellDashboard() {
       customDomainId: page.custom_domain_id ?? "",
       offerId: page.offer_id ?? "",
       importPresentation,
+      ctaText: String(content.ctaText ?? content.cta_text ?? "").trim(),
     });
+    setMirrorMobilePreview(false);
     setSlugTouchedByUser(true);
     setTypeOptions({
       cookiePolicyUrl: String(settings.cookiePolicyUrl ?? ""),
@@ -895,6 +906,9 @@ export default function PresellDashboard() {
             ? { importPresentation: formData.importPresentation, importMode: "template" }
             : { importPresentation: undefined }),
         };
+        const ctaTrim = formData.ctaText.trim();
+        if (ctaTrim) content.ctaText = ctaTrim;
+        else delete content.ctaText;
         const normalizedOfferMarket = normalizeOfferMarket(formData.offerMarket);
         if (normalizedOfferMarket) {
           content.offerMarket = normalizedOfferMarket;
@@ -1584,6 +1598,38 @@ export default function PresellDashboard() {
                 }
                 idPrefix="dashboard-page-style"
               />
+              <PresellTier1CtaPicker
+                value={formData.ctaText}
+                language={formData.language}
+                onChange={(next) => updateField("ctaText", next)}
+                idPrefix="dashboard-cta"
+              />
+              {isEditing ? (
+                <PresellMarketPackCloneBar
+                  activeCountry={String(configSettings.marketCountry ?? "")}
+                  onApply={(pack) => {
+                    updateField("language", pack.language);
+                    updateField("offerMarket", pack.offerMarket);
+                    if (formData.generationNiche === "white") {
+                      updateField("importPresentation", pack.importPresentation);
+                      updateField(
+                        "presellType",
+                        presellTypeForNichePresentation(
+                          formData.presellType,
+                          "white",
+                          pack.importPresentation,
+                        ),
+                      );
+                    }
+                    setConfigSettings((s) => ({
+                      ...s,
+                      marketCountry: pack.marketCountry,
+                      pageStyle: pack.pageStyle,
+                      affiliateDisclosure: pack.disclosure,
+                    }));
+                  }}
+                />
+              ) : null}
               {formData.presellType === "cookies" ? (
                 <div className="space-y-4">
                   <div className="flex items-start justify-between gap-4">
@@ -1834,14 +1880,24 @@ export default function PresellDashboard() {
               />
             )}
 
+            {isEditing ? <PresellSingleKpiStrip presellId={editingId} /> : null}
+
             {isEditing &&
             formData.generationNiche === "white" &&
             (formData.importPresentation === "mirror" ||
               formData.importPresentation === "firstFold") ? (
+              <>
+              <PresellMirrorHealthBanner
+                mirrorHtmlLength={mirrorHtmlDraft.length}
+                importPresentation={formData.importPresentation}
+                mobilePreview={mirrorMobilePreview}
+                onMobilePreviewChange={setMirrorMobilePreview}
+              />
               <MirrorHtmlEditor
                 value={mirrorHtmlDraft}
                 onChange={setMirrorHtmlDraft}
                 visualPreviewRef={mirrorVisualPreviewRef}
+                mobilePreview={mirrorMobilePreview}
                 reimportBusy={mirrorReimportBusy}
                 onReimport={async () => {
                   const url = formData.productLink.trim() || formData.affiliateLink.trim();
@@ -1885,6 +1941,7 @@ export default function PresellDashboard() {
                   }
                 }}
               />
+              </>
             ) : isEditing &&
               formData.generationNiche === "white" &&
               formData.importPresentation === "essentials" ? (
@@ -1986,6 +2043,9 @@ export default function PresellDashboard() {
                   customDomains,
                   formData.customDomainId || editingPage?.custom_domain_id || null,
                 ),
+                importPresentation: formData.importPresentation,
+                affiliateDisclosure: String(configSettings.affiliateDisclosure ?? ""),
+                marketCountry: String(configSettings.marketCountry ?? ""),
               })}
             />
 
@@ -2338,7 +2398,16 @@ export default function PresellDashboard() {
                       {canWritePresells ? (
                         <button
                           type="button"
-                          onClick={() => duplicateMutation.mutate(page.id)}
+                          onClick={() => {
+                            void (async () => {
+                              try {
+                                const res = await duplicateMutation.mutateAsync(page.id);
+                                if (res.data) await startEditPresell(res.data);
+                              } catch {
+                                /* toast no onError */
+                              }
+                            })();
+                          }}
                           className="p-1.5 rounded-lg hover:bg-muted transition-colors text-muted-foreground hover:text-foreground"
                           title={t("pages.presells.duplicate")}
                         >

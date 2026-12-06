@@ -225,3 +225,22 @@ export function readTier1UrlLocaleParams(search: URLSearchParams): {
     urlCountry: urlCountry?.trim() || null,
   };
 }
+
+/** Todas as CTAs do catálogo Tier-1 (EN+DE × arquétipos) — para o picker e auto-idioma. */
+export function listAllTier1CatalogCtaLabels(): string[] {
+  const out = new Set<string>();
+  for (const bundle of [TIER1_LOCALE_EN, TIER1_LOCALE_DE]) {
+    for (const arch of ["standard", "quiz", "advertorial"] as const) {
+      out.add(bundle[arch].ctaPrimary);
+      out.add(bundle[arch].ctaAlt);
+    }
+  }
+  return [...out];
+}
+
+/** True se o texto é uma CTA conhecida do catálogo (segue idioma/estilo na página pública). */
+export function isKnownTier1CatalogCta(raw: string | null | undefined): boolean {
+  const text = (raw || "").trim();
+  if (!text) return false;
+  return listAllTier1CatalogCtaLabels().some((c) => c === text);
+}

@@ -108,8 +108,14 @@ import { PresellMarketingOverlays } from "@/components/presell/PresellMarketingO
 import { isEmbedPlayerVideoUrl, isYoutubeUrl, resolveVideoEmbedSrc } from "@/lib/youtubeEmbed";
 import { applyPublicPresellHeadMetadata } from "@/lib/publicPresellSeo";
 import { getPresellSeoPrimaryTitle } from "@/lib/publicPresellDocumentTitle";
-import { defaultPresellCtaLabel, resolvePublicBridgeCtaLabel } from "@/lib/presellCtaLabel";
 import {
+  defaultPresellCtaLabel,
+  isCartOrCheckoutCtaLabel,
+  isMerchantImpersonationCtaLabel,
+  resolvePublicBridgeCtaLabel,
+} from "@/lib/presellCtaLabel";
+import {
+  isKnownTier1CatalogCta,
   readTier1UrlLocaleParams,
   resolvePresellTier1Copy,
 } from "@/lib/presellTier1LocaleCopy";
@@ -1248,20 +1254,24 @@ export default function PublicPresell({ ownerPreview = false, presellId }: Publi
       ? tier1Copy.headline
       : titleBase;
   /**
-   * CTAs Tier-1 seguem o idioma UI (seletor / ?lang=): catálogo EN|DE tem prioridade
-   * sobre `content.ctaText` fixo em inglês (ex. import «Add To Cart»).
-   * Fora de EN/DE → default por idioma + limpeza de carrinho na bridge.
+   * CTAs: `content.ctaText` personalizado respeitado; catálogo / carrinho /
+   * vazio → Tier-1 dinâmico por idioma/estilo (ou default). Hop `/track/r/` intacto.
    */
-  const ctaTextRaw = tier1Copy
-    ? resolvePublicBridgeCtaLabel(tier1Copy.cta, copyLang, {
-        bridge: mirrorFirstFoldClip,
-        preferred: tier1Copy.cta,
-      })
-    : resolvePublicBridgeCtaLabel(
-        (content.ctaText as string) || defaultPresellCtaLabel(copyLang),
-        copyLang,
-        { bridge: mirrorFirstFoldClip },
-      );
+  const storedCta = String(content.ctaText ?? "").trim();
+  const useTier1Dynamic =
+    Boolean(tier1Copy) &&
+    (!storedCta ||
+      isCartOrCheckoutCtaLabel(storedCta) ||
+      isMerchantImpersonationCtaLabel(storedCta) ||
+      isKnownTier1CatalogCta(storedCta));
+  const ctaSource =
+    useTier1Dynamic && tier1Copy
+      ? tier1Copy.cta
+      : storedCta || tier1Copy?.cta || defaultPresellCtaLabel(copyLang);
+  const ctaTextRaw = resolvePublicBridgeCtaLabel(ctaSource, copyLang, {
+    bridge: mirrorFirstFoldClip,
+    preferred: tier1Copy?.cta || defaultPresellCtaLabel(copyLang),
+  });
   const isVslLayout = isVideoPresellType(page.type);
 
   const isDiscount = isDiscountPresellType(page.type);

@@ -147,6 +147,12 @@ export function buildPublishReadinessFromPresell(input: {
   publicUrl?: string | null;
   /** Domínio Vercel ainda sem HTTPS pronto — não use em Final URL. */
   customDomainHttpsPending?: boolean;
+  /** Apresentação white: essentials | firstFold | mirror (hints Ads, não bloqueia). */
+  importPresentation?: string | null;
+  /** Disclosure afiliado / trust (settings ou content). */
+  affiliateDisclosure?: string | null;
+  /** País do anúncio (Consent / pack). */
+  marketCountry?: string | null;
 }): PublishReadinessItem[] {
   const link = (input.affiliateLink || "").trim();
   const html =
@@ -162,6 +168,15 @@ export function buildPublishReadinessFromPresell(input: {
   const domainOk = !input.customDomainHttpsPending && Boolean(input.customDomainId || hasPublicUrl);
   /** Sem domínio próprio e sem domínio técnico isolado: o domínio principal não serve presells. */
   const noPublicHost = !input.customDomainId && !hasPublicUrl;
+
+  const presentation = String(input.importPresentation || "").trim();
+  const mirrorLen = html.length;
+  /** Espelho full muito longo → aviso (não bloqueia publish). */
+  const foldOk = presentation !== "mirror" || mirrorLen < 40_000;
+  const disclosure = String(input.affiliateDisclosure || "").trim();
+  const disclosureOk = disclosure.length >= 24;
+  const marketOk = Boolean(String(input.marketCountry || "").trim());
+
   return [
     {
       id: "published",
@@ -194,6 +209,25 @@ export function buildPublishReadinessFromPresell(input: {
       hint: input.customDomainHttpsPending
         ? "O domínio ainda não está pronto — aguarde «Pronto para anúncios» antes de usar na Final URL."
         : "Conecte um domínio próprio verificado para publicar. O domínio principal da plataforma não serve presells públicas.",
+    },
+    {
+      id: "ads_disclosure",
+      label: "Disclosure de afiliado",
+      ok: disclosureOk,
+      hint: "Adicione o aviso FTC/ASA/ACCC (pack de mercado ou compliance) antes de escalar Ads.",
+    },
+    {
+      id: "ads_fold",
+      label: "Apresentação adequada a Ads",
+      ok: foldOk,
+      hint:
+        "Espelho completo muito longo — considere «1ª dobra» (mesmo HTML para bots e humanos; sem cloaking).",
+    },
+    {
+      id: "ads_market",
+      label: "País do anúncio (Consent)",
+      ok: marketOk,
+      hint: "Defina o país do pack (US/UK/AU/DE…) para Consent Mode e disclosure local.",
     },
   ];
 }

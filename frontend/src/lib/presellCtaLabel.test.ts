@@ -1,8 +1,11 @@
 import { describe, expect, it } from "vitest";
 import {
+  DE_BRIDGE_CTA_LABELS,
+  EN_BRIDGE_CTA_LABELS,
   defaultPresellCtaLabel,
   isCartOrCheckoutCtaLabel,
   isMerchantImpersonationCtaLabel,
+  listBridgeCtaLabelOptions,
   looksLikePortugueseCtaLeak,
   normalizeCtaLabel,
   resolvePublicBridgeCtaLabel,
@@ -31,6 +34,14 @@ describe("defaultPresellCtaLabel", () => {
     expect(defaultPresellCtaLabel("de-CH")).toBe("Jetzt risikofrei zur offiziellen Seite");
     expect(defaultPresellCtaLabel("pt-BR")).toBe("Visitar o Site Oficial");
     expect(defaultPresellCtaLabel(undefined)).toBe("Try It Risk-Free on Official Site");
+  });
+});
+
+describe("listBridgeCtaLabelOptions", () => {
+  it("devolve bibliotecas EN/DE auditadas", () => {
+    expect(listBridgeCtaLabelOptions("en")).toEqual([...EN_BRIDGE_CTA_LABELS]);
+    expect(listBridgeCtaLabelOptions("de-DE")).toEqual([...DE_BRIDGE_CTA_LABELS]);
+    expect(listBridgeCtaLabelOptions("pt-BR")[0]).toMatch(/Site Oficial/i);
   });
 });
 

@@ -17,6 +17,8 @@ type Props = {
   reimportBusy?: boolean;
   className?: string;
   visualPreviewRef?: RefObject<MirrorHtmlVisualPreviewHandle | null>;
+  /** Pré-visualização estreita (~390px) — só UI do painel. */
+  mobilePreview?: boolean;
 };
 
 /**
@@ -30,6 +32,7 @@ export function MirrorHtmlEditor({
   reimportBusy = false,
   className,
   visualPreviewRef,
+  mobilePreview = false,
 }: Props) {
   const [open, setOpen] = useState(false);
   const len = value.length;
@@ -38,7 +41,13 @@ export function MirrorHtmlEditor({
   return (
     <div className={cn("space-y-2", className)}>
       {healthy && visualPreviewRef ? (
-        <MirrorHtmlVisualPreview ref={visualPreviewRef} srcDoc={value} editMode />
+        <div
+          className={cn(
+            mobilePreview && "mx-auto w-full max-w-[390px] rounded-xl border border-border/50 p-1 shadow-sm",
+          )}
+        >
+          <MirrorHtmlVisualPreview ref={visualPreviewRef} srcDoc={value} editMode />
+        </div>
       ) : null}
 
       <Collapsible open={open} onOpenChange={setOpen}>

@@ -41,6 +41,15 @@ export const EN_BRIDGE_CTA_LABELS = [
   "See Official Offer Now",
 ] as const;
 
+/** CTAs bridge DE auditadas (comprador DE/CH/AT). */
+export const DE_BRIDGE_CTA_LABELS = [
+  "Jetzt risikofrei zur offiziellen Seite",
+  "Zum offiziellen Angebot",
+  "Rabatt auf der offiziellen Seite sichern",
+  "Verfügbarkeit prüfen",
+  "Rabatt auf Herstellerseite ansehen",
+] as const;
+
 const CART_OR_CHECKOUT_RE =
   /\b(add\s*to\s*(cart|bag|basket)|checkout|view\s*cart|go\s*to\s*cart|proceed\s*to\s*checkout|comprar\s*agora|adicionar\s*ao\s*carrinho|finalizar\s*compra|ir\s*para\s*o\s*carrinho)\b/i;
 
@@ -70,6 +79,15 @@ export function looksLikePortugueseCtaLeak(raw: string | null | undefined): bool
 export function defaultPresellCtaLabel(language: string | null | undefined): string {
   const base = (language || "").trim().toLowerCase().split(/[-_]/)[0];
   return DEFAULT_CTA[base] ?? DEFAULT_CTA.en;
+}
+
+/** Opções da biblioteca de CTA por idioma (picker do painel). */
+export function listBridgeCtaLabelOptions(language: string | null | undefined): string[] {
+  const base = (language || "").trim().toLowerCase().split(/[-_]/)[0];
+  if (base === "de") return [...DE_BRIDGE_CTA_LABELS];
+  if (base === "en") return [...EN_BRIDGE_CTA_LABELS];
+  const def = defaultPresellCtaLabel(language);
+  return def ? [def] : [...EN_BRIDGE_CTA_LABELS];
 }
 
 function needsBridgeRewrite(normalized: string, langBase: string, bridge: boolean): boolean {

@@ -14,8 +14,25 @@ describe("buildPublishReadinessFromPresell", () => {
       mirrorHtml: '<a href="https://x.com/api/track/r/abc?to=offer">Buy</a>',
       customDomainId: "dom-1",
       publicUrl: "https://offer.example/",
+      affiliateDisclosure:
+        "Advertising Disclosure: This is an independent affiliate page with commission disclosure text.",
+      marketCountry: "US",
+      importPresentation: "firstFold",
     });
     expect(items.every((i) => i.ok)).toBe(true);
+  });
+
+  it("hints Ads (disclosure/mercado) não bloqueiam publish", () => {
+    const items = buildPublishReadinessFromPresell({
+      status: "published",
+      affiliateLink: "https://mwebkivo.com/1/2/3/",
+      mirrorHtml: '<a href="https://x.com/api/track/r/abc?to=offer">Buy</a>',
+      customDomainId: "dom-1",
+      publicUrl: "https://offer.example/",
+    });
+    expect(items.find((i) => i.id === "ads_disclosure")?.ok).toBe(false);
+    expect(items.find((i) => i.id === "ads_market")?.ok).toBe(false);
+    expect(publishBlockedByReadiness(items)).toBeNull();
   });
 
   it("falha quando há hoplink cru no HTML", () => {

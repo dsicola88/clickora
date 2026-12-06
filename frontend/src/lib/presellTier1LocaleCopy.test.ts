@@ -2,6 +2,8 @@ import { describe, expect, it } from "vitest";
 import {
   TIER1_LOCALE_DE,
   TIER1_LOCALE_EN,
+  isKnownTier1CatalogCta,
+  listAllTier1CatalogCtaLabels,
   preferTier1AltCta,
   readTier1UrlLocaleParams,
   resolvePresellTier1Archetype,
@@ -75,5 +77,12 @@ describe("presellTier1LocaleCopy", () => {
     const p = readTier1UrlLocaleParams(new URLSearchParams("lang=de&country=ch"));
     expect(p.urlLang).toBe("de");
     expect(p.urlCountry).toBe("ch");
+  });
+
+  it("catálogo CTA conhecido vs personalizado", () => {
+    expect(listAllTier1CatalogCtaLabels().length).toBeGreaterThan(8);
+    expect(isKnownTier1CatalogCta("Try It Risk-Free on Official Site")).toBe(true);
+    expect(isKnownTier1CatalogCta("Jetzt risikofrei zur offiziellen Seite")).toBe(true);
+    expect(isKnownTier1CatalogCta("See pricing on manufacturer site")).toBe(false);
   });
 });
