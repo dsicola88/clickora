@@ -63,12 +63,14 @@ function AccountPickRow({
 function MccAccountList({
   loading,
   accounts,
+  detail,
   currentId,
   locked,
   onPick,
 }: {
   loading: boolean;
   accounts: AdsAccountRow[];
+  detail: string;
   currentId: string;
   locked: boolean;
   onPick: (account: { id: string; manager_id: string | null }) => void;
@@ -79,7 +81,14 @@ function MccAccountList({
   }
   const managers = accounts.filter((account) => account.role === "manager");
   const clients = accounts.filter((account) => account.role === "client");
-  if (managers.length === 0 && clients.length === 0) return null;
+  if (managers.length === 0 && clients.length === 0) {
+    return (
+      <div className="space-y-1 rounded-md border border-border/70 px-3 py-3">
+        <p className="text-xs font-semibold text-foreground">{t("pages.googleAds.accountsTitle")}</p>
+        <p className="text-[11px] leading-relaxed text-muted-foreground">{detail || t("pages.googleAds.accountsEmpty")}</p>
+      </div>
+    );
+  }
   const linkedClients = clients.filter((account) => account.manager_id);
   const directClients = clients.filter((account) => !account.manager_id);
 
@@ -413,6 +422,7 @@ export default function GoogleAdsConnectPage() {
                 <MccAccountList
                   loading={accountsQuery.isLoading}
                   accounts={accountsQuery.data?.accounts ?? []}
+                  detail={accountsQuery.data?.detail ?? ""}
                   currentId={data.google_ads_customer_id}
                   locked={locked || pickAccount.isPending}
                   onPick={(account) => pickAccount.mutate(account)}

@@ -7,6 +7,32 @@ export type VisibleGoogleAdsAccount = {
   manager_id: string | null;
 };
 
+/** Uma linha de `customer_client`. Ignora a própria MCC (nível 0 / manager). */
+export function clientAccountFromCustomerClientRow(
+  row: unknown,
+  managerId: string,
+): { id: string; name: string; managerId: string } | null {
+  if (!row || typeof row !== "object") return null;
+  const record = row as Record<string, unknown>;
+  const nested = record.customer_client ?? record.customerClient ?? record;
+  if (!nested || typeof nested !== "object") return null;
+  const cc = nested as Record<string, unknown>;
+  const manager = cc.manager === true || cc.manager === "true";
+  const level = Number(cc.level);
+  if (manager || level === 0) return null;
+  const status = String(cc.status ?? "").toUpperCase();
+  if (status === "CANCELED" || status === "CANCELLED" || status === "REMOVED" || status === "SUSPENDED") {
+    return null;
+  }
+  const resource = String(cc.client_customer ?? cc.clientCustomer ?? "");
+  const fromResource = /customers\/(\d+)/.exec(resource)?.[1] ?? "";
+  const fromId = String(cc.id ?? "").replace(/\D/g, "");
+  const id = fromResource || (fromId.length >= 6 ? fromId : "");
+  if (!id || id === managerId) return null;
+  const name = String(cc.descriptive_name ?? cc.descriptiveName ?? "").trim() || id;
+  return { id, name, managerId };
+}
+
 /** Junta o que o login vê: a MCC e as contas de anúncios vinculadas por baixo dela. */
 export function assembleVisibleGoogleAdsAccounts(input: {
   probed: { id: string; name: string; kind: ProbedAdsKind }[];

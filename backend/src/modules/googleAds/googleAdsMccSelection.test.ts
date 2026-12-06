@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 import {
   assembleVisibleGoogleAdsAccounts,
+  clientAccountFromCustomerClientRow,
   resolveMccCustomerSelection,
   savedCustomerBelongsToAuthorization,
 } from "./googleAdsMccSelection";
@@ -73,6 +74,17 @@ describe("resolveMccCustomerSelection", () => {
         probedKind: "direct",
       }),
       true,
+    );
+  });
+
+  it("lê a conta filha pelo id numérico e ignora a própria MCC", () => {
+    assert.equal(clientAccountFromCustomerClientRow({ customer_client: { id: 4594388705, level: 0, manager: true } }, "4594388705"), null);
+    assert.deepEqual(
+      clientAccountFromCustomerClientRow(
+        { customerClient: { id: "1112223333", descriptiveName: "Loja", level: 1, manager: false } },
+        "4594388705",
+      ),
+      { id: "1112223333", name: "Loja", managerId: "4594388705" },
     );
   });
 

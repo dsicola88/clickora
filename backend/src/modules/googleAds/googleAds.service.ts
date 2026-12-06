@@ -17,8 +17,10 @@ import {
 import { onlyDigits } from "../../lib/stringPrimitives";
 import {
   assembleVisibleGoogleAdsAccounts,
+  clientAccountFromCustomerClientRow,
   resolveMccCustomerSelection,
   savedCustomerBelongsToAuthorization,
+  type ProbedAdsKind,
   type VisibleGoogleAdsAccount,
 } from "./googleAdsMccSelection";
 
@@ -1176,49 +1178,59 @@ async function probeGoogleAdsAccounts(
   return accounts;
 }
 
+const CLIENT_LIST_QUERIES = [
+  `SELECT
+      customer_client.client_customer,
+      customer_client.id,
+      customer_client.descriptive_name,
+      customer_client.manager,
+      customer_client.level,
+      customer_client.status
+    FROM customer_client
+    WHERE customer_client.level <= 1
+    LIMIT 50`,
+  `SELECT customer_client.client_customer, customer_client.manager
+    FROM customer_client
+    LIMIT 50`,
+];
+
 async function listEnabledClientAccounts(
   client: AdsProbeClient,
   refreshToken: string,
   managers: ProbedAdsAccount[],
-): Promise<{ id: string; name: string; managerId: string }[]> {
+): Promise<{ children: { id: string; name: string; managerId: string }[]; failed: boolean }> {
   const children: { id: string; name: string; managerId: string }[] = [];
+  let failed = false;
   for (const manager of managers) {
-    try {
-      const mc = client.Customer({
-        customer_id: manager.id,
-        refresh_token: refreshToken,
-        login_customer_id: manager.id,
-      });
-      const rows = await mc.query(`
-        SELECT
-          customer_client.client_customer,
-          customer_client.descriptive_name,
-          customer_client.manager,
-          customer_client.status
-        FROM customer_client
-        WHERE customer_client.status = 'ENABLED'
-        LIMIT 50
-      `);
-      for (const row of Array.isArray(rows) ? rows : []) {
-        const cc = row.customer_client as {
-          client_customer?: string;
-          descriptive_name?: string;
-          manager?: boolean;
-        };
-        if (cc?.manager) continue;
-        const m = /customers\/(\d+)/.exec(String(cc?.client_customer || ""));
-        if (!m?.[1] || children.some((child) => child.id === m[1])) continue;
-        children.push({
-          id: m[1],
-          name: cc?.descriptive_name?.trim() || m[1],
-          managerId: manager.id,
-        });
+    const mc = client.Customer({
+      customer_id: manager.id,
+      refresh_token: refreshToken,
+      login_customer_id: manager.id,
+    });
+    let rows: unknown[] | null = null;
+    let lastError: unknown = null;
+    for (const gaql of CLIENT_LIST_QUERIES) {
+      try {
+        const listed = await mc.query(gaql);
+        rows = Array.isArray(listed) ? listed : [];
+        lastError = null;
+        break;
+      } catch (e) {
+        lastError = e;
       }
-    } catch (e) {
-      console.warn("[bootstrapGoogleAdsAfterOAuth] customer_client", e);
+    }
+    if (!rows) {
+      failed = true;
+      console.warn("[bootstrapGoogleAdsAfterOAuth] customer_client", lastError);
+      continue;
+    }
+    for (const row of rows) {
+      const child = clientAccountFromCustomerClientRow(row, manager.id);
+      if (!child || children.some((item) => item.id === child.id)) continue;
+      children.push(child);
     }
   }
-  return children;
+  return { children, failed };
 }
 
 async function listEnabledClientAccountIds(
@@ -1226,8 +1238,8 @@ async function listEnabledClientAccountIds(
   refreshToken: string,
   managers: ProbedAdsAccount[],
 ): Promise<string[]> {
-  const children = await listEnabledClientAccounts(client, refreshToken, managers);
-  return children.map((child) => child.id);
+  const listed = await listEnabledClientAccounts(client, refreshToken, managers);
+  return listed.children.map((child) => child.id);
 }
 
 export async function listGoogleAdsAccountsForUser(userId: string): Promise<{
@@ -1268,12 +1280,23 @@ export async function listGoogleAdsAccountsForUser(userId: string): Promise<{
     .filter((id): id is string => Boolean(id))
     .slice(0, 40);
   const probed = await probeGoogleAdsAccounts(client, creds.refreshToken, accessibleIds);
-  const managers = probed.filter((account) => account.kind === "manager");
-  const children = await listEnabledClientAccounts(client, creds.refreshToken, managers);
+  const candidates = probed.filter((account) => account.kind !== "direct");
+  const listed = await listEnabledClientAccounts(client, creds.refreshToken, candidates);
+  const managersWithChildren = new Set(listed.children.map((child) => child.managerId));
+  const visibleProbe = probed.map((account) =>
+    managersWithChildren.has(account.id)
+      ? { ...account, kind: "manager" as ProbedAdsKind }
+      : account,
+  );
+  const accounts = assembleVisibleGoogleAdsAccounts({ probed: visibleProbe, children: listed.children });
+  const hasClient = accounts.some((account) => account.role === "client");
   return {
     ok: true,
-    detail: "",
-    accounts: assembleVisibleGoogleAdsAccounts({ probed, children }),
+    detail:
+      !hasClient && listed.failed
+        ? "Não foi possível ler as contas dentro da MCC. Use «Atualizar conexão» dentro de um minuto."
+        : "",
+    accounts,
   };
 }
 
