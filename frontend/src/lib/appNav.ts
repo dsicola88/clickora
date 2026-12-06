@@ -186,6 +186,20 @@ export const APP_NAV_ITEMS: AppNavItem[] = [
     keywords: ["reports", "analytics", "gráficos", "graficos", "acessos", "relatórios", "relatorios"],
   },
   {
+    titleKey: "diagnostics",
+    url: "/tracking/tools",
+    icon: Stethoscope,
+    group: "performance",
+    keywords: ["tools", "ferramentas", "health", "saúde", "saude", "diagnóstico", "ip", "gclid"],
+  },
+  {
+    titleKey: "ipProtections",
+    url: "/tracking/blacklist",
+    icon: Ban,
+    group: "performance",
+    keywords: ["blacklist", "bot", "firewall", "protecao", "proteção", "ip"],
+  },
+  {
     titleKey: "integrations",
     url: "/integracoes",
     icon: Plug,
@@ -281,22 +295,6 @@ export const APP_NAV_ITEMS: AppNavItem[] = [
     group: "avancado",
     sidebar: false,
     keywords: ["rotador", "ab", "a/b", "split", "teste", "rotators"],
-  },
-  {
-    titleKey: "diagnostics",
-    url: "/tracking/tools",
-    icon: Stethoscope,
-    group: "avancado",
-    sidebar: false,
-    keywords: ["tools", "ferramentas", "health", "saúde", "saude", "diagnóstico"],
-  },
-  {
-    titleKey: "ipProtections",
-    url: "/tracking/blacklist",
-    icon: Ban,
-    group: "avancado",
-    sidebar: false,
-    keywords: ["blacklist", "bot", "cloak", "firewall", "protecao", "proteção", "ip"],
   },
   {
     titleKey: "logs",

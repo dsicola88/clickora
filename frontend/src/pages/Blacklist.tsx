@@ -181,22 +181,22 @@ export default function Blacklist() {
         </div>
       ) : null}
 
-      <div className="rounded-xl border border-primary/25 bg-primary/[0.05] px-4 py-3 text-sm mb-4">
-        <p className="font-medium text-foreground/90">{t("pages.blacklist.suspectReportTitle")}</p>
-        <p className="text-xs text-muted-foreground mt-1 leading-relaxed">
-          {t("pages.blacklist.suspectReportBody")}{" "}
-          <Link
-            to="/resultados/relatorios/suspeitos"
-            className="underline underline-offset-2 text-foreground/90"
-          >
-            {t("pages.blacklist.suspectReportLink")}
-          </Link>
-        </p>
-      </div>
+      <p className="text-sm text-muted-foreground">
+        <Link
+          to="/resultados/relatorios/suspeitos"
+          className="font-medium text-foreground underline underline-offset-2"
+        >
+          {t("pages.blacklist.suspectReportLink")}
+        </Link>
+        {" — "}
+        {t("pages.blacklist.suspectReportTitle")}
+      </p>
 
-      <div className="rounded-xl border border-border/60 bg-muted/25 px-4 py-3 text-sm text-muted-foreground space-y-2">
-        <p className="font-medium text-foreground/90">{t("pages.blacklist.orderTitle")}</p>
-        <ol className="list-decimal list-inside space-y-1 text-xs sm:text-sm leading-relaxed">
+      <details className="rounded-xl border border-border/60 bg-muted/25 px-4 py-3 text-sm text-muted-foreground">
+        <summary className="cursor-pointer font-medium text-foreground/90">
+          {t("pages.blacklist.orderTitle")}
+        </summary>
+        <ol className="mt-3 list-decimal list-inside space-y-1 text-xs leading-relaxed sm:text-sm">
           <li>{t("pages.blacklist.order1")}</li>
           <li>{t("pages.blacklist.order2")}</li>
           <li>{t("pages.blacklist.order3")}</li>
@@ -205,10 +205,85 @@ export default function Blacklist() {
           <li>{t("pages.blacklist.order6")}</li>
           <li>{t("pages.blacklist.order7")}</li>
         </ol>
-        <p className="text-xs border-t border-border/50 pt-2 mt-2">{t("pages.blacklist.orderNote")}</p>
-        <p className="text-xs border-t border-border/50 pt-2 mt-2 text-foreground/80">
+        <p className="mt-3 border-t border-border/50 pt-2 text-xs">{t("pages.blacklist.orderNote")}</p>
+        <p className="mt-2 border-t border-border/50 pt-2 text-xs text-foreground/80">
           <strong className="font-medium">{t("pages.blacklist.manualOnly")}</strong> {t("pages.blacklist.manualOnlyBody")}
         </p>
+      </details>
+
+
+      <div className="bg-card rounded-xl p-6 shadow-card border border-border/50 space-y-6">
+        <div className="flex items-center gap-2">
+          <ShieldBan className="h-5 w-5 text-destructive" />
+          <h2 className="text-lg font-semibold text-foreground">{t("pages.blacklist.blockTitle")}</h2>
+        </div>
+        <p className="text-sm text-muted-foreground">{t("pages.blacklist.blockHint")}</p>
+
+        <div className="flex flex-col sm:flex-row sm:items-end gap-3 sm:gap-4 w-full">
+          <div className="space-y-2 flex-1 w-full">
+            <Input
+              placeholder={t("pages.blacklist.blockPlaceholder")}
+              value={newIp}
+              readOnly={intLocked}
+              onChange={(e) => setNewIp(e.target.value)}
+              onKeyDown={(e) => e.key === "Enter" && handleAdd()}
+            />
+          </div>
+          <Button
+            type="button"
+            onClick={handleAdd}
+            disabled={intLocked || addMutation.isPending}
+            className="gap-2 w-full sm:w-auto shrink-0 gradient-primary border-0 text-primary-foreground hover:opacity-90"
+          >
+            <Search className="h-4 w-4" /> {t("pages.blacklist.addBlock")}
+          </Button>
+        </div>
+
+        <div className="bg-amber-500/10 border border-amber-500/30 rounded-lg p-3 flex items-start gap-2">
+          <AlertTriangle className="h-4 w-4 text-amber-700 dark:text-amber-400 flex-shrink-0 mt-0.5" />
+          <p className="text-sm text-amber-900 dark:text-amber-200/90">
+            <strong>{t("pages.blacklist.blockExplainLead")}</strong> {t("pages.blacklist.blockExplain")}
+          </p>
+        </div>
+
+        {!blacklist?.length ? (
+          <p className="text-sm text-muted-foreground text-center py-4">{t("pages.blacklist.blockEmpty")}</p>
+        ) : (
+          <div className="overflow-x-auto rounded-lg border border-border/50">
+            <table className="w-full text-sm">
+              <thead>
+                <tr className="border-b border-border bg-muted/30">
+                  <th className="text-left py-3 px-4 font-medium text-muted-foreground">IP</th>
+                  <th className="text-left py-3 px-4 font-medium text-muted-foreground">{t("pages.blacklist.note")}</th>
+                  <th className="text-left py-3 px-4 font-medium text-muted-foreground">{t("pages.blacklist.added")}</th>
+                  <th className="text-right py-3 px-4 font-medium text-muted-foreground">{t("pages.blacklist.action")}</th>
+                </tr>
+              </thead>
+              <tbody>
+                {blacklist.map((item) => (
+                  <tr key={item.id} className="border-b border-border/50 hover:bg-muted/20 transition-colors">
+                    <td className="py-2.5 px-4 font-mono text-xs text-card-foreground">{item.ip}</td>
+                    <td className="py-2.5 px-4 text-muted-foreground text-xs">{item.reason || "—"}</td>
+                    <td className="py-2.5 px-4 text-muted-foreground text-xs">
+                      {new Date(item.added_at).toLocaleString(numLocale)}
+                    </td>
+                    <td className="py-2.5 px-4 text-right">
+                      <button
+                        type="button"
+                        disabled={intLocked || removeMutation.isPending}
+                        onClick={() => removeMutation.mutate(item.id)}
+                        className="text-destructive hover:text-destructive/80 transition-colors"
+                        aria-label={t("common.remove")}
+                      >
+                        <Trash2 className="h-4 w-4" />
+                      </button>
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        )}
       </div>
 
       <div className="bg-card rounded-xl p-6 shadow-card border border-border/50 space-y-6">
@@ -312,9 +387,17 @@ export default function Blacklist() {
             </Button>
           </div>
         </div>
+
+      <p className="text-sm text-muted-foreground leading-relaxed">
+        <Bot className="mr-1 inline h-4 w-4 text-primary" aria-hidden />
+        <span className="font-medium text-foreground">{t("pages.blacklist.botsTitle")}. </span>
+        {t("pages.blacklist.botsBodyLead")} {t("pages.blacklist.botsBodyMid")}{" "}
+        <strong className="text-foreground/90">{t("pages.blacklist.botsBodyRule")}</strong>{" "}
+        {t("pages.blacklist.botsBodyTail")}
+      </p>
       </div>
 
-      <div className="mt-8 bg-card rounded-xl p-6 shadow-card border border-border/50 space-y-6">
+      <div className="bg-card rounded-xl p-6 shadow-card border border-border/50 space-y-6">
         <div className="flex items-center gap-2">
           <ShieldCheck className="h-5 w-5 text-emerald-600" />
           <h2 className="text-lg font-semibold text-foreground">{t("pages.blacklist.allowTitle")}</h2>
@@ -383,81 +466,7 @@ export default function Blacklist() {
         )}
       </div>
 
-      <div className="mt-8 bg-card rounded-xl p-6 shadow-card border border-border/50 space-y-6">
-        <div className="flex items-center gap-2">
-          <ShieldBan className="h-5 w-5 text-destructive" />
-          <h2 className="text-lg font-semibold text-foreground">{t("pages.blacklist.blockTitle")}</h2>
-        </div>
-        <p className="text-sm text-muted-foreground">{t("pages.blacklist.blockHint")}</p>
-
-        <div className="flex flex-col sm:flex-row sm:items-end gap-3 sm:gap-4 w-full">
-          <div className="space-y-2 flex-1 w-full">
-            <Input
-              placeholder={t("pages.blacklist.blockPlaceholder")}
-              value={newIp}
-              readOnly={intLocked}
-              onChange={(e) => setNewIp(e.target.value)}
-              onKeyDown={(e) => e.key === "Enter" && handleAdd()}
-            />
-          </div>
-          <Button
-            type="button"
-            onClick={handleAdd}
-            disabled={intLocked || addMutation.isPending}
-            className="gap-2 w-full sm:w-auto shrink-0 gradient-primary border-0 text-primary-foreground hover:opacity-90"
-          >
-            <Search className="h-4 w-4" /> {t("pages.blacklist.addBlock")}
-          </Button>
-        </div>
-
-        <div className="bg-amber-500/10 border border-amber-500/30 rounded-lg p-3 flex items-start gap-2">
-          <AlertTriangle className="h-4 w-4 text-amber-700 dark:text-amber-400 flex-shrink-0 mt-0.5" />
-          <p className="text-sm text-amber-900 dark:text-amber-200/90">
-            <strong>{t("pages.blacklist.blockExplainLead")}</strong> {t("pages.blacklist.blockExplain")}
-          </p>
-        </div>
-
-        {!blacklist?.length ? (
-          <p className="text-sm text-muted-foreground text-center py-4">{t("pages.blacklist.blockEmpty")}</p>
-        ) : (
-          <div className="overflow-x-auto rounded-lg border border-border/50">
-            <table className="w-full text-sm">
-              <thead>
-                <tr className="border-b border-border bg-muted/30">
-                  <th className="text-left py-3 px-4 font-medium text-muted-foreground">IP</th>
-                  <th className="text-left py-3 px-4 font-medium text-muted-foreground">{t("pages.blacklist.note")}</th>
-                  <th className="text-left py-3 px-4 font-medium text-muted-foreground">{t("pages.blacklist.added")}</th>
-                  <th className="text-right py-3 px-4 font-medium text-muted-foreground">{t("pages.blacklist.action")}</th>
-                </tr>
-              </thead>
-              <tbody>
-                {blacklist.map((item) => (
-                  <tr key={item.id} className="border-b border-border/50 hover:bg-muted/20 transition-colors">
-                    <td className="py-2.5 px-4 font-mono text-xs text-card-foreground">{item.ip}</td>
-                    <td className="py-2.5 px-4 text-muted-foreground text-xs">{item.reason || "—"}</td>
-                    <td className="py-2.5 px-4 text-muted-foreground text-xs">
-                      {new Date(item.added_at).toLocaleString(numLocale)}
-                    </td>
-                    <td className="py-2.5 px-4 text-right">
-                      <button
-                        type="button"
-                        disabled={intLocked || removeMutation.isPending}
-                        onClick={() => removeMutation.mutate(item.id)}
-                        className="text-destructive hover:text-destructive/80 transition-colors"
-                        aria-label={t("common.remove")}
-                      >
-                        <Trash2 className="h-4 w-4" />
-                      </button>
-                    </td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
-        )}
-      </div>
-
-      <div className="mt-8 bg-card rounded-xl p-6 shadow-card border border-border/50 space-y-4">
+      <div className="bg-card rounded-xl p-6 shadow-card border border-border/50 space-y-4">
         <div className="flex items-center gap-2">
           <ShieldBan className="h-5 w-5 text-destructive" />
           <h2 className="text-lg font-semibold text-foreground">{t("pages.blacklist.attemptsTitle")}</h2>
@@ -501,17 +510,6 @@ export default function Blacklist() {
         )}
       </div>
 
-      <div className="mt-8 bg-card rounded-xl p-6 shadow-card border border-border/50 space-y-3">
-        <div className="flex items-center gap-2">
-          <Bot className="h-5 w-5 text-primary" />
-          <h2 className="text-lg font-semibold text-foreground">{t("pages.blacklist.botsTitle")}</h2>
-        </div>
-        <p className="text-sm text-muted-foreground leading-relaxed">
-          {t("pages.blacklist.botsBodyLead")} {t("pages.blacklist.botsBodyMid")}{" "}
-          <strong className="text-foreground/90">{t("pages.blacklist.botsBodyRule")}</strong>{" "}
-          {t("pages.blacklist.botsBodyTail")}
-        </p>
-      </div>
     </div>
   );
 }

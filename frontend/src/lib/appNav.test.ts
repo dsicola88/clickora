@@ -67,6 +67,9 @@ describe("appNav", () => {
   it("sidebar omite itens avançados; inclui staff só quando pedido", () => {
     const user = sidebarNavItems(false);
     expect(user.some((i) => i.url === "/tracking/rotadores")).toBe(false);
+    expect(user.some((i) => i.url === "/tracking/tools")).toBe(true);
+    expect(user.some((i) => i.url === "/tracking/blacklist")).toBe(true);
+    expect(APP_NAV_ITEMS.find((i) => i.url === "/tracking/blacklist")?.group).toBe("performance");
     expect(user.some((i) => i.url === "/admin/overview")).toBe(false);
     expect(user.some((i) => i.url === "/presells")).toBe(true);
     expect(user.some((i) => i.url === "/radar-demanda")).toBe(true);

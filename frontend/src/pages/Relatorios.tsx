@@ -1032,9 +1032,9 @@ export default function Relatorios() {
                 <SelectItem value="all">
                   {t("common.all")} ({situationCounts.real + situationCounts.bot + situationCounts.datacenter})
                 </SelectItem>
-                <SelectItem value="real">Real ({situationCounts.real})</SelectItem>
-                <SelectItem value="bot">Robot ({situationCounts.bot})</SelectItem>
-                <SelectItem value="datacenter">Cloud ({situationCounts.datacenter})</SelectItem>
+                <SelectItem value="real">{t("pages.reports.situationReal")} ({situationCounts.real})</SelectItem>
+                <SelectItem value="bot">{t("pages.reports.situationBot")} ({situationCounts.bot})</SelectItem>
+                <SelectItem value="datacenter">{t("pages.reports.situationCloud")} ({situationCounts.datacenter})</SelectItem>
               </SelectContent>
             </Select>
           </div>
@@ -1113,8 +1113,8 @@ export default function Relatorios() {
   return (
     <div className={APP_PAGE_SHELL_PRO}>
       <ProPageHeader
-        title={t("pages.reports.title")}
-        subtitle={t("pages.reports.subtitle")}
+        title={tab === "conversoes" ? t("nav.conversions") : t("pages.reports.title")}
+        subtitle={tab === "conversoes" ? t("pages.conversions.subtitle") : t("pages.reports.subtitle")}
         meta={
           <ProInlineLink to="/integracoes">{t("pages.reports.fixTrackingLink")}</ProInlineLink>
         }
@@ -1211,7 +1211,7 @@ export default function Relatorios() {
           <div className="bg-card rounded-xl shadow-card border border-border/50 overflow-hidden">
             <div className="p-4 border-b border-border flex flex-col sm:flex-row items-stretch sm:items-center justify-between gap-3">
               <div className="flex items-center gap-2 flex-wrap">
-                <span className="text-sm text-muted-foreground">Mostrar</span>
+                <span className="text-sm text-muted-foreground">{t("pages.reports.show")}</span>
                 <Select
                   value={perPage}
                   onValueChange={(v) => {
@@ -1301,7 +1301,7 @@ export default function Relatorios() {
                           className="text-left py-3 px-3 font-medium text-muted-foreground"
                           title={t("pages.reports.checkoutTitle")}
                         >
-                          Checkout Page
+                          {t("pages.reports.colCheckout")}
                         </th>
                         <th className="text-left py-3 px-3 font-medium text-muted-foreground">
                           {t("pages.results.thSource")}
@@ -1556,7 +1556,7 @@ export default function Relatorios() {
                           className="text-left py-3 px-3 font-medium text-muted-foreground"
                           title={t("pages.reports.hoplinkTitle")}
                         >
-                          Checkout Page
+                          {t("pages.reports.colCheckout")}
                         </th>
                         <th className="text-left py-3 px-3 font-medium text-muted-foreground">
                           {t("pages.results.thSource")}
@@ -1891,7 +1891,7 @@ export default function Relatorios() {
                           className="text-left py-3 px-3 font-medium text-muted-foreground"
                           title={t("pages.reports.hoplinkShort")}
                         >
-                          Checkout Page
+                          {t("pages.reports.colCheckout")}
                         </th>
                         <th className="text-left py-3 px-3 font-medium text-muted-foreground">
                           {t("pages.reports.colOrigin")}
@@ -2139,7 +2139,7 @@ export default function Relatorios() {
                           className="text-left py-3 px-3 font-medium text-muted-foreground"
                           title={t("pages.reports.hoplinkShort")}
                         >
-                          Checkout Page
+                          {t("pages.reports.colCheckout")}
                         </th>
                         <th className="text-left py-3 px-3 font-medium text-muted-foreground">
                           {t("pages.results.thSource")}

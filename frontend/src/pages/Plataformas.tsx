@@ -328,13 +328,16 @@ export default function Plataformas() {
           <p className="font-medium text-foreground flex items-center gap-2">
             <AlertCircle className="h-4 w-4 shrink-0" aria-hidden />
             {salesDiag.verdict === "blocked"
-              ? "Vendas não estão a chegar ao relatório"
-              : "Pipeline de vendas precisa de atenção"}
+              ? t("pages.networkSales.salesBlockedTitle")
+              : t("pages.networkSales.salesAttentionTitle")}
           </p>
           <p className="text-xs text-muted-foreground">
-            Cliques 14d: {salesDiag.counts.clicks} · Aprovadas: {salesDiag.counts.conversions_approved} ·
-            Sem atribuição: {salesDiag.counts.conversions_unattributed} · Avisos da rede:{" "}
-            {salesDiag.counts.network_postbacks}
+            {fill(t("pages.networkSales.salesCounts"), {
+              clicks: salesDiag.counts.clicks,
+              approved: salesDiag.counts.conversions_approved,
+              unattributed: salesDiag.counts.conversions_unattributed,
+              postbacks: salesDiag.counts.network_postbacks,
+            })}
           </p>
           <ul className="space-y-1.5 text-xs text-foreground/90 leading-relaxed">
             {salesDiag.blockers.slice(0, 4).map((b) => (
@@ -344,7 +347,7 @@ export default function Plataformas() {
             ))}
           </ul>
           <p className="text-[11px] text-muted-foreground">
-            Testar o URL da lander confirma o clique — a venda só entra quando a rede chama o postback com{" "}
+            {t("pages.networkSales.salesTestHintLead")}{" "}
             <code className="text-foreground/80">{"{SUBID2}"}</code> / <code className="text-foreground/80">{"{sid1}"}</code>.
           </p>
           <div className="flex flex-wrap gap-2 pt-1">
@@ -356,10 +359,10 @@ export default function Plataformas() {
               onClick={() => testPostback.mutate()}
             >
               {testPostback.isPending ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : null}
-              Testar ligação
+              {t("pages.networkSales.testLink")}
             </Button>
             <Button type="button" size="sm" variant="outline" asChild>
-              <Link to="/resultados/relatorios/conversoes">Ver conversões</Link>
+              <Link to="/resultados/relatorios/conversoes">{t("pages.networkSales.viewConversions")}</Link>
             </Button>
           </div>
         </div>

@@ -584,12 +584,9 @@ export default function UrlBuilder() {
 
         <div className="p-4 sm:p-6">
           <Tabs defaultValue="configure" className="w-full">
-            <TabsList className="grid w-full grid-cols-3 sm:inline-flex sm:w-auto h-auto gap-1 p-1">
+            <TabsList className="grid w-full grid-cols-2 sm:inline-flex sm:w-auto h-auto gap-1 p-1">
               <TabsTrigger value="configure" className="text-xs sm:text-sm px-2 sm:px-3">
                 {t("pages.urlBuilder.tabConfigure")}
-              </TabsTrigger>
-              <TabsTrigger value="result" className="text-xs sm:text-sm px-2 sm:px-3">
-                {t("pages.urlBuilder.tabResult")}
               </TabsTrigger>
               <TabsTrigger value="guide" className="text-xs sm:text-sm px-2 sm:px-3">
                 {t("pages.urlBuilder.tabGuide")}
@@ -755,9 +752,7 @@ export default function UrlBuilder() {
               <p className="text-[11px] text-muted-foreground">
                 {t("pages.urlBuilder.resultHint")}
               </p>
-            </TabsContent>
-
-            <TabsContent value="result" className="mt-5 space-y-6 outline-none">
+              <div className="space-y-6 border-t border-border/60 pt-6">
               {usesSearchAdsUrlSplit && adsFinalBase ? (
                 <div className="rounded-xl border border-emerald-600/25 bg-emerald-600/[0.06] px-4 py-4 space-y-4">
                   <p className="text-xs text-muted-foreground leading-relaxed">{t("pages.urlBuilder.finalUrlBody")}</p>
@@ -846,6 +841,7 @@ export default function UrlBuilder() {
                     </Button>
                   )}
                 </div>
+              </div>
               </div>
             </TabsContent>
 
