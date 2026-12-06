@@ -1464,6 +1464,7 @@ export const es = {
       "noMetaId": "No Meta ID",
       "noTiktokId": "No TikTok ID",
       "noGoogleId": "No Google ID",
+      "noMicrosoftId": "Sin ID Microsoft",
       "noClickId": "No click ID",
       "loading": "Cargando informes…",
       "loadError": "No se pudieron cargar los informes.",

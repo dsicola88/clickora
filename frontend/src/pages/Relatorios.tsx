@@ -695,6 +695,8 @@ export default function Relatorios() {
           r.google_ads_sync,
           r.meta_capi_sync,
           r.tiktok_events_sync,
+          r.microsoft_ads_sync,
+          r.msclkid,
         ]
           .filter(Boolean)
           .join(" ")
@@ -731,6 +733,8 @@ export default function Relatorios() {
           r.google_ads_sync,
           r.meta_capi_sync,
           r.tiktok_events_sync,
+          r.microsoft_ads_sync,
+          r.msclkid,
         ]
           .filter(Boolean)
           .join(" ")
@@ -846,6 +850,8 @@ export default function Relatorios() {
         "google_ads_sync",
         "meta_capi_sync",
         "tiktok_events_sync",
+        "microsoft_ads_sync",
+        "msclkid",
       ],
     ),
   );
@@ -888,6 +894,8 @@ export default function Relatorios() {
         "google_ads_sync",
         "meta_capi_sync",
         "tiktok_events_sync",
+        "microsoft_ads_sync",
+        "msclkid",
       ],
     ),
   );
@@ -919,6 +927,7 @@ export default function Relatorios() {
     if (sync === "skipped_no_fbclid") return { ok: false, text: t("pages.reports.noMetaId") };
     if (sync === "skipped_no_ttclid") return { ok: false, text: t("pages.reports.noTiktokId") };
     if (sync === "skipped_no_gclid") return { ok: false, text: t("pages.reports.noGoogleId") };
+    if (sync === "skipped_no_msclkid") return { ok: false, text: t("pages.reports.noMicrosoftId") };
     if (sync === "skipped_disabled") return { ok: false, text: t("pages.reports.syncOff") };
     if (sync === "skipped_no_config") return { ok: false, text: t("pages.reports.syncNeedAccount") };
     if (sync === "skipped_direct_upload") return { ok: true, text: t("pages.reports.syncDirect") };
@@ -1923,12 +1932,15 @@ export default function Relatorios() {
                         <th className="text-left py-3 px-3 font-medium text-muted-foreground">
                           Sync TikTok
                         </th>
+                        <th className="text-left py-3 px-3 font-medium text-muted-foreground">
+                          Sync Microsoft
+                        </th>
                       </tr>
                     </thead>
                     <tbody>
                       {convDisplay.slice.length === 0 ? (
                         <tr>
-                          <td colSpan={14} className="py-12 text-center text-sm text-muted-foreground">
+                          <td colSpan={15} className="py-12 text-center text-sm text-muted-foreground">
                             {t("pages.reports.emptyRange")}
                           </td>
                         </tr>
@@ -1937,6 +1949,7 @@ export default function Relatorios() {
                           const s = syncLabel(row.google_ads_sync);
                           const m = syncLabel(row.meta_capi_sync);
                           const tiktokSync = syncLabel(row.tiktok_events_sync);
+                          const msSync = syncLabel(row.microsoft_ads_sync ?? null);
                           return (
                             <tr
                               key={row.id}
@@ -2023,6 +2036,16 @@ export default function Relatorios() {
                                   }`}
                                 >
                                   {tiktokSync.text}
+                                </span>
+                              </td>
+                              <td className="py-2.5 px-3">
+                                <span
+                                  title={row.microsoft_ads_sync_error || undefined}
+                                  className={`inline-flex items-center px-2 py-0.5 rounded-full text-xs font-medium ${
+                                    msSync.ok ? "bg-success/10 text-success" : "bg-warning/10 text-warning"
+                                  }`}
+                                >
+                                  {msSync.text}
                                 </span>
                               </td>
                             </tr>
@@ -2171,12 +2194,15 @@ export default function Relatorios() {
                         <th className="text-left py-3 px-3 font-medium text-muted-foreground">
                           Sync TikTok
                         </th>
+                        <th className="text-left py-3 px-3 font-medium text-muted-foreground">
+                          Sync Microsoft
+                        </th>
                       </tr>
                     </thead>
                     <tbody>
                       {noGclidDisplay.slice.length === 0 ? (
                         <tr>
-                          <td colSpan={13} className="py-12 text-center text-sm text-muted-foreground">
+                          <td colSpan={14} className="py-12 text-center text-sm text-muted-foreground">
                             {t("pages.reports.emptyRange")}
                           </td>
                         </tr>
@@ -2185,6 +2211,7 @@ export default function Relatorios() {
                           const sg = syncLabel(row.google_ads_sync);
                           const sm = syncLabel(row.meta_capi_sync);
                           const st = syncLabel(row.tiktok_events_sync);
+                          const sms = syncLabel(row.microsoft_ads_sync ?? null);
                           return (
                           <tr
                             key={row.id}
@@ -2233,6 +2260,15 @@ export default function Relatorios() {
                                 }`}
                               >
                                 {st.text}
+                              </span>
+                            </td>
+                            <td className="py-2.5 px-3">
+                              <span
+                                className={`inline-flex items-center px-2 py-0.5 rounded-full text-xs font-medium ${
+                                  sms.ok ? "bg-success/10 text-success" : "bg-warning/10 text-warning"
+                                }`}
+                              >
+                                {sms.text}
                               </span>
                             </td>
                           </tr>

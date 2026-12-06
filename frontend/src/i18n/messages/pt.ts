@@ -1464,6 +1464,7 @@ export const pt = {
       "noMetaId": "Sem ID Meta",
       "noTiktokId": "Sem ID TikTok",
       "noGoogleId": "Sem ID Google",
+      "noMicrosoftId": "Sem ID Microsoft",
       "noClickId": "Sem ID de clique",
       "loading": "A carregar relatórios…",
       "loadError": "Não foi possível carregar relatórios.",

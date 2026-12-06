@@ -228,14 +228,14 @@ export async function syncConversionToMicrosoftAds(conversionId: string): Promis
     include: { click: true, user: true },
   });
   if (!conv || conv.status !== "approved") return;
-  if (conv.microsoftAdsSync === "sent") return;
-  if (!conv.click) {
-    await markMicrosoftAdsSkip(conv.id, "skipped_no_msclkid", {
-      reason: "Conversão sem clique associado — sem msclkid para upload.",
-    });
+  if (
+    conv.microsoftAdsSync === "sent" ||
+    conv.microsoftAdsSync === "skipped_direct_upload" ||
+    conv.microsoftAdsSync === "skipped_ads_direct" ||
+    conv.microsoftAdsSync === "skipped_test_sale"
+  ) {
     return;
   }
-
   const user = conv.user;
   if (!user.microsoftAdsEnabled) {
     await markMicrosoftAdsSkip(conv.id, "skipped_disabled", {
@@ -262,23 +262,28 @@ export async function syncConversionToMicrosoftAds(conversionId: string): Promis
     return;
   }
 
-  const meta = (conv.click.metadata || {}) as Record<string, unknown>;
-  const msclkid = typeof meta.msclkid === "string" ? meta.msclkid.trim() : "";
+  const clickMeta = (conv.click?.metadata || {}) as Record<string, unknown>;
+  const convMeta = stringFieldsFromJson(conv.metadata);
+  const fromClick = typeof clickMeta.msclkid === "string" ? clickMeta.msclkid.trim() : "";
+  const fromConv = convMeta.msclkid || "";
+  const msclkid = fromClick || fromConv;
   if (!msclkid || /^\{/.test(msclkid)) {
     await markMicrosoftAdsSkip(conv.id, "skipped_no_msclkid", {
-      reason:
-        "O clique não contém msclkid real. Active auto-tagging Microsoft Ads (MSCLKID) na conta.",
+      reason: conv.click
+        ? "O clique não contém msclkid real. Active auto-tagging Microsoft Ads (MSCLKID) na conta."
+        : "Conversão sem clique associado e sem msclkid no metadata — sem ID para upload.",
     });
     return;
   }
 
-  const flat = stringFieldsFromJson(conv.metadata);
+  const flat = convMeta;
   const orderId = conv.externalOrderId?.trim() || pickOrderIdFromPayload(flat) || conv.id;
   const amount = conv.amount != null ? Number(conv.amount) : 0;
   const currency = (conv.currency || "USD").toUpperCase().slice(0, 3);
+  const clickAt = conv.click?.createdAt;
   const conversionDateTime =
-    conv.click.createdAt.getTime() > conv.createdAt.getTime()
-      ? new Date(conv.click.createdAt.getTime() + 1000)
+    clickAt && clickAt.getTime() > conv.createdAt.getTime()
+      ? new Date(clickAt.getTime() + 1000)
       : conv.createdAt;
 
   const payloadLog = {

@@ -11,6 +11,7 @@ import { publicApiBaseFromRequest, usableTrackApiBaseForUser } from "../lib/publ
 import { appendClickIdToAffiliateUrl } from "../lib/appendClickIdToUrl";
 import { canonicalPlatformId } from "../lib/affiliatePlatforms/parseAffiliatePostback";
 import { syncDirectGclidConversionToGoogleAds } from "../modules/googleAds/googleAds.service";
+import { syncDirectMsclkidConversionToMicrosoftAds } from "../modules/microsoftAds/microsoftAds.service";
 import { notifyTelegramClick } from "../lib/telegramNotifications";
 import {
   countrySourceMeta,
@@ -41,6 +42,7 @@ import {
   adsPostbackOrderId,
   findClickIdByAdClickParam,
   recordDirectGoogleAdsUpload,
+  recordDirectMicrosoftAdsUpload,
   upsertConversionFromAdsPostback,
 } from "../lib/unifiedAdsConversion";
 import {
@@ -1862,59 +1864,101 @@ export const trackController = {
       conversionName: data.conversion_name,
     });
     if (ledger.duplicate) {
-      await logPostback({
-        userId: page.userId,
-        presellPageId: page.id,
-        platform: "microsoft_ads",
-        status: "duplicate",
-        message: "Evento duplicado (mesmo transaction_id / msclkid)",
-        payload: req.body,
+      const prev = await systemPrisma.conversion.findUnique({
+        where: { id: ledger.conversionId },
+        select: { microsoftAdsSync: true },
       });
-      return res.json({ tracked: true, duplicate: true, conversion_id: ledger.conversionId });
-    }
-    await systemPrisma.$transaction([
-      systemPrisma.trackingEvent.create({
-        data: {
+      if (prev?.microsoftAdsSync !== "failed") {
+        await logPostback({
           userId: page.userId,
           presellPageId: page.id,
-          eventType: "conversion",
-          source: data.source || "microsoft_ads",
-          medium: data.medium || "cpc",
-          campaign: data.campaign,
-          country: msSeen.country ?? undefined,
-          ipAddress: msIp,
-          userAgent: msUa,
-          device: detectDevice(msUa),
-          metadata: {
-            msclkid: data.msclkid,
-            conversion_name: data.conversion_name,
-            value: data.value,
-            currency: data.currency.toUpperCase(),
-            transaction_id: data.transaction_id,
-            postback_origin: "microsoft_ads",
-            conversion_id: ledger.conversionId,
-            ledger: "unified_ads_postback",
-            ...msSeen.countryMeta,
-          } as Prisma.InputJsonValue,
-        },
-      }),
-      systemPrisma.presellPage.update({
-        where: { id: page.id },
-        data: { conversions: { increment: 1 } },
-      }),
-    ]);
+          platform: "microsoft_ads",
+          status: "duplicate",
+          message: "Evento duplicado (mesmo transaction_id / msclkid)",
+          payload: req.body,
+        });
+        return res.json({ tracked: true, duplicate: true, conversion_id: ledger.conversionId });
+      }
+    } else {
+      await systemPrisma.$transaction([
+        systemPrisma.trackingEvent.create({
+          data: {
+            userId: page.userId,
+            presellPageId: page.id,
+            eventType: "conversion",
+            source: data.source || "microsoft_ads",
+            medium: data.medium || "cpc",
+            campaign: data.campaign,
+            country: msSeen.country ?? undefined,
+            ipAddress: msIp,
+            userAgent: msUa,
+            device: detectDevice(msUa),
+            metadata: {
+              msclkid: data.msclkid,
+              conversion_name: data.conversion_name,
+              value: data.value,
+              currency: data.currency.toUpperCase(),
+              transaction_id: data.transaction_id,
+              postback_origin: "microsoft_ads",
+              conversion_id: ledger.conversionId,
+              ledger: "unified_ads_postback",
+              ...msSeen.countryMeta,
+            } as Prisma.InputJsonValue,
+          },
+        }),
+        systemPrisma.presellPage.update({
+          where: { id: page.id },
+          data: { conversions: { increment: 1 } },
+        }),
+      ]);
+    }
+
+    let upload: { attempted: boolean; ok: boolean; error?: string } = {
+      attempted: false,
+      ok: false,
+      error: "not_started",
+    };
+    try {
+      upload = await syncDirectMsclkidConversionToMicrosoftAds({
+        userId: page.userId,
+        presellPageId: page.id,
+        msclkid: data.msclkid,
+        conversionValue: data.value,
+        currencyCode: data.currency.toUpperCase(),
+        orderId: orderIdForMs,
+        conversionDateTime: new Date(),
+        conversionName: data.conversion_name,
+      });
+    } catch (err) {
+      console.error("[syncDirectMsclkidConversionToMicrosoftAds]", err);
+      upload = {
+        attempted: true,
+        ok: false,
+        error: err instanceof Error ? err.message : String(err),
+      };
+    }
+    await recordDirectMicrosoftAdsUpload(ledger.conversionId, orderIdForMs, upload).catch((err) =>
+      console.error("[recordDirectMicrosoftAdsUpload]", err),
+    );
 
     await logPostback({
       userId: page.userId,
       presellPageId: page.id,
       platform: "microsoft_ads",
-      status: "success",
-      message: "Postback processado com sucesso",
+      status: upload.ok ? "success" : upload.attempted ? "error" : "success",
+      message: upload.ok
+        ? "Postback processado e enviado ao Microsoft Ads"
+        : upload.attempted
+          ? `Postback registado; upload Microsoft falhou: ${upload.error || "erro"}`
+          : "Postback processado (upload Microsoft Ads ainda não pronto — ligue a conta em Integrações)",
       payload: req.body,
     });
 
     return res.json({
       tracked: true,
+      microsoft_ads_upload_attempted: upload.attempted,
+      microsoft_ads_upload_ok: upload.ok,
+      microsoft_ads_upload_error: upload.error ?? null,
       conversion_id: ledger.conversionId,
       conversion_created: ledger.created,
     });

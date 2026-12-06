@@ -203,7 +203,9 @@ function mapConversionForApi(
   const gclid = typeof clickMeta.gclid === "string" ? clickMeta.gclid : null;
   const wbraid = typeof clickMeta.wbraid === "string" ? clickMeta.wbraid : null;
   const gbraid = typeof clickMeta.gbraid === "string" ? clickMeta.gbraid : null;
-  const msclkid = typeof clickMeta.msclkid === "string" ? clickMeta.msclkid : null;
+  const msclkidFromClick = typeof clickMeta.msclkid === "string" ? clickMeta.msclkid : null;
+  const msclkidFromConv = typeof meta.msclkid === "string" ? meta.msclkid : null;
+  const msclkid = msclkidFromClick || msclkidFromConv;
   const hasClickId = Boolean(
     (gclid && gclid.trim() && !/^\{/.test(gclid.trim())) ||
       (gbraid && gbraid.trim() && !/^\{/.test(gbraid.trim())) ||
@@ -283,11 +285,14 @@ function mapConversionForApi(
     google_ads_sync: c.googleAdsSync,
     meta_capi_sync: c.metaCapiSync,
     tiktok_events_sync: c.tiktokEventsSync,
+    microsoft_ads_sync: c.microsoftAdsSync,
     google_ads_sync_error: syncErrorFromDetail(c.googleAdsSyncDetail),
     meta_capi_sync_error: syncErrorFromDetail(c.metaCapiSyncDetail),
     tiktok_events_sync_error: syncErrorFromDetail(c.tiktokEventsSyncDetail),
+    microsoft_ads_sync_error: syncErrorFromDetail(c.microsoftAdsSyncDetail),
     has_gclid: hasClickId,
     gclid: gclid || null,
+    msclkid: msclkid || null,
     /** Ligação ao Ads Studio quando o clique foi atribuído a uma campanha Paid. */
     paid_ads_campaign_id:
       typeof clickMeta.paid_ads_campaign_id === "string" && clickMeta.paid_ads_campaign_id.trim()

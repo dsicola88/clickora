@@ -3,7 +3,7 @@
  * (além do TrackingEvent histórico), para Relatórios/Resultados verem a mesma venda.
  *
  * Não dispara Meta CAPI / TikTok Events a partir deste caminho (origem = ads directo) —
- * evita atribuição cruzada falsa. Google continua via `syncDirectGclidConversionToGoogleAds`.
+ * evita atribuição cruzada falsa. Upload directo: Google → syncDirectGclid…; Microsoft → syncDirectMsclkid….
  */
 import { createHash } from "node:crypto";
 import { Prisma } from "@prisma/client";
@@ -34,13 +34,15 @@ export function adsPostbackOrderId(
   return `auto-${digest}`;
 }
 
-export type DirectGoogleAdsUploadResult = { attempted: boolean; ok: boolean; error?: string };
+export type DirectAdsUploadResult = { attempted: boolean; ok: boolean; error?: string };
+/** @deprecated alias — usar DirectAdsUploadResult */
+export type DirectGoogleAdsUploadResult = DirectAdsUploadResult;
 
 /** Regista no ledger o resultado real do upload directo (a UI não pode mostrar «Directo» quando falhou). */
 export async function recordDirectGoogleAdsUpload(
   conversionId: string,
   orderId: string,
-  upload: DirectGoogleAdsUploadResult,
+  upload: DirectAdsUploadResult,
 ): Promise<void> {
   const googleAdsSync = upload.ok ? "skipped_direct_upload" : upload.attempted ? "failed" : "skipped_no_config";
   await systemPrisma.conversion.update({
@@ -57,6 +59,33 @@ export async function recordDirectGoogleAdsUpload(
               reason: upload.attempted
                 ? upload.error || "erro"
                 : "Upload Google Ads ainda não pronto — ligue a conta em Integrações → Google Ads.",
+            }),
+      } as Prisma.InputJsonValue,
+    },
+  });
+}
+
+/** Idem Google: grava microsoftAdsSync após postback directo `/track/postback/microsoft-ads`. */
+export async function recordDirectMicrosoftAdsUpload(
+  conversionId: string,
+  orderId: string,
+  upload: DirectAdsUploadResult,
+): Promise<void> {
+  const microsoftAdsSync = upload.ok ? "skipped_direct_upload" : upload.attempted ? "failed" : "skipped_no_config";
+  await systemPrisma.conversion.update({
+    where: { id: conversionId },
+    data: {
+      microsoftAdsSync,
+      microsoftAdsSyncedAt: upload.ok ? new Date() : undefined,
+      microsoftAdsSyncDetail: {
+        direct_upload: upload.ok ? "sent" : upload.attempted ? "failed" : "not_ready",
+        order_id: orderId,
+        ...(upload.ok
+          ? {}
+          : {
+              reason: upload.attempted
+                ? upload.error || "erro"
+                : "Upload Microsoft Ads ainda não pronto — ligue a conta em Integrações → Microsoft Ads.",
             }),
       } as Prisma.InputJsonValue,
     },
@@ -131,6 +160,8 @@ export async function upsertConversionFromAdsPostback(args: {
         externalOrderId,
         /** Sync ads já tratado pelo upload directo / não aplicar CAPI cruzado. */
         googleAdsSync: args.origin === "google_ads" ? "skipped_direct_upload" : "skipped_ads_direct",
+        microsoftAdsSync:
+          args.origin === "microsoft_ads" ? "skipped_direct_upload" : "skipped_ads_direct",
         metaCapiSync: "skipped_ads_direct",
         tiktokEventsSync: "skipped_ads_direct",
         metadata,

@@ -1499,6 +1499,7 @@ export const en = {
       noMetaId: "No Meta ID",
       noTiktokId: "No TikTok ID",
       noGoogleId: "No Google ID",
+      noMicrosoftId: "No Microsoft ID",
       noClickId: "No click ID",
       loading: "Loading reports…",
       loadError: "Could not load reports.",

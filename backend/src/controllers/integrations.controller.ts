@@ -649,6 +649,7 @@ export const integrationsController = {
                     googleAdsSync: "skipped_test_sale",
                     metaCapiSync: "skipped_test_sale",
                     tiktokEventsSync: "skipped_test_sale",
+                    microsoftAdsSync: "skipped_test_sale",
                   }
                 : {}),
             },
@@ -1048,7 +1049,7 @@ export const integrationsController = {
     const planOk = planAllowsAffiliateWebhook(sub?.plan);
 
     const since = new Date(Date.now() - 14 * 24 * 60 * 60 * 1000);
-    const [clicks, conversions, postbacks, recentClicksMeta, googleUser] = await Promise.all([
+    const [clicks, conversions, postbacks, recentClicksMeta, adsUser] = await Promise.all([
       systemPrisma.trackingEvent.count({
         where: { userId, eventType: "click", createdAt: { gte: since } },
       }),
@@ -1066,6 +1067,7 @@ export const integrationsController = {
           presellId: true,
           externalOrderId: true,
           googleAdsSync: true,
+          microsoftAdsSync: true,
           createdAt: true,
           metadata: true,
         },
@@ -1074,7 +1076,16 @@ export const integrationsController = {
         where: {
           userId,
           createdAt: { gte: since },
-          NOT: { platform: { in: ["google_ads_offline_upload", "tracking_guard", "blacklist_block"] } },
+          NOT: {
+            platform: {
+              in: [
+                "google_ads_offline_upload",
+                "microsoft_ads_offline_upload",
+                "tracking_guard",
+                "blacklist_block",
+              ],
+            },
+          },
         },
         orderBy: { createdAt: "desc" },
         take: 20,
@@ -1099,6 +1110,11 @@ export const integrationsController = {
           googleAdsEnabled: true,
           googleAdsCustomerId: true,
           googleAdsConversionActionId: true,
+          microsoftAdsEnabled: true,
+          microsoftAdsAccountId: true,
+          microsoftAdsCustomerId: true,
+          microsoftAdsConversionName: true,
+          microsoftAdsRefreshToken: true,
         },
       }),
     ]);
@@ -1106,13 +1122,14 @@ export const integrationsController = {
     const hasPaidClickId = (meta: unknown): boolean => {
       if (!meta || typeof meta !== "object" || Array.isArray(meta)) return false;
       const m = meta as Record<string, unknown>;
-      for (const k of ["gclid", "gbraid", "wbraid"] as const) {
+      for (const k of ["gclid", "gbraid", "wbraid", "msclkid"] as const) {
         const v = m[k];
         if (typeof v === "string" && v.trim() && !/^\{/.test(v.trim())) return true;
       }
       return false;
     };
     const lastClickWithGclid = recentClicksMeta.find((c) => hasPaidClickId(c.metadata)) ?? null;
+    const googleUser = adsUser;
 
     const approved = conversions.filter((c) => c.status === "approved");
     const unattributed = approved.filter((c) => c.attribution === "unattributed" || !c.clickId);
@@ -1198,6 +1215,41 @@ export const integrationsController = {
       });
     }
 
+    const microsoftReady =
+      Boolean(adsUser?.microsoftAdsEnabled) &&
+      Boolean(adsUser?.microsoftAdsAccountId?.trim()) &&
+      Boolean(adsUser?.microsoftAdsCustomerId?.trim()) &&
+      Boolean(adsUser?.microsoftAdsConversionName?.trim()) &&
+      Boolean(adsUser?.microsoftAdsRefreshToken?.trim());
+    const msSyncSkipped = approved.filter(
+      (c) =>
+        !(c.externalOrderId ?? "").startsWith(TEST_SALE_ORDER_PREFIX) &&
+        ["skipped_no_msclkid", "skipped_disabled", "skipped_no_config", "failed"].includes(
+          String(c.microsoftAdsSync || ""),
+        ),
+    );
+    if (microsoftReady && msSyncSkipped.length > 0) {
+      blockers.push({
+        code: "MICROSOFT_ADS_SYNC_SKIP",
+        severity: "warn",
+        detail: `${msSyncSkipped.length} venda(s) não foram enviadas ao Microsoft Ads (sem msclkid no clique, sync desligado, ou erro).`,
+      });
+    }
+    const lastClickWithMsclkid =
+      recentClicksMeta.find((c) => {
+        const m = (c.metadata || {}) as Record<string, unknown>;
+        const v = typeof m.msclkid === "string" ? m.msclkid.trim() : "";
+        return Boolean(v && !/^\{/.test(v));
+      }) ?? null;
+    if (!lastClickWithMsclkid && clicks > 0 && microsoftReady) {
+      blockers.push({
+        code: "NO_MSCLKID_ON_CLICKS",
+        severity: "warn",
+        detail:
+          "Cliques sem msclkid — o Microsoft Ads não recebe conversões offline. Confirme auto-tagging MSCLKID e a Final URL da campanha Bing.",
+      });
+    }
+
     const verdict =
       approved.length > 0 && unattributed.length === 0 && blockers.every((b) => b.severity !== "critical")
         ? "ok"
@@ -1223,6 +1275,10 @@ export const integrationsController = {
         upload_enabled: googleReady,
         last_click_with_gclid_at: lastClickWithGclid?.createdAt?.toISOString() ?? null,
       },
+      microsoft_ads: {
+        upload_enabled: microsoftReady,
+        last_click_with_msclkid_at: lastClickWithMsclkid?.createdAt?.toISOString() ?? null,
+      },
       blockers,
       recent_conversions: approved.slice(0, 8).map((c) => {
         const meta = (c.metadata || {}) as Record<string, unknown>;
@@ -1236,6 +1292,7 @@ export const integrationsController = {
           presell_id: c.presellId,
           order_id: c.externalOrderId,
           google_ads_sync: c.googleAdsSync,
+          microsoft_ads_sync: c.microsoftAdsSync,
           unattributed_reason: typeof meta.unattributed_reason === "string" ? meta.unattributed_reason : null,
           created_at: c.createdAt.toISOString(),
         };
