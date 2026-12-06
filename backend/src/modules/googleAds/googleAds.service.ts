@@ -1432,7 +1432,7 @@ export async function bootstrapGoogleAdsAfterOAuth(userId: string): Promise<Goog
       })
     ) {
       const managed = managers.length
-        ? (await listEnabledClientAccounts(client, creds.refreshToken, managers)).find(
+        ? (await listEnabledClientAccounts(client, creds.refreshToken, managers)).children.find(
             (child) => child.id === customerId,
           )
         : undefined;
