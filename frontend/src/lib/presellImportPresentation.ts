@@ -1,9 +1,12 @@
-export const PRESSELL_IMPORT_PRESENTATIONS = ["mirror", "essentials"] as const;
+export const PRESSELL_IMPORT_PRESENTATIONS = ["essentials", "firstFold", "mirror"] as const;
 export type PresellImportPresentation = (typeof PRESSELL_IMPORT_PRESENTATIONS)[number];
 
 export function normalizePresellImportPresentation(raw: unknown): PresellImportPresentation | null {
   const v = typeof raw === "string" ? raw.trim().toLowerCase() : "";
-  if (v === "mirror" || v === "essentials") return v;
+  if (v === "mirror" || v === "essentials" || v === "firstfold" || v === "first_fold") {
+    if (v === "firstfold" || v === "first_fold") return "firstFold";
+    return v as PresellImportPresentation;
+  }
   return null;
 }
 
@@ -13,12 +16,28 @@ export function isEssentialsImportPresentation(content: Record<string, unknown> 
   return normalizePresellImportPresentation(c.importPresentation ?? c.import_presentation) === "essentials";
 }
 
-/** Espelho 1:1 da sales page (modo white clássico). */
+/** Espelho cortado à 1ª dobra (hero da sales page) + CTA /track/r/. */
+export function isFirstFoldImportPresentation(content: Record<string, unknown> | null | undefined): boolean {
+  const c = content && typeof content === "object" ? content : {};
+  return normalizePresellImportPresentation(c.importPresentation ?? c.import_presentation) === "firstFold";
+}
+
+/** Espelho 1:1 completo da sales page (modo white clássico). */
 export function isMirrorImportPresentation(content: Record<string, unknown> | null | undefined): boolean {
   const c = content && typeof content === "object" ? content : {};
   const norm = normalizePresellImportPresentation(c.importPresentation ?? c.import_presentation);
-  if (norm === "essentials") return false;
+  if (norm === "essentials" || norm === "firstFold") return false;
   return norm === "mirror" || norm === null;
+}
+
+/** Qualquer modo que ainda renderiza o HTML importado no iframe. */
+export function showsImportedHtmlMirror(content: Record<string, unknown> | null | undefined): boolean {
+  if (isEssentialsImportPresentation(content)) return false;
+  const c = content && typeof content === "object" ? content : {};
+  const norm = normalizePresellImportPresentation(c.importPresentation ?? c.import_presentation);
+  if (norm === "firstFold" || norm === "mirror") return true;
+  const mirrorLen = String(c.importMirrorSrcDoc ?? c.import_mirror_src_doc ?? "").trim().length;
+  return mirrorLen >= 800 || c.importMode === "mirror";
 }
 
 /** Valor efectivo ao editar (white sem flag + sem espelho → essentials). */
@@ -78,6 +97,11 @@ export const IMPORT_PRESENTATION_OPTIONS = [
     id: "essentials",
     nameKey: "pages.createPresell.importPresentationEssentials",
     descriptionKey: "pages.createPresell.importPresentationEssentialsHint",
+  },
+  {
+    id: "firstFold",
+    nameKey: "pages.createPresell.importPresentationFirstFold",
+    descriptionKey: "pages.createPresell.importPresentationFirstFoldHint",
   },
   {
     id: "mirror",

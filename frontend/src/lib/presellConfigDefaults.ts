@@ -67,7 +67,7 @@ export const DEFAULT_PRESELL_CONFIG_SETTINGS: PresellConfigSettings = {
    */
   showAffiliateTrustFooter: false,
   /**
-   * Pele visual da página (ortogonal ao tipo): classicLight, swissClean, editorialIvory, softTrust, nordicMist, darkCta, inkAuthority, shortCompact.
+   * Pele visual da página (ortogonal ao tipo): classicLight… + foldHero/foldTight/foldTall (1ª dobra no mirror).
    * Só afecta layouts compostos Clickora — não o espelho HTML 1:1.
    */
   pageStyle: "classicLight",

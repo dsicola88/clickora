@@ -88,7 +88,7 @@ export function coercePresellTypeForNiche(typeId: string, niche: PresellGenerati
 export function presellTypeForNichePresentation(
   typeId: string,
   niche: PresellGenerationNiche,
-  presentation: "mirror" | "essentials",
+  presentation: "mirror" | "essentials" | "firstFold",
 ): string {
   const coerced = coercePresellTypeForNiche(typeId, niche);
   if (niche === "white" && presentation === "essentials" && coerced === "cookies") return "tsl";

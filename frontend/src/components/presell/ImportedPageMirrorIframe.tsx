@@ -15,27 +15,43 @@ type Props = {
   /** @deprecated Sem efeito (ver `offerHref`). */
   affiliateHref?: string;
   interactionLocked?: boolean;
+  /**
+   * `firstFold` = só a 1ª dobra da sales page (altura limitada), sem scroll da página longa.
+   * Mesmo HTML / Final URL — só o viewport do iframe muda.
+   */
+  clipMode?: "full" | "firstFold";
+  /** Altura máx. da dobra em vh (default 88). */
+  foldMaxVh?: number;
 };
 
 /**
  * Iframe com `srcDoc` da página importada (sem scripts).
  * Navegação para a oferta = âncoras nativas `target="_top"` (UTMs/GCLID já no href rastreado):
  * sem listeners de clique, sem postMessage, sem `window.location.assign`.
- * Altura segue o conteúdo; reage a resize / visualViewport / ResizeObserver (rotação, fonts).
+ * Altura segue o conteúdo; em `firstFold` limita ao viewport e esconde o resto.
  */
 export function ImportedPageMirrorIframe({
   srcDoc,
   title = "Página do produto",
   onMirrorProbablyEmpty,
   interactionLocked = false,
+  clipMode = "full",
+  foldMaxVh = 88,
 }: Props) {
   const ref = useRef<HTMLIFrameElement>(null);
   const roRef = useRef<ResizeObserver | null>(null);
   const debounceRef = useRef<number>(0);
   const emptyCbRef = useRef(onMirrorProbablyEmpty);
   emptyCbRef.current = onMirrorProbablyEmpty;
-  const [height, setHeight] = useState(960);
+  const firstFold = clipMode === "firstFold";
+  const [height, setHeight] = useState(firstFold ? 720 : 960);
   const [blobFrameSrc, setBlobFrameSrc] = useState("");
+
+  const foldCapPx = useCallback(() => {
+    const vh = typeof window !== "undefined" ? window.innerHeight : 800;
+    const capped = Math.round(vh * (Math.min(120, Math.max(48, foldMaxVh)) / 100));
+    return Math.min(1400, Math.max(420, capped));
+  }, [foldMaxVh]);
 
   const measure = useCallback(() => {
     const el = ref.current;
@@ -43,12 +59,18 @@ export function ImportedPageMirrorIframe({
     try {
       const doc = el.contentDocument;
       const contentH = doc ? measureMirrorDocumentContentHeight(doc) : 480;
+      if (firstFold) {
+        const cap = foldCapPx();
+        const next = Math.min(cap, Math.max(420, Math.ceil(Math.min(contentH, cap))));
+        setHeight((prev) => (Math.abs(prev - next) <= 2 ? prev : next));
+        return;
+      }
       const next = Math.min(48_000, Math.max(480, Math.ceil(contentH)));
       setHeight((prev) => (Math.abs(prev - next) <= 2 ? prev : next));
     } catch {
-      setHeight(2600);
+      setHeight(firstFold ? foldCapPx() : 2600);
     }
-  }, []);
+  }, [firstFold, foldCapPx]);
 
   const measureDebounced = useCallback(() => {
     window.clearTimeout(debounceRef.current);
@@ -98,7 +120,7 @@ export function ImportedPageMirrorIframe({
   useEffect(() => {
     measureDebounced();
     return () => window.clearTimeout(debounceRef.current);
-  }, [srcDoc, blobFrameSrc, measureDebounced]);
+  }, [srcDoc, blobFrameSrc, measureDebounced, firstFold, foldMaxVh]);
 
   useEffect(() => {
     const onWin = () => measureDebounced();
@@ -145,7 +167,13 @@ export function ImportedPageMirrorIframe({
   }
 
   return (
-    <div className="w-full max-w-full min-w-0 overflow-x-hidden">
+    <div
+      className={cn(
+        "relative w-full max-w-full min-w-0 overflow-x-hidden",
+        firstFold && "overflow-hidden",
+      )}
+      data-mirror-clip={firstFold ? "firstFold" : "full"}
+    >
       <iframe
         ref={ref}
         title={title}
@@ -156,12 +184,23 @@ export function ImportedPageMirrorIframe({
           height < 520 ? "min-h-[min(72vh,520px)]" : "min-h-0",
           interactionLocked && "pointer-events-none select-none",
         )}
-        style={{ height, width: "100%", maxWidth: "100%" }}
+        style={{
+          height,
+          width: "100%",
+          maxWidth: "100%",
+          maxHeight: firstFold ? foldCapPx() : undefined,
+        }}
         /** Sem allow-scripts: nada executa no iframe. Só cliques reais (user activation) navegam o topo. */
         sandbox="allow-popups allow-popups-to-escape-sandbox allow-forms allow-same-origin allow-presentation allow-top-navigation-by-user-activation"
         allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture; fullscreen"
         referrerPolicy="no-referrer-when-downgrade"
       />
+      {firstFold ? (
+        <div
+          className="pointer-events-none absolute inset-x-0 bottom-0 h-16 bg-gradient-to-t from-background via-background/70 to-transparent"
+          aria-hidden
+        />
+      ) : null}
     </div>
   );
 }

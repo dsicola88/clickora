@@ -69,7 +69,10 @@ import { sanitizeMirrorEmbedForPublic } from "@/lib/sanitizeMirrorEmbedForPublic
 import {
   PresellAffiliateDisclosureBar,
 } from "@/components/presell/PresellComplianceChrome";
-import { isEssentialsImportPresentation } from "@/lib/presellImportPresentation";
+import {
+  isEssentialsImportPresentation,
+  isFirstFoldImportPresentation,
+} from "@/lib/presellImportPresentation";
 import { shapeEssentialsPublicCopy } from "@/lib/presellEssentialsCopy";
 import { resolvePresellGenerationNiche } from "@/lib/presellGenerationNiche";
 import {
@@ -1201,14 +1204,23 @@ export default function PublicPresell({ ownerPreview = false, presellId }: Publi
   const hideHeroImageForVslFallback = showVslFallback;
   const typeTheme = getPresellTypeTheme(page.type);
   /**
-   * Pele visual (settings.pageStyle) — só layouts compostos; espelho 1:1 não usa.
-   * `?pageStyle=` / `?page_style=` permite pré-visualizar peles sem gravar (mesma Final URL / hop).
+   * Pele visual (settings.pageStyle) — compostos usam chrome; espelho usa clip/CTA da 1ª dobra.
+   * `?pageStyle=` / `?page_style=` e `?fold=1` permitem pré-visualizar sem gravar (mesma Final URL / hop).
    */
   const pageStyleQuery = search.get("pageStyle") || search.get("page_style");
   const pageStyle = resolvePresellPageStyle(
     isPresellPageStyleId(pageStyleQuery) ? { pageStyle: pageStyleQuery } : settings,
   );
   const pageChrome = composePresellPageChrome(typeTheme, pageStyle);
+  const foldQuery =
+    search.get("fold") === "1" ||
+    search.get("importPresentation") === "firstFold" ||
+    search.get("import_presentation") === "firstFold";
+  const mirrorFirstFoldClip =
+    foldQuery ||
+    isFirstFoldImportPresentation(content as Record<string, unknown>) ||
+    pageStyle.mirrorClip === "firstFold";
+  const mirrorClipMode = mirrorFirstFoldClip ? "firstFold" : "full";
   const isVslLayout = isVideoPresellType(page.type);
 
   const isDiscount = isDiscountPresellType(page.type);
@@ -1460,13 +1472,26 @@ export default function PublicPresell({ ownerPreview = false, presellId }: Publi
           />
         ) : null}
         {showImportedMirror && mirrorSrcDoc ? (
-          <ImportedPageMirrorIframe
-            srcDoc={mirrorSrcDoc}
-            title={primarySeoLabel}
-            offerHref={href || undefined}
-            affiliateHref={affiliateLink.trim()}
-            interactionLocked={Boolean(interactiveKind && !ctaEnabled)}
-          />
+          <>
+            <ImportedPageMirrorIframe
+              srcDoc={mirrorSrcDoc}
+              title={primarySeoLabel}
+              offerHref={href || undefined}
+              affiliateHref={affiliateLink.trim()}
+              interactionLocked={Boolean(interactiveKind && !ctaEnabled)}
+              clipMode={mirrorClipMode}
+              foldMaxVh={pageStyle.foldMaxVh}
+            />
+            {mirrorFirstFoldClip ? (
+              <section className="sticky bottom-0 z-40 border-t border-border/50 bg-background/95 px-3 py-4 backdrop-blur-md sm:px-4">
+                <div className="mx-auto flex max-w-3xl justify-center">
+                  <PresellCta href={href} disabled={!ctaEnabled} surface={pageChrome.ctaSurface}>
+                    {ctaText}
+                  </PresellCta>
+                </div>
+              </section>
+            ) : null}
+          </>
         ) : null}
         {hasNonMirrorBuilderUi ? (
           <Suspense fallback={null}>
@@ -1672,14 +1697,27 @@ export default function PublicPresell({ ownerPreview = false, presellId }: Publi
        * Gates (idade/sexo/…) ficam sticky acima; VSL/hero React NÃO se injectam por cima.
        */}
       {showImportedMirror ? (
-        <ImportedPageMirrorIframe
-          srcDoc={mirrorSrcDoc}
-          title={primarySeoLabel}
-          onMirrorProbablyEmpty={() => setMirrorUseTemplateFallback(true)}
-          interactionLocked={Boolean(interactiveKind && !ctaEnabled)}
-          offerHref={href}
-          affiliateHref={affiliateLink.trim()}
-        />
+        <>
+          <ImportedPageMirrorIframe
+            srcDoc={mirrorSrcDoc}
+            title={primarySeoLabel}
+            onMirrorProbablyEmpty={() => setMirrorUseTemplateFallback(true)}
+            interactionLocked={Boolean(interactiveKind && !ctaEnabled)}
+            offerHref={href}
+            affiliateHref={affiliateLink.trim()}
+            clipMode={mirrorClipMode}
+            foldMaxVh={pageStyle.foldMaxVh}
+          />
+          {mirrorFirstFoldClip ? (
+            <section className="sticky bottom-0 z-40 border-t border-border/50 bg-background/95 px-3 py-4 backdrop-blur-md sm:px-4">
+              <div className="mx-auto flex max-w-3xl justify-center">
+                <PresellCta href={href} disabled={!ctaEnabled} surface={pageChrome.ctaSurface}>
+                  {ctaText}
+                </PresellCta>
+              </div>
+            </section>
+          ) : null}
+        </>
       ) : null}
 
 

@@ -1339,7 +1339,7 @@ export default function PresellDashboard() {
                         {t("pages.presells.importPresentationHint")}
                       </p>
                     </div>
-                    <div className="grid gap-2 sm:grid-cols-2">
+                    <div className="grid gap-2 sm:grid-cols-1 md:grid-cols-3">
                       {IMPORT_PRESENTATION_OPTIONS.map((opt) => {
                         const active = formData.importPresentation === opt.id;
                         return (
@@ -1836,7 +1836,8 @@ export default function PresellDashboard() {
 
             {isEditing &&
             formData.generationNiche === "white" &&
-            formData.importPresentation === "mirror" ? (
+            (formData.importPresentation === "mirror" ||
+              formData.importPresentation === "firstFold") ? (
               <MirrorHtmlEditor
                 value={mirrorHtmlDraft}
                 onChange={setMirrorHtmlDraft}

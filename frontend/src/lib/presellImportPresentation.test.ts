@@ -1,7 +1,9 @@
 import { describe, expect, it } from "vitest";
 import {
   isEssentialsImportPresentation,
+  isFirstFoldImportPresentation,
   resolveImportPresentationFromContent,
+  showsImportedHtmlMirror,
 } from "./presellImportPresentation";
 
 describe("presellImportPresentation", () => {
@@ -12,6 +14,28 @@ describe("presellImportPresentation", () => {
         importMirrorSrcDoc: "<html>" + "x".repeat(900) + "</html>",
       }),
     ).toBe(true);
+    expect(
+      showsImportedHtmlMirror({
+        importPresentation: "essentials",
+        importMirrorSrcDoc: "<html>" + "x".repeat(900) + "</html>",
+      }),
+    ).toBe(false);
+  });
+
+  it("firstFold mantém espelho e marca dobra", () => {
+    expect(
+      isFirstFoldImportPresentation({
+        importPresentation: "firstFold",
+        importMirrorSrcDoc: "a".repeat(900),
+      }),
+    ).toBe(true);
+    expect(
+      showsImportedHtmlMirror({
+        importPresentation: "firstFold",
+        importMirrorSrcDoc: "a".repeat(900),
+      }),
+    ).toBe(true);
+    expect(isEssentialsImportPresentation({ importPresentation: "firstFold" })).toBe(false);
   });
 
   it("resolve sem flag: espelho longo → mirror", () => {

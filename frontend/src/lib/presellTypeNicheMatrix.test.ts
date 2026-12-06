@@ -75,6 +75,7 @@ describe("matriz tipo × nicho", () => {
     expect(whiteIds).toContain("cookies");
     expect(presellTypeForNichePresentation("cookies", "white", "essentials")).toBe("tsl");
     expect(presellTypeForNichePresentation("cookies", "white", "mirror")).toBe("cookies");
+    expect(presellTypeForNichePresentation("cookies", "white", "firstFold")).toBe("cookies");
     expect(presellTypeForNichePresentation("review", "white", "essentials")).toBe("review");
     expect(presellTypeForNichePresentation("cookies", "black", "essentials")).toBe("cookies");
     expect(whiteIds).toContain("review");

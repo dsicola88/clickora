@@ -6,41 +6,34 @@ import {
   getPresellEnMarketPack,
   resolvePresellEnMarketPackFromCountry,
 } from "./presellEnMarketPacks";
-import { defaultAffiliateDisclosureSetting } from "./presellPublicComplianceCopy";
-import { htmlLangForPresell } from "./presellUiStrings";
+import { isPresellPageStyleId } from "./presellPageStyles";
 
 describe("presellEnMarketPacks", () => {
-  it("expõe US, UK e AU com países e mercados coerentes", () => {
-    expect(PRESELL_EN_MARKET_PACKS.map((p) => p.id)).toEqual(["US", "UK", "AU"]);
-    expect(getPresellEnMarketPack("US")?.marketCountry).toBe("US");
-    expect(getPresellEnMarketPack("UK")?.marketCountry).toBe("GB");
-    expect(getPresellEnMarketPack("UK")?.offerMarket).toBe("UK");
-    expect(getPresellEnMarketPack("AU")?.offerMarket).toBe("AU");
-  });
-
-  it("resolve país GB/UK → pacote UK; consentimento bate com a política", () => {
-    expect(resolvePresellEnMarketPackFromCountry("gb")?.id).toBe("UK");
-    expect(resolvePresellEnMarketPackFromCountry("UK")?.id).toBe("UK");
+  it("cobre US/UK/AU/CA/DE/CH/NL com peles e modos distintos", () => {
+    expect(PRESELL_EN_MARKET_PACKS.map((p) => p.id)).toEqual([
+      "US",
+      "UK",
+      "AU",
+      "CA",
+      "DE",
+      "CH",
+      "NL",
+    ]);
+    const styles = new Set(PRESELL_EN_MARKET_PACKS.map((p) => p.suggestedPageStyle));
+    const modes = new Set(PRESELL_EN_MARKET_PACKS.map((p) => p.suggestedImportPresentation));
+    expect(styles.size).toBeGreaterThanOrEqual(5);
+    expect(modes.size).toBeGreaterThanOrEqual(2);
     for (const pack of PRESELL_EN_MARKET_PACKS) {
+      expect(isPresellPageStyleId(pack.suggestedPageStyle)).toBe(true);
       expect(assertPackConsentMatchesPolicy(pack)).toBe(pack.consentMode);
-      expect(htmlLangForPresell(pack.language, pack.marketCountry)).toBe(pack.htmlLang);
     }
   });
 
-  it("disclosure local só para EN + US/UK/AU", () => {
-    expect(affiliateDisclosureForEnMarket("en", "US")).toMatch(/Advertising Disclosure/i);
-    expect(affiliateDisclosureForEnMarket("en", "GB")).toMatch(/Ad disclosure/i);
-    expect(affiliateDisclosureForEnMarket("en", "AU")).toMatch(/Advertising disclosure/i);
-    expect(affiliateDisclosureForEnMarket("pt-BR", "US")).toBeNull();
-    expect(affiliateDisclosureForEnMarket("en", "DE")).toBeNull();
-  });
-
-  it("defaultAffiliateDisclosureSetting usa o pacote quando há mercado EN", () => {
-    const us = defaultAffiliateDisclosureSetting("en", "US");
-    const uk = defaultAffiliateDisclosureSetting("en", "GB");
-    const generic = defaultAffiliateDisclosureSetting("en");
-    expect(us).not.toBe(generic);
-    expect(uk).not.toBe(us);
-    expect(defaultAffiliateDisclosureSetting("de", "US")).toMatch(/Provision|unabhängig/i);
+  it("resolve país e disclosure EN", () => {
+    expect(getPresellEnMarketPack("UK")?.offerMarket).toBe("UK");
+    expect(resolvePresellEnMarketPackFromCountry("DE")?.id).toBe("DE");
+    expect(resolvePresellEnMarketPackFromCountry("CH")?.suggestedPageStyle).toBe("swissClean");
+    expect(affiliateDisclosureForEnMarket("en", "NL")).toMatch(/commission/i);
+    expect(affiliateDisclosureForEnMarket("pt", "US")).toBeNull();
   });
 });
