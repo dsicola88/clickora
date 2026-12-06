@@ -31,4 +31,10 @@ describe("edge offerRedirectGuard", () => {
     );
     assert.equal(out, cached);
   });
+
+  it("rejeita deep-link ?url= para outro host (paridade origin)", () => {
+    const allowed = "https://www.buygoods.com/x?aff_id=9";
+    const to = "https://www.buygoods.com/x?aff_id=9&url=https://evil.example/phish";
+    assert.equal(isRedirectToAllowedOffer(to, allowed), false);
+  });
 });

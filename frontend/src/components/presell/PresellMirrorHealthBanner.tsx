@@ -1,4 +1,6 @@
 import { AlertTriangle, CheckCircle2, Smartphone } from "lucide-react";
+import { useAppLocale } from "@/i18n/AppLocaleProvider";
+import { fill } from "@/i18n";
 import { cn } from "@/lib/utils";
 import type { PresellImportPresentation } from "@/lib/presellImportPresentation";
 
@@ -6,13 +8,11 @@ type Props = {
   mirrorHtmlLength: number;
   importPresentation: PresellImportPresentation | string | null | undefined;
   className?: string;
-  /** Alternar pré-visualização estreita (mobile) no editor do espelho. */
   mobilePreview?: boolean;
   onMobilePreviewChange?: (next: boolean) => void;
 };
 
 const SHORT_WARN = 800;
-/** Espelho longo em modo full → media buyer costuma preferir firstFold nos Ads. */
 const LONG_MIRROR = 40_000;
 
 /**
@@ -26,6 +26,7 @@ export function PresellMirrorHealthBanner({
   mobilePreview,
   onMobilePreviewChange,
 }: Props) {
+  const { t } = useAppLocale();
   const presentation = String(importPresentation || "").trim();
   const isFirstFold = presentation === "firstFold";
   const isMirror = presentation === "mirror";
@@ -33,6 +34,18 @@ export function PresellMirrorHealthBanner({
   const short = mirrorHtmlLength > 0 && mirrorHtmlLength < SHORT_WARN;
   const longFull = isMirror && mirrorHtmlLength >= LONG_MIRROR;
   const ok = mirrorHtmlLength === 0 || (!short && !longFull) || isFirstFold || isEssentials;
+  const chars = mirrorHtmlLength.toLocaleString();
+
+  let body: string;
+  if (mirrorHtmlLength === 0) body = t("pages.presells.mediaBuyer.mirrorEmpty");
+  else if (short) body = fill(t("pages.presells.mediaBuyer.mirrorShort"), { chars });
+  else if (isFirstFold) body = fill(t("pages.presells.mediaBuyer.mirrorFirstFold"), { chars });
+  else if (longFull) body = fill(t("pages.presells.mediaBuyer.mirrorLong"), { chars });
+  else
+    body = fill(t("pages.presells.mediaBuyer.mirrorOk"), {
+      chars,
+      mode: isMirror ? t("pages.presells.mediaBuyer.mirrorFullMode") : "",
+    });
 
   return (
     <div
@@ -52,30 +65,8 @@ export function PresellMirrorHealthBanner({
           <AlertTriangle className="h-4 w-4 shrink-0 text-amber-600 mt-0.5" aria-hidden />
         )}
         <div className="min-w-0 space-y-1">
-          <p className="font-medium text-foreground/90">Saúde do espelho</p>
-          {mirrorHtmlLength === 0 ? (
-            <p>Sem HTML espelhado — layout React / essentials.</p>
-          ) : short ? (
-            <p>
-              Espelho curto ({mirrorHtmlLength.toLocaleString("pt-PT")} caracteres). Re-importe a
-              URL do produto antes de anunciar.
-            </p>
-          ) : isFirstFold ? (
-            <p>
-              1ª dobra activa — mesma Final URL para todos (só corta altura).{" "}
-              {mirrorHtmlLength.toLocaleString("pt-PT")} caracteres capturados.
-            </p>
-          ) : longFull ? (
-            <p>
-              Espelho completo longo ({mirrorHtmlLength.toLocaleString("pt-PT")} caracteres). Para
-              Ads, considere «1ª dobra» (firstFold) — não cloaking: o HTML servido é o mesmo.
-            </p>
-          ) : (
-            <p>
-              Espelho OK ({mirrorHtmlLength.toLocaleString("pt-PT")} caracteres)
-              {isMirror ? " · apresentação completa" : ""}.
-            </p>
-          )}
+          <p className="font-medium text-foreground/90">{t("pages.presells.mediaBuyer.mirrorTitle")}</p>
+          <p>{body}</p>
         </div>
       </div>
       {typeof mobilePreview === "boolean" && onMobilePreviewChange ? (
@@ -91,7 +82,9 @@ export function PresellMirrorHealthBanner({
           data-testid="presell-mirror-mobile-toggle"
         >
           <Smartphone className="h-3.5 w-3.5" aria-hidden />
-          {mobilePreview ? "Preview mobile (390px)" : "Ver como mobile (390px)"}
+          {mobilePreview
+            ? t("pages.presells.mediaBuyer.previewMobileOn")
+            : t("pages.presells.mediaBuyer.previewMobileOff")}
         </button>
       ) : null}
     </div>

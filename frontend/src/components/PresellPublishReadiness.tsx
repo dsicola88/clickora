@@ -11,6 +11,11 @@ export type PublishReadinessItem = {
   hint?: string;
   /** Bloqueia publicar enquanto `ok` for falso (sem onde servir a página). */
   blocking?: boolean;
+  /**
+   * Soft Ads / recomendado — não entra em `publishBlockedByReadiness`.
+   * UI distingue de gates duros (oferta, track, domínio).
+   */
+  soft?: boolean;
 };
 
 type Props = {
@@ -23,32 +28,58 @@ type Props = {
  */
 export function PresellPublishReadiness({ items, className }: Props) {
   if (!items.length) return null;
-  const done = items.filter((i) => i.ok).length;
+  const hardItems = items.filter((i) => !i.soft);
+  const softItems = items.filter((i) => i.soft);
+  const hardDone = hardItems.filter((i) => i.ok).length;
+  const softDone = softItems.filter((i) => i.ok).length;
+
+  const renderItem = (item: PublishReadinessItem) => (
+    <li key={item.id} className="flex items-start gap-2 text-sm">
+      {item.ok ? (
+        <CheckCircle2 className="h-4 w-4 text-emerald-600 mt-0.5 shrink-0" />
+      ) : item.soft ? (
+        <Circle className="h-4 w-4 text-amber-500/80 mt-0.5 shrink-0" />
+      ) : (
+        <Circle className="h-4 w-4 text-muted-foreground mt-0.5 shrink-0" />
+      )}
+      <span className={cn(item.ok && "text-muted-foreground")}>
+        <span className="inline-flex flex-wrap items-center gap-1.5">
+          {item.label}
+          {item.soft ? (
+            <span className="rounded border border-amber-500/30 bg-amber-500/10 px-1 py-px text-[9px] font-medium uppercase tracking-wide text-amber-800 dark:text-amber-200">
+              Ads
+            </span>
+          ) : null}
+        </span>
+        {!item.ok && item.hint ? (
+          <span className="mt-0.5 block text-[11px] text-muted-foreground">{item.hint}</span>
+        ) : null}
+      </span>
+    </li>
+  );
+
   return (
     <div className={cn("rounded-xl border border-border/60 bg-card p-4 space-y-3", className)}>
       <div className="flex items-center justify-between gap-2">
         <h3 className="text-sm font-semibold text-foreground">Pronta a anunciar</h3>
         <span className="text-[11px] tabular-nums text-muted-foreground">
-          {done}/{items.length}
+          {hardDone}/{hardItems.length || items.length}
         </span>
       </div>
-      <ul className="space-y-2">
-        {items.map((item) => (
-          <li key={item.id} className="flex items-start gap-2 text-sm">
-            {item.ok ? (
-              <CheckCircle2 className="h-4 w-4 text-emerald-600 mt-0.5 shrink-0" />
-            ) : (
-              <Circle className="h-4 w-4 text-muted-foreground mt-0.5 shrink-0" />
-            )}
-            <span className={cn(item.ok && "text-muted-foreground")}>
-              {item.label}
-              {!item.ok && item.hint ? (
-                <span className="mt-0.5 block text-[11px] text-muted-foreground">{item.hint}</span>
-              ) : null}
+      <ul className="space-y-2">{hardItems.map(renderItem)}</ul>
+      {softItems.length ? (
+        <div className="space-y-2 border-t border-border/50 pt-3">
+          <div className="flex items-center justify-between gap-2">
+            <p className="text-[11px] font-medium uppercase tracking-wide text-muted-foreground">
+              Recomendações Ads
+            </p>
+            <span className="text-[10px] tabular-nums text-muted-foreground">
+              {softDone}/{softItems.length}
             </span>
-          </li>
-        ))}
-      </ul>
+          </div>
+          <ul className="space-y-2">{softItems.map(renderItem)}</ul>
+        </div>
+      ) : null}
     </div>
   );
 }
@@ -214,12 +245,14 @@ export function buildPublishReadinessFromPresell(input: {
       id: "ads_disclosure",
       label: "Disclosure de afiliado",
       ok: disclosureOk,
+      soft: true,
       hint: "Adicione o aviso FTC/ASA/ACCC (pack de mercado ou compliance) antes de escalar Ads.",
     },
     {
       id: "ads_fold",
       label: "Apresentação adequada a Ads",
       ok: foldOk,
+      soft: true,
       hint:
         "Espelho completo muito longo — considere «1ª dobra» (mesmo HTML para bots e humanos; sem cloaking).",
     },
@@ -227,6 +260,7 @@ export function buildPublishReadinessFromPresell(input: {
       id: "ads_market",
       label: "País do anúncio (Consent)",
       ok: marketOk,
+      soft: true,
       hint: "Defina o país do pack (US/UK/AU/DE…) para Consent Mode e disclosure local.",
     },
   ];

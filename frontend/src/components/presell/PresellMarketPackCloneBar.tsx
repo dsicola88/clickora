@@ -1,7 +1,10 @@
 import { toast } from "sonner";
+import { useAppLocale } from "@/i18n/AppLocaleProvider";
+import { fill } from "@/i18n";
 import { cn } from "@/lib/utils";
 import {
   PRESELL_EN_MARKET_PACKS,
+  enMarketPackNameKey,
   type PresellEnMarketPackId,
 } from "@/lib/presellEnMarketPacks";
 import type { PresellPageStyleId } from "@/lib/presellPageStyles";
@@ -25,10 +28,11 @@ type Props = {
 };
 
 /**
- * Aplica pack Tier-1 (país / disclosure / pele / fold) na ficha — sem reimportar HTML
- * e sem mexer no hop. Útil após «Duplicar» para clonar por mercado.
+ * Aplica pack Tier-1 na ficha — sem reimportar HTML e sem mexer no hop.
+ * Útil após «Duplicar» para clonar por mercado.
  */
 export function PresellMarketPackCloneBar({ activeCountry, onApply, className }: Props) {
+  const { t } = useAppLocale();
   const active = (activeCountry || "").trim().toUpperCase();
 
   return (
@@ -37,10 +41,11 @@ export function PresellMarketPackCloneBar({ activeCountry, onApply, className }:
       data-testid="presell-market-pack-clone"
     >
       <div className="space-y-0.5">
-        <p className="text-sm font-medium text-foreground">Aplicar pack de mercado</p>
+        <p className="text-sm font-medium text-foreground">
+          {t("pages.presells.mediaBuyer.packApplyLabel")}
+        </p>
         <p className="text-[11px] text-muted-foreground leading-relaxed">
-          Após duplicar, escolha o país: ajusta idioma, Consent, disclosure e pele sugerida. O
-          HTML e o rastreamento `/track/r/` mantêm-se.
+          {t("pages.presells.mediaBuyer.packApplyHint")}
         </p>
       </div>
       <div className="flex flex-wrap gap-1.5">
@@ -67,9 +72,12 @@ export function PresellMarketPackCloneBar({ activeCountry, onApply, className }:
                   importPresentation: pack.suggestedImportPresentation,
                   disclosure: pack.disclosure,
                 });
-                toast.success(`Pack ${pack.id} aplicado (guarde a página).`);
+                toast.success(
+                  fill(t("pages.presells.mediaBuyer.packApplied"), { pack: pack.id }),
+                );
               }}
               data-testid={`presell-market-pack-${pack.id as PresellEnMarketPackId}`}
+              title={t(enMarketPackNameKey(pack.id))}
             >
               {pack.id}
             </button>

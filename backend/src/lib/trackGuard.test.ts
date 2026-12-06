@@ -62,4 +62,14 @@ describe("sem tratamento diferenciado por User-Agent ou país", () => {
     assert.match(src, /guard\.reason === "bot_blocked"/);
     assert.equal(/pickRotatorDestination[\s\S]{0,400}device:\s*"bot"/.test(src), false);
   });
+
+  it("hop de oferta trata bot/UA vazio/proxy como report-only (igual ao rotador)", () => {
+    const src = read("controllers/track.controller.ts");
+    const hopIdx = src.indexOf("[track.redirect] sinal antifraude só em relatório");
+    const rotIdx = src.indexOf("[track.rotator] sinal antifraude só em relatório");
+    assert.ok(hopIdx > 0, "hop deve logar report-only");
+    assert.ok(rotIdx > hopIdx, "rotador mantém report-only depois do hop");
+    assert.match(src, /reason === "empty_user_agent"/);
+    assert.match(src, /reason === "proxy_blocked"/);
+  });
 });

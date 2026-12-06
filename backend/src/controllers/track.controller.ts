@@ -597,15 +597,32 @@ async function redirectToOffer(req: Request, res: Response) {
       ttclid,
       gad_source,
     });
-    if (!paidProxyBypass) {
+    /**
+     * Alinhado ao rotador: bot / UA vazio / proxy ficam só no relatório.
+     * Se o hop for colado por engano como Final URL, AdsBot e humanos veem o mesmo 302
+     * (sem HTML «Informação» diferente — sem padrão de cloaking).
+     */
+    const reportOnly =
+      guard.reason === "bot_blocked" ||
+      guard.reason === "empty_user_agent" ||
+      guard.reason === "proxy_blocked";
+    if (!paidProxyBypass && !reportOnly) {
       console.warn("[track.redirect] bloqueado sem oferta", { presellId, reason: guard.reason, ip });
       return sendSafeVisitorPage(res, page.settings);
     }
-    console.info("[track.redirect] proxy bypass com click-id pago", {
-      presellId,
-      reason: guard.reason,
-      ip,
-    });
+    if (reportOnly) {
+      console.info("[track.redirect] sinal antifraude só em relatório", {
+        presellId,
+        reason: guard.reason,
+        ip,
+      });
+    } else {
+      console.info("[track.redirect] proxy bypass com click-id pago", {
+        presellId,
+        reason: guard.reason,
+        ip,
+      });
+    }
   }
   const { device, botMeta } = deviceAndBotMeta(userAgent, { headers: req.headers as Record<string, string | string[] | undefined>, ip });
 

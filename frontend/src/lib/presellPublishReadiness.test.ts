@@ -31,7 +31,9 @@ describe("buildPublishReadinessFromPresell", () => {
       publicUrl: "https://offer.example/",
     });
     expect(items.find((i) => i.id === "ads_disclosure")?.ok).toBe(false);
+    expect(items.find((i) => i.id === "ads_disclosure")?.soft).toBe(true);
     expect(items.find((i) => i.id === "ads_market")?.ok).toBe(false);
+    expect(items.find((i) => i.id === "ads_fold")?.soft).toBe(true);
     expect(publishBlockedByReadiness(items)).toBeNull();
   });
 

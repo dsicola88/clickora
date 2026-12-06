@@ -136,6 +136,7 @@ export function PresellAdsCompliancePanel({
   const [disapprovalHints, setDisapprovalHints] = useState<
     Array<{ code: string; title: string; steps: string[] }>
   >([]);
+  const [lastRotatorUrl, setLastRotatorUrl] = useState<string | null>(null);
 
   const tenantKey = tenantQueryKey(user);
   const queryKey = ["presell-compliance", tenantKey, presellId] as const;
@@ -295,6 +296,7 @@ export function PresellAdsCompliancePanel({
       };
     },
     onSuccess: (body) => {
+      setLastRotatorUrl(body.rotator_url || null);
       if (body.rotator_url) {
         toast.success(
           fill(t("pages.presells.compliance.packReady"), { source: body.source }),
@@ -469,6 +471,41 @@ export function PresellAdsCompliancePanel({
               : t("pages.presells.compliance.quotaOff"),
           })}
         </p>
+      ) : null}
+
+      {lastRotatorUrl ? (
+        <div
+          className="space-y-2 rounded-md border border-primary/25 bg-primary/[0.04] px-3 py-2.5"
+          data-testid="presell-pack-rotator-url"
+        >
+          <p className="text-xs font-medium text-foreground">
+            {t("pages.presells.mediaBuyer.rotatorUrlLabel")}
+          </p>
+          <p className="text-[11px] text-muted-foreground leading-relaxed">
+            {t("pages.presells.mediaBuyer.rotatorUrlHint")}
+          </p>
+          <div className="flex flex-wrap items-center gap-2">
+            <code className="min-w-0 flex-1 truncate rounded border border-border/60 bg-background px-2 py-1 text-[11px]">
+              {lastRotatorUrl}
+            </code>
+            <Button
+              type="button"
+              variant="outline"
+              size="sm"
+              className="h-7 shrink-0 text-xs"
+              onClick={async () => {
+                try {
+                  await navigator.clipboard.writeText(lastRotatorUrl);
+                  toast.success(t("pages.presells.mediaBuyer.rotatorUrlCopied"));
+                } catch {
+                  toast.error(lastRotatorUrl);
+                }
+              }}
+            >
+              {t("pages.presells.mediaBuyer.rotatorUrlCopy")}
+            </Button>
+          </div>
+        </div>
       ) : null}
 
       <div

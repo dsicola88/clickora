@@ -13,10 +13,11 @@ export function effectiveAutoBlacklistThreshold(raw: number): number {
  *
  * Por defeito / compliance Ads: **nenhum** — blacklist, whitelist, bot, proxy,
  * rate-limit e UA vazio NÃO alteram o HTML da Final URL.
- * Antifraude continua no hop `/track/r/` e no pixel (403 / sem clique).
+ * No hop `/track/r/` e no rotador, bot / UA vazio / proxy são **report-only**
+ * (302 igual para AdsBot e humanos; o sinal fica nos relatórios).
+ * Blacklist/whitelist duras e owner sem acesso ainda podem 403 no hop.
  *
- * Sem cloak geo nem página segura na landing, e sem exceção por User-Agent:
- * AdsBot, Googlebot e humanos recebem exactamente o mesmo HTML e o mesmo tratamento no hop.
+ * Sem cloak geo nem página segura na landing, e sem HTML diferente por User-Agent.
  */
 export function isIntentionalPublicPageCloakReason(_reason: string): boolean {
   return false;

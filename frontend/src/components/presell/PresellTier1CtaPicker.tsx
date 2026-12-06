@@ -9,6 +9,7 @@ import {
 } from "@/components/ui/select";
 import { listBridgeCtaLabelOptions } from "@/lib/presellCtaLabel";
 import { isKnownTier1CatalogCta, listAllTier1CatalogCtaLabels } from "@/lib/presellTier1LocaleCopy";
+import { useAppLocale } from "@/i18n/AppLocaleProvider";
 import { cn } from "@/lib/utils";
 
 const AUTO = "__auto__";
@@ -33,6 +34,7 @@ export function PresellTier1CtaPicker({
   className,
   idPrefix = "tier1-cta",
 }: Props) {
+  const { t } = useAppLocale();
   const bridge = listBridgeCtaLabelOptions(language);
   const catalog = listAllTier1CatalogCtaLabels();
   const options = Array.from(new Set([...bridge, ...catalog]));
@@ -44,10 +46,9 @@ export function PresellTier1CtaPicker({
   return (
     <div className={cn("space-y-2", className)} data-testid="presell-tier1-cta-picker">
       <div className="space-y-1">
-        <Label htmlFor={`${idPrefix}-select`}>Texto do CTA (biblioteca)</Label>
+        <Label htmlFor={`${idPrefix}-select`}>{t("pages.presells.mediaBuyer.ctaLibraryLabel")}</Label>
         <p className="text-[11px] text-muted-foreground leading-relaxed">
-          CTAs transparentes («site oficial»). Vazio = auto por idioma/estilo. Não muda o destino
-          rastreado.
+          {t("pages.presells.mediaBuyer.ctaLibraryHint")}
         </p>
       </div>
       <Select
@@ -59,16 +60,16 @@ export function PresellTier1CtaPicker({
         }}
       >
         <SelectTrigger id={`${idPrefix}-select`}>
-          <SelectValue placeholder="Auto (idioma / estilo)" />
+          <SelectValue placeholder={t("pages.presells.mediaBuyer.ctaLibraryAuto")} />
         </SelectTrigger>
         <SelectContent>
-          <SelectItem value={AUTO}>Auto (idioma / estilo)</SelectItem>
+          <SelectItem value={AUTO}>{t("pages.presells.mediaBuyer.ctaLibraryAuto")}</SelectItem>
           {options.map((label) => (
             <SelectItem key={label} value={label}>
               {label}
             </SelectItem>
           ))}
-          <SelectItem value={CUSTOM}>Personalizado…</SelectItem>
+          <SelectItem value={CUSTOM}>{t("pages.presells.mediaBuyer.ctaLibraryCustom")}</SelectItem>
         </SelectContent>
       </Select>
       {selectValue === CUSTOM ? (

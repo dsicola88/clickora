@@ -192,8 +192,9 @@ const VOLUUM_STYLE_TRACKING_KEYS = [
 
 /**
  * `to` = hoplink completo (já com sub1–3 da landing e parâmetros do gate, se aplicável).
- * Os UTMs/IDs na query do `/track/r/` são para o relatório dclickora; não duplicar no hoplink
- * excepto quando fundidos explicitamente (subs em mergePathSubsIntoAffiliateUrl).
+ * A query do `/track/r/` também leva gclid/UTMs para o relatório; o backend pode
+ * reencaminhar um subconjunto desses IDs/UTMs para o hoplink (`forwardAdQueryToUrl`)
+ * para atribuição na rede — além dos subs fundidos em mergePathSubsIntoAffiliateUrl.
  */
 function makeTrackClickUrl(
   apiBase: string,
@@ -1067,6 +1068,9 @@ export default function PublicPresell({ ownerPreview = false, presellId }: Publi
     return makeTrackClickUrl(apiBase, page.id, dest, search);
   }, [apiBase, page?.id, page?.type, affiliateLink, search, fieldGate.params, settings.offerQueryForwardAllowlist]);
 
+  /** Sem hoplink válido o CTA não deve navegar para a própria lander (`href=""`). */
+  const ctaInteractive = ctaEnabled && Boolean(href);
+
   const segmentationCopy = useMemo(
     () => resolveSegmentationCopy(settings, uiLang || page?.language),
     [settings, uiLang, page?.language],
@@ -1513,7 +1517,7 @@ export default function PublicPresell({ ownerPreview = false, presellId }: Publi
             type={page.type}
             ctaText={ctaText}
             href={href}
-            ctaEnabled={ctaEnabled}
+            ctaEnabled={ctaInteractive}
             ratingValue={ratingFromSource ? ratingValue : ""}
             ratingStars={ratingFromSource ? ratingStars : 0}
             productLabel={productNameLabel || title}
@@ -1544,7 +1548,7 @@ export default function PublicPresell({ ownerPreview = false, presellId }: Publi
                 )}
               >
                 <div className="mx-auto flex max-w-3xl justify-center">
-                  <PresellCta href={href} disabled={!ctaEnabled} surface={pageChrome.ctaSurface}>
+                  <PresellCta href={href} disabled={!ctaInteractive} surface={pageChrome.ctaSurface}>
                     {ctaText}
                   </PresellCta>
                 </div>
@@ -1721,7 +1725,7 @@ export default function PublicPresell({ ownerPreview = false, presellId }: Publi
           type={page.type}
           ctaText={ctaText}
           href={href}
-          ctaEnabled={ctaEnabled}
+          ctaEnabled={ctaInteractive}
           ratingValue={ratingValue}
           ratingStars={ratingStars}
           productLabel={productNameLabel || title}
@@ -1782,7 +1786,7 @@ export default function PublicPresell({ ownerPreview = false, presellId }: Publi
               )}
             >
               <div className="mx-auto flex max-w-3xl justify-center">
-                <PresellCta href={href} disabled={!ctaEnabled} surface={pageChrome.ctaSurface}>
+                <PresellCta href={href} disabled={!ctaInteractive} surface={pageChrome.ctaSurface}>
                   {ctaText}
                 </PresellCta>
               </div>
@@ -1810,7 +1814,7 @@ export default function PublicPresell({ ownerPreview = false, presellId }: Publi
                   href={href}
                   className={cn(
                     "shrink-0 rounded border border-amber-400/90 px-2 sm:px-3 py-3.5 sm:py-1.5 max-w-[min(11rem,42vw)] sm:max-w-[13rem] md:max-w-none truncate text-[10px] sm:text-xs font-bold uppercase tracking-wide text-amber-400 hover:bg-amber-400/10 transition-colors",
-                    !ctaEnabled && "pointer-events-none opacity-50",
+                    !ctaInteractive && "pointer-events-none opacity-50",
                   )}
                 >
                   {ctaText}
@@ -1896,7 +1900,7 @@ export default function PublicPresell({ ownerPreview = false, presellId }: Publi
                       </p>
                     ) : null}
                     <div className="pt-1">
-                      <PresellCta href={href} disabled={!ctaEnabled} surface="dark" stretch>
+                      <PresellCta href={href} disabled={!ctaInteractive} surface="dark" stretch>
                         {ctaText}
                       </PresellCta>
                     </div>
@@ -1948,7 +1952,7 @@ export default function PublicPresell({ ownerPreview = false, presellId }: Publi
                   href={href}
                   className={cn(
                     "shrink-0 rounded-lg bg-teal-500 px-2 sm:px-3 py-3.5 sm:py-1.5 max-w-[min(11rem,42vw)] sm:max-w-[13rem] md:max-w-none truncate text-[10px] sm:text-xs font-bold text-white shadow-md hover:bg-teal-500 hover:brightness-110 transition-[filter]",
-                    !ctaEnabled && "pointer-events-none opacity-50",
+                    !ctaInteractive && "pointer-events-none opacity-50",
                   )}
                 >
                   {ctaText}
@@ -2034,7 +2038,7 @@ export default function PublicPresell({ ownerPreview = false, presellId }: Publi
                       </p>
                     ) : null}
                     <div className="pt-1">
-                      <PresellCta href={href} disabled={!ctaEnabled} surface="tintHero" stretch>
+                      <PresellCta href={href} disabled={!ctaInteractive} surface="tintHero" stretch>
                         {ctaText}
                       </PresellCta>
                     </div>
@@ -2086,7 +2090,7 @@ export default function PublicPresell({ ownerPreview = false, presellId }: Publi
                   href={href}
                   className={cn(
                     "inline-flex min-h-11 shrink-0 items-center gap-2 rounded-md bg-orange-500 px-3 py-2 text-xs font-bold text-white shadow-md sm:px-4 sm:text-sm",
-                    !ctaEnabled && "pointer-events-none opacity-50",
+                    !ctaInteractive && "pointer-events-none opacity-50",
                   )}
                 >
                   {ctaText}
@@ -2226,13 +2230,13 @@ export default function PublicPresell({ ownerPreview = false, presellId }: Publi
                     />
                   </div>
                 ) : null}
-                <PresellCta href={href} disabled={!ctaEnabled} surface="dark">
+                <PresellCta href={href} disabled={!ctaInteractive} surface="dark">
                   {ctaText}
                 </PresellCta>
               </>
             ) : (
               <>
-                <PresellCta href={href} disabled={!ctaEnabled} surface={pageChrome.ctaSurface}>
+                <PresellCta href={href} disabled={!ctaInteractive} surface={pageChrome.ctaSurface}>
                   {ctaText}
                 </PresellCta>
                 {showVideo ? (
@@ -2326,7 +2330,7 @@ export default function PublicPresell({ ownerPreview = false, presellId }: Publi
               </ul>
             ) : null}
             <div className="mt-8 max-w-xs">
-              <PresellCta href={href} disabled={!ctaEnabled} surface="commerce">
+              <PresellCta href={href} disabled={!ctaInteractive} surface="commerce">
                 {ctaText}
               </PresellCta>
             </div>
@@ -2336,7 +2340,7 @@ export default function PublicPresell({ ownerPreview = false, presellId }: Publi
 
       {useHealthArticleBody ? (
         <div className="border-t border-slate-200 bg-white">
-          <PresellHealthArticle article={healthArticle} href={href} ctaEnabled={ctaEnabled} />
+          <PresellHealthArticle article={healthArticle} href={href} ctaEnabled={ctaInteractive} />
         </div>
       ) : null}
 
@@ -2372,7 +2376,7 @@ export default function PublicPresell({ ownerPreview = false, presellId }: Publi
                   <div className="flex flex-col items-center gap-4 sm:gap-5 max-w-lg mx-auto text-center">
                     <PresellCta
                       href={href}
-                      disabled={!ctaEnabled}
+                      disabled={!ctaInteractive}
                       surface={storefrontLayout ? "commerce" : pageChrome.ctaSurface}
                     >
                       {ctaText}
@@ -2406,7 +2410,7 @@ export default function PublicPresell({ ownerPreview = false, presellId }: Publi
           >
             <PresellCta
               href={href}
-              disabled={!ctaEnabled}
+              disabled={!ctaInteractive}
               surface={storefrontLayout ? "commerce" : pageChrome.ctaSurface}
             >
               {ctaText}
