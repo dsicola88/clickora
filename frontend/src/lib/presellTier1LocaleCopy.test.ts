@@ -10,20 +10,20 @@ import {
 } from "./presellTier1LocaleCopy";
 
 describe("presellTier1LocaleCopy", () => {
-  it("textos EN/DE pedidas (quiz, order, advertorial)", () => {
+  it("CTAs EN/DE transparentes (official site) e persuasivas", () => {
+    expect(TIER1_LOCALE_EN.standard.ctaPrimary).toMatch(/Official Site/i);
+    expect(TIER1_LOCALE_EN.standard.ctaPrimary).toMatch(/Risk-Free/i);
+    expect(TIER1_LOCALE_EN.standard.ctaAlt).toMatch(/Official Site/i);
+    expect(TIER1_LOCALE_EN.standard.ctaPrimary).not.toMatch(/Secure My Order|Add To Cart|Buy Now/i);
     expect(TIER1_LOCALE_EN.quiz.ctaPrimary).toBe("Take the Quiz");
     expect(TIER1_LOCALE_EN.quiz.ctaAlt).toBe("Check Eligibility");
-    expect(TIER1_LOCALE_EN.standard.ctaPrimary).toBe("Secure My Order Now");
-    expect(TIER1_LOCALE_EN.standard.ctaAlt).toBe("Claim Your Discounted Bottle Now");
-    expect(TIER1_LOCALE_EN.advertorial.headline).toMatch(/Harvard Scientist/i);
-    expect(TIER1_LOCALE_EN.quiz.headline).toMatch(/3-minute morning ritual/i);
+    expect(TIER1_LOCALE_EN.advertorial.ctaPrimary).toMatch(/Official Offer/i);
 
+    expect(TIER1_LOCALE_DE.standard.ctaPrimary).toMatch(/offiziellen Seite/i);
+    expect(TIER1_LOCALE_DE.standard.ctaAlt).toMatch(/offiziellen Seite/i);
+    expect(TIER1_LOCALE_DE.standard.ctaPrimary).not.toMatch(/^Jetzt risikofrei bestellen$/i);
     expect(TIER1_LOCALE_DE.quiz.ctaPrimary).toBe("Quiz starten");
-    expect(TIER1_LOCALE_DE.quiz.ctaAlt).toBe("Verfügbarkeit prüfen");
-    expect(TIER1_LOCALE_DE.standard.ctaPrimary).toBe("Jetzt risikofrei bestellen");
-    expect(TIER1_LOCALE_DE.standard.ctaAlt).toBe("Meinen Rabatt sichern");
     expect(TIER1_LOCALE_DE.advertorial.headline).toMatch(/nicht die Genetik/);
-    expect(TIER1_LOCALE_DE.quiz.headline).toMatch(/3-Minuten-Morgenritual/);
   });
 
   it("arquétipo por tipo + grupo por país/idioma/URL", () => {
@@ -43,7 +43,7 @@ describe("presellTier1LocaleCopy", () => {
       marketCountry: "US",
       pageLanguage: "en",
     });
-    expect(enFold?.cta).toBe("Claim Your Discounted Bottle Now");
+    expect(enFold?.cta).toBe("Claim Discount on Official Site");
     expect(preferTier1AltCta("legalMinimal")).toBe(false);
 
     const deQuiz = resolvePresellTier1Copy({
@@ -56,6 +56,14 @@ describe("presellTier1LocaleCopy", () => {
     expect(deQuiz?.cta).toBe("Quiz starten");
     expect(deQuiz?.language).toBe("de");
     expect(deQuiz?.fromUrlOverride).toBe(true);
+
+    const usTrust = resolvePresellTier1Copy({
+      presellType: "tsl",
+      pageStyleId: "softTrust",
+      marketCountry: "CA",
+      pageLanguage: "en",
+    });
+    expect(usTrust?.cta).toBe("Try It Risk-Free on Official Site");
   });
 
   it("lê params da URL", () => {

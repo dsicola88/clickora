@@ -1,5 +1,6 @@
 /**
  * Copy dinâmica Tier-1 (US/CA/AU + DE/CH) por arquétipo de presell.
+ * CTAs: persuasivas + transparentes (afiliado → site oficial) — sem fingir carrinho/loja.
  * Ortogonal a pageStyle / importPresentation — não altera hop `/track/r/` nem HTML da Final URL.
  * Override: settings da presell + `?lang=` / `?country=` (preview; sem cloaking por UA).
  */
@@ -14,9 +15,9 @@ export type PresellTier1LocaleGroup = "EN" | "DE";
 export type PresellTier1Archetype = "standard" | "quiz" | "advertorial";
 
 export type PresellTier1ArchetypeCopy = {
-  /** CTA principal (tom confiança / risk-free). */
+  /** CTA confiança / risk-free (mercados frios ou estilos legais). */
   ctaPrimary: string;
-  /** CTA alternativa (urgência / desconto). */
+  /** CTA urgência / desconto (folds, commerce, dark). */
   ctaAlt: string;
   /** Headline sugerida para o arquétipo. */
   headline: string;
@@ -32,14 +33,17 @@ export type PresellTier1LocaleBundle = {
   advertorial: PresellTier1ArchetypeCopy;
 };
 
-/** EN — US / CA / AU (e UK/NL como lane EN). CTAs diretas + risk-free + urgência. */
+/**
+ * EN — US / CA / AU (UK/NL lane EN).
+ * Comprador: espera urgência + garantia, mas sabe que vai à loja oficial (FTC/ACCC).
+ */
 export const TIER1_LOCALE_EN: PresellTier1LocaleBundle = {
   group: "EN",
   language: "en",
   htmlLang: "en",
   standard: {
-    ctaPrimary: "Secure My Order Now",
-    ctaAlt: "Claim Your Discounted Bottle Now",
+    ctaPrimary: "Try It Risk-Free on Official Site",
+    ctaAlt: "Claim Discount on Official Site",
     headline: "Discover the proven formula trusted by thousands of customers.",
   },
   quiz: {
@@ -48,20 +52,23 @@ export const TIER1_LOCALE_EN: PresellTier1LocaleBundle = {
     headline: "Discover the 3-minute morning ritual that melts stubborn fat naturally.",
   },
   advertorial: {
-    ctaPrimary: "Secure My Order Now",
-    ctaAlt: "Claim Your Discounted Bottle Now",
+    ctaPrimary: "Continue to Official Offer",
+    ctaAlt: "See Discounted Bottle — Official Site",
     headline: "Harvard Scientist Explains The Real Reason Behind Hair Loss (It’s Not Genetics).",
   },
 };
 
-/** DE — DE / CH. Tom formal, analítico, credibilidade. */
+/**
+ * DE — DE / CH.
+ * Comprador DACH: formal, transparente («offizielle Seite»), menos hype de checkout falso.
+ */
 export const TIER1_LOCALE_DE: PresellTier1LocaleBundle = {
   group: "DE",
   language: "de",
   htmlLang: "de",
   standard: {
-    ctaPrimary: "Jetzt risikofrei bestellen",
-    ctaAlt: "Meinen Rabatt sichern",
+    ctaPrimary: "Jetzt risikofrei zur offiziellen Seite",
+    ctaAlt: "Rabatt auf der offiziellen Seite sichern",
     headline: "Entdecken Sie die bewährte Formel, der Tausende Kunden vertrauen.",
   },
   quiz: {
@@ -70,8 +77,8 @@ export const TIER1_LOCALE_DE: PresellTier1LocaleBundle = {
     headline: "Entdecken Sie das 3-Minuten-Morgenritual, das hartnäckiges Fett auf natürliche Weise schmelzen lässt.",
   },
   advertorial: {
-    ctaPrimary: "Jetzt risikofrei bestellen",
-    ctaAlt: "Meinen Rabatt sichern",
+    ctaPrimary: "Zum offiziellen Angebot",
+    ctaAlt: "Rabatt auf Herstellerseite ansehen",
     headline:
       "Forscher erklären den wahren Grund für Haarausfall (Es ist nicht die Genetik).",
   },

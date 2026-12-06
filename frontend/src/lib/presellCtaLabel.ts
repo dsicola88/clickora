@@ -19,26 +19,34 @@ export function normalizeCtaLabel(raw: string): string {
     .join(" ");
 }
 
+/**
+ * Defaults seguros: hop afiliado → site oficial (não «comprar aqui»).
+ * EN/DE alinhados a Tier-1 persuasivo + transparente.
+ */
 const DEFAULT_CTA: Record<string, string> = {
-  en: "See the Offer",
+  en: "Try It Risk-Free on Official Site",
   pt: "Visitar o Site Oficial",
   es: "Visitar el Sitio Oficial",
   fr: "Visiter le Site Officiel",
-  de: "Zur Offiziellen Website",
+  de: "Jetzt risikofrei zur offiziellen Seite",
   it: "Visita il Sito Ufficiale",
 };
 
-/** CTA bridge EN — linguagem de afiliado, não de carrinho da loja. */
+/** CTAs bridge EN auditadas (comprador US/CA/AU). */
 export const EN_BRIDGE_CTA_LABELS = [
-  "See the Offer",
-  "Continue to Official Site",
-  "Check Availability",
-  "Try It Risk-Free",
-  "See Official Website",
+  "Try It Risk-Free on Official Site",
+  "Continue to Official Offer",
+  "Claim Discount on Official Site",
+  "Check Official Availability",
+  "See Official Offer Now",
 ] as const;
 
 const CART_OR_CHECKOUT_RE =
   /\b(add\s*to\s*(cart|bag|basket)|checkout|view\s*cart|go\s*to\s*cart|proceed\s*to\s*checkout|comprar\s*agora|adicionar\s*ao\s*carrinho|finalizar\s*compra|ir\s*para\s*o\s*carrinho)\b/i;
+
+/** Finge que a presell é a loja (FTC/ACCC/UWG — inadequado no hop). */
+const MERCHANT_IMPERSONATION_RE =
+  /\b(secure\s+my\s+order|place\s+(my\s+)?order|complete\s+(my\s+)?(order|purchase)|buy\s+now|order\s+now|shop\s+now|purchase\s+now|jetzt\s+bestellen|jetzt\s+kaufen|warenkorb|in\s+den\s+warenkorb)\b/i;
 
 const PT_CTA_LEAK_RE =
   /\b(visitar\s+o\s+site|site\s+oficial|ver\s+oferta|comprar\s+agora|adicionar|carrinho|saiba\s+mais|clique\s+aqui|garantir\s+desconto)\b/i;
@@ -48,21 +56,31 @@ export function isCartOrCheckoutCtaLabel(raw: string | null | undefined): boolea
   return CART_OR_CHECKOUT_RE.test((raw || "").trim());
 }
 
+/** Detecta CTA que implica compra nesta página (não no site oficial). */
+export function isMerchantImpersonationCtaLabel(raw: string | null | undefined): boolean {
+  return MERCHANT_IMPERSONATION_RE.test((raw || "").trim());
+}
+
 /** Detecta fuga de copy PT numa página EN. */
 export function looksLikePortugueseCtaLeak(raw: string | null | undefined): boolean {
   return PT_CTA_LEAK_RE.test((raw || "").trim());
 }
 
-/** CTA quando a presell não define `ctaText` — segue o idioma da página (mercados US/CA/AU/UK → inglês). */
+/** CTA quando a presell não define `ctaText` — segue o idioma da página. */
 export function defaultPresellCtaLabel(language: string | null | undefined): string {
   const base = (language || "").trim().toLowerCase().split(/[-_]/)[0];
   return DEFAULT_CTA[base] ?? DEFAULT_CTA.en;
 }
 
+function needsBridgeRewrite(normalized: string, langBase: string, bridge: boolean): boolean {
+  if (langBase === "en" && looksLikePortugueseCtaLeak(normalized)) return true;
+  if (!bridge) return false;
+  return isCartOrCheckoutCtaLabel(normalized) || isMerchantImpersonationCtaLabel(normalized);
+}
+
 /**
- * CTA pública para bridge / 1ª dobra: público EN/DE deve ver termos profissionais de afiliado,
- * não «Add To Cart» (parece loja) nem copy PT colada no import.
- * `preferred` = CTA Tier-1 (tipo × mercado × estilo) quando o raw é fraco/carrinho.
+ * CTA pública para bridge / 1ª dobra: persuasiva + transparente (official site),
+ * nunca carrinho / «Secure My Order» na hop de afiliado.
  */
 export function resolvePublicBridgeCtaLabel(
   raw: string | null | undefined,
@@ -78,11 +96,7 @@ export function resolvePublicBridgeCtaLabel(
     return preferred || defaultPresellCtaLabel(language);
   }
 
-  if (langBase === "en") {
-    if (looksLikePortugueseCtaLeak(normalized) || (bridge && isCartOrCheckoutCtaLabel(normalized))) {
-      return preferred || DEFAULT_CTA.en;
-    }
-  } else if (bridge && isCartOrCheckoutCtaLabel(normalized)) {
+  if (needsBridgeRewrite(normalized, langBase, bridge)) {
     return preferred || defaultPresellCtaLabel(language);
   }
 

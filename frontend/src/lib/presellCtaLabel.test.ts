@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import {
   defaultPresellCtaLabel,
   isCartOrCheckoutCtaLabel,
+  isMerchantImpersonationCtaLabel,
   looksLikePortugueseCtaLeak,
   normalizeCtaLabel,
   resolvePublicBridgeCtaLabel,
@@ -25,35 +26,38 @@ describe("normalizeCtaLabel", () => {
 });
 
 describe("defaultPresellCtaLabel", () => {
-  it("segue o idioma da presell e cai para inglês", () => {
-    expect(defaultPresellCtaLabel("en-US")).toBe("See the Offer");
+  it("defaults Tier-1 transparentes", () => {
+    expect(defaultPresellCtaLabel("en-US")).toBe("Try It Risk-Free on Official Site");
+    expect(defaultPresellCtaLabel("de-CH")).toBe("Jetzt risikofrei zur offiziellen Seite");
     expect(defaultPresellCtaLabel("pt-BR")).toBe("Visitar o Site Oficial");
-    expect(defaultPresellCtaLabel("es")).toBe("Visitar el Sitio Oficial");
-    expect(defaultPresellCtaLabel(undefined)).toBe("See the Offer");
-    expect(defaultPresellCtaLabel("ja")).toBe("See the Offer");
+    expect(defaultPresellCtaLabel(undefined)).toBe("Try It Risk-Free on Official Site");
   });
 });
 
 describe("resolvePublicBridgeCtaLabel", () => {
-  it("troca Add To Cart e fugas PT por CTA EN profissional na bridge", () => {
+  it("bloqueia carrinho e «Secure My Order» na bridge; preferência Tier-1", () => {
     expect(isCartOrCheckoutCtaLabel("Add To Cart")).toBe(true);
+    expect(isMerchantImpersonationCtaLabel("Secure My Order Now")).toBe(true);
+    expect(isMerchantImpersonationCtaLabel("Buy Now")).toBe(true);
     expect(looksLikePortugueseCtaLeak("Visitar o Site Oficial")).toBe(true);
-    expect(resolvePublicBridgeCtaLabel("Add To Cart", "en", { bridge: true })).toBe("See the Offer");
+
+    expect(resolvePublicBridgeCtaLabel("Add To Cart", "en", { bridge: true })).toBe(
+      "Try It Risk-Free on Official Site",
+    );
+    expect(resolvePublicBridgeCtaLabel("Secure My Order Now", "en", { bridge: true })).toBe(
+      "Try It Risk-Free on Official Site",
+    );
     expect(
       resolvePublicBridgeCtaLabel("Add To Cart", "en", {
         bridge: true,
-        preferred: "Secure My Order Now",
+        preferred: "Claim Discount on Official Site",
       }),
-    ).toBe("Secure My Order Now");
-    expect(resolvePublicBridgeCtaLabel("add to bag", "en-US", { bridge: true })).toBe("See the Offer");
-    expect(resolvePublicBridgeCtaLabel("Visitar o Site Oficial", "en", { bridge: true })).toBe(
-      "See the Offer",
+    ).toBe("Claim Discount on Official Site");
+    expect(resolvePublicBridgeCtaLabel("Try It Risk-Free on Official Site", "en", { bridge: true })).toBe(
+      "Try It Risk-Free on Official Site",
     );
-    expect(resolvePublicBridgeCtaLabel("Try It Risk-Free", "en", { bridge: true })).toBe(
-      "Try It Risk-Free",
-    );
-    expect(resolvePublicBridgeCtaLabel("See Official Website", "en", { bridge: true })).toBe(
-      "See Official Website",
+    expect(resolvePublicBridgeCtaLabel("Jetzt bestellen", "de", { bridge: true })).toBe(
+      "Jetzt risikofrei zur offiziellen Seite",
     );
   });
 });

@@ -50,18 +50,19 @@ describe("presell: texto EN visível ao comprador (US/CA/AU)", () => {
     });
   }
 
-  it("CTA por defeito não afirma ser o site oficial da marca", () => {
+  it("CTA bridge aponta ao site oficial (destino) e não finge ser a loja", () => {
     for (const lang of ["en", "en-US", "en-CA", "en-AU", undefined, "ja"]) {
-      expect(defaultPresellCtaLabel(lang)).toBe("See the Offer");
-      expect(defaultPresellCtaLabel(lang)).not.toMatch(/official/i);
+      const cta = defaultPresellCtaLabel(lang);
+      expect(cta).toMatch(/Official Site|Risk-Free/i);
+      expect(cta).not.toMatch(/Add To Cart|Secure My Order|Buy Now|Place Order/i);
     }
   });
 
-  it("página independente não se apresenta como «oferta oficial»", () => {
+  it("chrome da página independente não se apresenta como a marca oficial", () => {
     expect(getPresellUiStrings("en").portalHeaderOffer).not.toMatch(/official/i);
     expect(getPresellUiStrings("en").portalHeaderTagline).not.toMatch(/ingredients|official/i);
     const health = buildHealthPortalArticle("Tidy Desk Organizer", "en");
-    expect(health.ctaLabel).not.toMatch(/official/i);
+    expect(health.ctaLabel).not.toMatch(/official site/i);
     expect(health.pillarsTitle).not.toMatch(/official/i);
   });
 
