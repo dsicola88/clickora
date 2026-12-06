@@ -244,6 +244,23 @@ export const APP_NAV_ITEMS: AppNavItem[] = [
     ],
   },
   {
+    titleKey: "microsoftAds",
+    url: "/integracoes/microsoft-ads",
+    icon: LineChart,
+    group: "configuracao",
+    sidebar: false,
+    keywords: [
+      "bing",
+      "microsoft",
+      "msclkid",
+      "microsoft ads",
+      "conversões offline",
+      "conversoes offline",
+      "vendas microsoft",
+      "uet",
+    ],
+  },
+  {
     titleKey: "automizer",
     url: "/integracoes/automizer",
     icon: Zap,

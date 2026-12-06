@@ -10,6 +10,7 @@ export const integrationsRouter = Router();
 integrationsRouter.get("/affiliate-webhook", integrationsController.affiliateWebhook);
 integrationsRouter.post("/affiliate-webhook", integrationsController.affiliateWebhook);
 integrationsRouter.get("/google-ads/oauth/callback", integrationsController.googleAdsOAuthCallback);
+integrationsRouter.get("/microsoft-ads/oauth/callback", integrationsController.microsoftAdsOAuthCallback);
 
 const authed = Router();
 authed.use(authenticate, tenantIsolation, requireActiveSubscription);
@@ -19,6 +20,13 @@ authed.get("/google-ads/accounts", integrationsController.listGoogleAdsAccounts)
 authed.patch("/google-ads", requireWorkspaceIntegrationsWrite, integrationsController.patchGoogleAdsSettings);
 authed.post("/google-ads/oauth/begin", requireWorkspaceIntegrationsWrite, integrationsController.beginGoogleAdsOAuth);
 authed.post("/google-ads/bootstrap", requireWorkspaceIntegrationsWrite, integrationsController.bootstrapGoogleAds);
+authed.get("/microsoft-ads", integrationsController.getMicrosoftAdsSettings);
+authed.patch("/microsoft-ads", requireWorkspaceIntegrationsWrite, integrationsController.patchMicrosoftAdsSettings);
+authed.post(
+  "/microsoft-ads/oauth/begin",
+  requireWorkspaceIntegrationsWrite,
+  integrationsController.beginMicrosoftAdsOAuth,
+);
 authed.get("/meta-capi", integrationsController.getMetaCapiSettings);
 authed.patch("/meta-capi", requireWorkspaceIntegrationsWrite, integrationsController.patchMetaCapiSettings);
 authed.get("/tiktok-events", integrationsController.getTiktokEventsSettings);

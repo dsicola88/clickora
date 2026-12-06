@@ -172,6 +172,41 @@ export const integrationsService = {
     }>("/integrations/google-ads", body);
   },
 
+  async getMicrosoftAdsSettings() {
+    return apiClient.get<{
+      microsoft_ads_enabled: boolean;
+      microsoft_ads_account_id: string;
+      microsoft_ads_customer_id: string;
+      microsoft_ads_conversion_name: string;
+      has_refresh_token: boolean;
+      api_env_configured: boolean;
+      can_upload: boolean;
+    }>("/integrations/microsoft-ads");
+  },
+
+  async beginMicrosoftAdsOAuth() {
+    return apiClient.post<{ authorize_url: string }>("/integrations/microsoft-ads/oauth/begin");
+  },
+
+  async patchMicrosoftAdsSettings(body: {
+    microsoft_ads_enabled?: boolean;
+    microsoft_ads_account_id?: string;
+    microsoft_ads_customer_id?: string;
+    microsoft_ads_conversion_name?: string;
+    clear_microsoft_ads_refresh_token?: boolean;
+  }) {
+    return apiClient.patch<{
+      ok: boolean;
+      microsoft_ads_enabled: boolean;
+      microsoft_ads_account_id: string;
+      microsoft_ads_customer_id: string;
+      microsoft_ads_conversion_name: string;
+      has_refresh_token: boolean;
+      api_env_configured: boolean;
+      can_upload: boolean;
+    }>("/integrations/microsoft-ads", body);
+  },
+
   async getMetaCapiSettings() {
     return apiClient.get<{
       meta_capi_enabled: boolean;

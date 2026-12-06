@@ -180,6 +180,15 @@ model User {
   googleAdsConversionActionId String? @map("google_ads_conversion_action_id")
   /** Conta gestora (MCC) se aplicável, só dígitos. */
   googleAdsLoginCustomerId   String?  @map("google_ads_login_customer_id")
+  /** OAuth refresh token Microsoft Advertising (Bing Ads). */
+  microsoftAdsRefreshToken String? @map("microsoft_ads_refresh_token") @db.Text
+  microsoftAdsEnabled Boolean @default(false) @map("microsoft_ads_enabled")
+  /** Account ID (CustomerAccountId) — só dígitos. */
+  microsoftAdsAccountId String? @map("microsoft_ads_account_id")
+  /** Customer ID (manager) — só dígitos. */
+  microsoftAdsCustomerId String? @map("microsoft_ads_customer_id")
+  /** Nome exacto do OfflineConversionGoal na conta Microsoft. */
+  microsoftAdsConversionName String? @map("microsoft_ads_conversion_name")
   /** Meta Conversions API (Pixel): envio server-side de Purchase após postback aprovado. */
   metaCapiEnabled        Boolean @default(false) @map("meta_capi_enabled")
   /** ID numérico do Pixel (Gestor de eventos / Pixel do Facebook). */
@@ -930,6 +939,10 @@ model Conversion {
   tiktokEventsSync       String?   @map("tiktok_events_sync")
   tiktokEventsSyncedAt   DateTime? @map("tiktok_events_synced_at")
   tiktokEventsSyncDetail Json?     @map("tiktok_events_sync_detail")
+  /** sent | failed | skipped_no_msclkid | skipped_disabled | skipped_no_config | skipped_pending */
+  microsoftAdsSync       String?   @map("microsoft_ads_sync")
+  microsoftAdsSyncedAt   DateTime? @map("microsoft_ads_synced_at")
+  microsoftAdsSyncDetail Json?     @map("microsoft_ads_sync_detail")
   createdAt DateTime @default(now()) @map("created_at")
 
   click   TrackingEvent? @relation(fields: [clickId], references: [id], onDelete: Cascade)
@@ -956,7 +969,7 @@ model ConversionSyncJob {
   id           String    @id @default(uuid())
   conversionId String    @map("conversion_id")
   userId       String    @map("user_id")
-  /** google_ads | meta_capi | tiktok_events */
+  /** google_ads | meta_capi | tiktok_events | microsoft_ads (+ *_refund / google_ads_restate) */
   channel      String
   /** pending | processing | sent | failed | dead | skipped */
   status       String    @default("pending")

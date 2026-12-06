@@ -36,9 +36,11 @@ export function ReportsHealthPanel({ syncHealth, paidUntracked = 0, checks, clas
   const items: HealthItem[] = [];
   if (sh) {
     const tiktokFail = sh.tiktok_events_failed ?? 0;
+    const microsoftFail = sh.microsoft_ads_failed ?? 0;
     const noGclid = sh.google_ads_skipped_no_gclid ?? 0;
     const noFbclid = sh.meta_capi_skipped_no_fbclid ?? 0;
     const noTtclid = sh.tiktok_events_skipped_no_ttclid ?? 0;
+    const noMsclkid = sh.microsoft_ads_skipped_no_msclkid ?? 0;
     if (sh.google_ads_failed > 0) {
       items.push({
         id: "google-fail",
@@ -76,6 +78,22 @@ export function ReportsHealthPanel({ syncHealth, paidUntracked = 0, checks, clas
         id: "tiktok-fail",
         label: fill(t("pages.syncHealth.tiktokFail"), { n: tiktokFail }),
         href: "/integracoes/pixels",
+        cta: t("common.resolve"),
+      });
+    }
+    if (microsoftFail > 0) {
+      items.push({
+        id: "microsoft-fail",
+        label: fill(t("pages.syncHealth.microsoftFail"), { n: microsoftFail }),
+        href: "/integracoes/microsoft-ads",
+        cta: t("common.resolve"),
+      });
+    }
+    if (noMsclkid > 0) {
+      items.push({
+        id: "microsoft-no-id",
+        label: fill(t("pages.syncHealth.microsoftNoId"), { n: noMsclkid }),
+        href: "/integracoes/microsoft-ads",
         cta: t("common.resolve"),
       });
     }

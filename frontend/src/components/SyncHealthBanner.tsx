@@ -12,6 +12,8 @@ export type SyncHealthPayload = {
   meta_capi_skipped_no_fbclid?: number;
   tiktok_events_failed?: number;
   tiktok_events_skipped_no_ttclid?: number;
+  microsoft_ads_failed?: number;
+  microsoft_ads_skipped_no_msclkid?: number;
 };
 
 function fill(template: string, vars: Record<string, string | number>) {
@@ -34,16 +36,20 @@ export function SyncHealthBanner({
   const { t } = useAppLocale();
   if (!syncHealth) return null;
   const tt = syncHealth.tiktok_events_failed ?? 0;
+  const ms = syncHealth.microsoft_ads_failed ?? 0;
   const noGclid = syncHealth.google_ads_skipped_no_gclid ?? 0;
   const noFbclid = syncHealth.meta_capi_skipped_no_fbclid ?? 0;
   const noTtclid = syncHealth.tiktok_events_skipped_no_ttclid ?? 0;
+  const noMsclkid = syncHealth.microsoft_ads_skipped_no_msclkid ?? 0;
   const total =
     syncHealth.google_ads_failed +
     syncHealth.meta_capi_failed +
     tt +
+    ms +
     noGclid +
     noFbclid +
-    noTtclid;
+    noTtclid +
+    noMsclkid;
   if (total <= 0) return null;
   const parts: string[] = [];
   if (syncHealth.google_ads_failed > 0) {
@@ -63,6 +69,12 @@ export function SyncHealthBanner({
   }
   if (noTtclid > 0) {
     parts.push(fill(t("pages.syncHealth.tiktokNoId"), { n: noTtclid }));
+  }
+  if (ms > 0) {
+    parts.push(fill(t("pages.syncHealth.microsoftFail"), { n: ms }));
+  }
+  if (noMsclkid > 0) {
+    parts.push(fill(t("pages.syncHealth.microsoftNoId"), { n: noMsclkid }));
   }
   const reportHref = syncHealthReportHref(syncHealth);
   return (

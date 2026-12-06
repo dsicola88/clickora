@@ -65,6 +65,7 @@ const CampaignDetailPage = lazy(() => import("./pages/CampaignDetailPage"));
 const CreatePresellWizardPage = lazy(() => import("./pages/CreatePresellWizardPage"));
 const IntegrationsHubPage = lazy(() => import("./pages/IntegrationsHubPage"));
 const GoogleAdsConnectPage = lazy(() => import("./pages/GoogleAdsConnectPage"));
+const MicrosoftAdsConnectPage = lazy(() => import("./pages/MicrosoftAdsConnectPage"));
 const AdPixelsConnectPage = lazy(() => import("./pages/AdPixelsConnectPage"));
 const SettingsHubPage = lazy(() => import("./pages/SettingsHubPage"));
 const AffiliateAutomizerPage = lazy(() => import("./pages/AffiliateAutomizerPage"));
@@ -156,6 +157,7 @@ const appRoutes = [
   { path: "/integracoes", element: <IntegrationsHubPage /> },
   { path: "/integracoes/postback", element: <Plataformas /> },
   { path: "/integracoes/google-ads", element: <GoogleAdsConnectPage /> },
+  { path: "/integracoes/microsoft-ads", element: <MicrosoftAdsConnectPage /> },
   { path: "/integracoes/pixels", element: <AdPixelsConnectPage /> },
   { path: "/integracoes/meta", element: <PreserveSearchNavigate to="/integracoes/pixels?focus=meta" /> },
   { path: "/integracoes/tiktok", element: <PreserveSearchNavigate to="/integracoes/pixels?focus=tiktok" /> },

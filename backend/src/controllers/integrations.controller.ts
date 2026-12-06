@@ -28,6 +28,16 @@ import {
   listGoogleAdsAccountsForUser,
   resolveUserGoogleAdsRefreshToken,
 } from "../modules/googleAds/googleAds.service";
+import {
+  getMicrosoftAdsApiClientConfigFromEnv,
+  isMicrosoftAdsUploadReadyForUser,
+} from "../modules/microsoftAds/microsoftAds.service";
+import {
+  buildMicrosoftAdsAuthorizeUrl,
+  exchangeMicrosoftAdsAuthorizationCode,
+  signMicrosoftAdsOAuthState,
+  verifyMicrosoftAdsOAuthState,
+} from "../lib/microsoftAdsOAuthFlow";
 import { linkAllPaidProjectsFromIntegrations } from "../paid/google-ads-link-from-integrations";
 import { detachStaleGoogleCampaignLinks } from "../paid/google-ads-detach-stale";
 import { syncAdCostsForUser } from "../modules/affiliateOps/costSync.service";
@@ -1530,6 +1540,166 @@ export const integrationsController = {
         error: e instanceof Error ? e.message : "Falha no bootstrap Google Ads",
       });
     }
+  },
+
+  /** Estado Microsoft Advertising (offline conversions via msclkid). */
+  async getMicrosoftAdsSettings(req: Request, res: Response) {
+    const userId = billingUserId(req);
+    const user = await prisma.user.findUnique({
+      where: { id: userId },
+      select: {
+        microsoftAdsEnabled: true,
+        microsoftAdsAccountId: true,
+        microsoftAdsCustomerId: true,
+        microsoftAdsConversionName: true,
+        microsoftAdsRefreshToken: true,
+      },
+    });
+    if (!user) return res.status(404).json({ error: "Utilizador não encontrado" });
+
+    const envOk = Boolean(getMicrosoftAdsApiClientConfigFromEnv());
+    const hasUserRefresh = Boolean(user.microsoftAdsRefreshToken?.trim());
+
+    res.json({
+      microsoft_ads_enabled: user.microsoftAdsEnabled,
+      microsoft_ads_account_id: user.microsoftAdsAccountId ?? "",
+      microsoft_ads_customer_id: user.microsoftAdsCustomerId ?? "",
+      microsoft_ads_conversion_name: user.microsoftAdsConversionName ?? "",
+      has_refresh_token: hasUserRefresh,
+      api_env_configured: envOk,
+      can_upload: isMicrosoftAdsUploadReadyForUser(user),
+    });
+  },
+
+  async patchMicrosoftAdsSettings(req: Request, res: Response) {
+    const schema = z.object({
+      microsoft_ads_enabled: z.boolean().optional(),
+      microsoft_ads_account_id: z.string().optional(),
+      microsoft_ads_customer_id: z.string().optional(),
+      microsoft_ads_conversion_name: z.string().optional(),
+      clear_microsoft_ads_refresh_token: z.boolean().optional(),
+    });
+    const parsed = schema.safeParse(req.body);
+    if (!parsed.success) {
+      return res.status(400).json({ error: "Dados inválidos", details: parsed.error.flatten() });
+    }
+
+    const userId = billingUserId(req);
+    const d = parsed.data;
+    const data: {
+      microsoftAdsEnabled?: boolean;
+      microsoftAdsAccountId?: string | null;
+      microsoftAdsCustomerId?: string | null;
+      microsoftAdsConversionName?: string | null;
+      microsoftAdsRefreshToken?: string | null;
+    } = {};
+
+    if (d.microsoft_ads_enabled !== undefined) data.microsoftAdsEnabled = d.microsoft_ads_enabled;
+    if (d.microsoft_ads_account_id !== undefined) {
+      data.microsoftAdsAccountId = onlyDigits(d.microsoft_ads_account_id);
+    }
+    if (d.microsoft_ads_customer_id !== undefined) {
+      data.microsoftAdsCustomerId = onlyDigits(d.microsoft_ads_customer_id);
+    }
+    if (d.microsoft_ads_conversion_name !== undefined) {
+      const t = d.microsoft_ads_conversion_name.trim();
+      data.microsoftAdsConversionName = t || null;
+    }
+    if (d.clear_microsoft_ads_refresh_token) {
+      data.microsoftAdsRefreshToken = null;
+      data.microsoftAdsEnabled = false;
+      data.microsoftAdsAccountId = null;
+      data.microsoftAdsCustomerId = null;
+      data.microsoftAdsConversionName = null;
+    }
+
+    if (Object.keys(data).length > 0) {
+      await prisma.user.update({ where: { id: userId }, data });
+    }
+
+    const user = await prisma.user.findUnique({
+      where: { id: userId },
+      select: {
+        microsoftAdsEnabled: true,
+        microsoftAdsAccountId: true,
+        microsoftAdsCustomerId: true,
+        microsoftAdsConversionName: true,
+        microsoftAdsRefreshToken: true,
+      },
+    });
+    if (!user) return res.status(404).json({ error: "Utilizador não encontrado" });
+
+    const envOk = Boolean(getMicrosoftAdsApiClientConfigFromEnv());
+    const hasUserRefresh = Boolean(user.microsoftAdsRefreshToken?.trim());
+
+    res.json({
+      ok: true,
+      microsoft_ads_enabled: user.microsoftAdsEnabled,
+      microsoft_ads_account_id: user.microsoftAdsAccountId ?? "",
+      microsoft_ads_customer_id: user.microsoftAdsCustomerId ?? "",
+      microsoft_ads_conversion_name: user.microsoftAdsConversionName ?? "",
+      has_refresh_token: hasUserRefresh,
+      api_env_configured: envOk,
+      can_upload: isMicrosoftAdsUploadReadyForUser(user),
+    });
+  },
+
+  async beginMicrosoftAdsOAuth(req: Request, res: Response) {
+    if (!getMicrosoftAdsApiClientConfigFromEnv()) {
+      return res.status(503).json({
+        error:
+          "Credenciais Microsoft Ads API em falta no servidor (MICROSOFT_ADS_CLIENT_ID, MICROSOFT_ADS_CLIENT_SECRET, MICROSOFT_ADS_DEVELOPER_TOKEN).",
+      });
+    }
+    if (!process.env.JWT_SECRET?.trim()) {
+      return res.status(503).json({ error: "JWT_SECRET em falta no servidor." });
+    }
+    try {
+      const state = signMicrosoftAdsOAuthState(billingUserId(req));
+      const { authorizeUrl } = buildMicrosoftAdsAuthorizeUrl(state);
+      return res.json({ authorize_url: authorizeUrl });
+    } catch (e) {
+      console.error("[beginMicrosoftAdsOAuth]", e);
+      return res.status(500).json({
+        error:
+          e instanceof Error
+            ? e.message
+            : "Falha ao construir o URL de autorização. Confirme API_PUBLIC_URL ou MICROSOFT_ADS_OAUTH_REDIRECT_URI.",
+      });
+    }
+  },
+
+  async microsoftAdsOAuthCallback(req: Request, res: Response) {
+    const frontend = getPrimaryFrontendOrigin();
+    const setupUrl = `${frontend}/integracoes/microsoft-ads`;
+    const redirectFail = (reason: string) =>
+      res.redirect(`${setupUrl}?microsoft_ads_oauth=error&reason=${encodeURIComponent(reason)}`);
+    const redirectOk = () => res.redirect(`${setupUrl}?microsoft_ads_oauth=success`);
+
+    const oauthErr = req.query.error?.toString();
+    if (oauthErr) return redirectFail(oauthErr);
+
+    const code = req.query.code?.toString();
+    const state = req.query.state?.toString();
+    if (!code || !state) return redirectFail("missing_code_or_state");
+
+    const decoded = verifyMicrosoftAdsOAuthState(state);
+    if (!decoded) return redirectFail("invalid_or_expired_state");
+
+    const result = await exchangeMicrosoftAdsAuthorizationCode(code);
+    if (result.error || !result.refresh_token) {
+      return redirectFail(result.error || "exchange_failed");
+    }
+
+    await systemPrisma.user.update({
+      where: { id: decoded.userId },
+      data: {
+        microsoftAdsRefreshToken: encryptSecretField(result.refresh_token),
+        microsoftAdsEnabled: true,
+      },
+    });
+
+    return redirectOk();
   },
 
   /** Meta Conversions API (Pixel server-side). */

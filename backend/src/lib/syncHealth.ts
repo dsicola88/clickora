@@ -10,6 +10,8 @@ export type SyncHealth = {
   meta_capi_skipped_no_fbclid: number;
   tiktok_events_failed: number;
   tiktok_events_skipped_no_ttclid: number;
+  microsoft_ads_failed: number;
+  microsoft_ads_skipped_no_msclkid: number;
 };
 
 export function emptySyncHealth(periodDays: number): SyncHealth {
@@ -21,6 +23,8 @@ export function emptySyncHealth(periodDays: number): SyncHealth {
     meta_capi_skipped_no_fbclid: 0,
     tiktok_events_failed: 0,
     tiktok_events_skipped_no_ttclid: 0,
+    microsoft_ads_failed: 0,
+    microsoft_ads_skipped_no_msclkid: 0,
   };
 }
 
@@ -31,7 +35,9 @@ export function syncHealthIssueTotal(sh: SyncHealth): number {
     sh.meta_capi_failed +
     sh.meta_capi_skipped_no_fbclid +
     sh.tiktok_events_failed +
-    sh.tiktok_events_skipped_no_ttclid
+    sh.tiktok_events_skipped_no_ttclid +
+    sh.microsoft_ads_failed +
+    sh.microsoft_ads_skipped_no_msclkid
   );
 }
 
@@ -43,8 +49,9 @@ export function syncHealthIssueTotal(sh: SyncHealth): number {
 const GOOGLE_ORIGIN_SQL = Prisma.sql`(te.source ~* 'google' OR te.metadata->>'utm_source' ~* 'google')`;
 const META_ORIGIN_SQL = Prisma.sql`(te.source ~* '(facebook|instagram|^meta$|^fb$)' OR te.metadata->>'utm_source' ~* '(facebook|instagram|^meta$|^fb$)')`;
 const TIKTOK_ORIGIN_SQL = Prisma.sql`(te.source ~* 'tiktok' OR te.metadata->>'utm_source' ~* 'tiktok')`;
+const MICROSOFT_ORIGIN_SQL = Prisma.sql`(te.source ~* '(bing|microsoft|msn)' OR te.metadata->>'utm_source' ~* '(bing|microsoft|msn)')`;
 
-/** Contagens de envio Google/Meta/TikTok desde `since` (inclusive). */
+/** Contagens de envio Google/Meta/TikTok/Microsoft desde `since` (inclusive). */
 export async function loadSyncHealth(args: {
   userId: string;
   since: Date;
@@ -60,6 +67,8 @@ export async function loadSyncHealth(args: {
         fbclid: bigint | null;
         t: bigint | null;
         ttclid: bigint | null;
+        ms: bigint | null;
+        msclkid: bigint | null;
       }>
     >(Prisma.sql`
       SELECT
@@ -68,7 +77,9 @@ export async function loadSyncHealth(args: {
         COUNT(*) FILTER (WHERE c.meta_capi_sync = 'failed')::bigint AS m,
         COUNT(*) FILTER (WHERE c.meta_capi_sync = 'skipped_no_fbclid' AND ${META_ORIGIN_SQL})::bigint AS fbclid,
         COUNT(*) FILTER (WHERE c.tiktok_events_sync = 'failed')::bigint AS t,
-        COUNT(*) FILTER (WHERE c.tiktok_events_sync = 'skipped_no_ttclid' AND ${TIKTOK_ORIGIN_SQL})::bigint AS ttclid
+        COUNT(*) FILTER (WHERE c.tiktok_events_sync = 'skipped_no_ttclid' AND ${TIKTOK_ORIGIN_SQL})::bigint AS ttclid,
+        COUNT(*) FILTER (WHERE c.microsoft_ads_sync = 'failed')::bigint AS ms,
+        COUNT(*) FILTER (WHERE c.microsoft_ads_sync = 'skipped_no_msclkid' AND ${MICROSOFT_ORIGIN_SQL})::bigint AS msclkid
       FROM conversions c
       LEFT JOIN tracking_events te ON te.id = c.click_id
       WHERE c.user_id = ${userId}
@@ -83,6 +94,8 @@ export async function loadSyncHealth(args: {
       meta_capi_skipped_no_fbclid: Number(sh?.fbclid ?? 0),
       tiktok_events_failed: Number(sh?.t ?? 0),
       tiktok_events_skipped_no_ttclid: Number(sh?.ttclid ?? 0),
+      microsoft_ads_failed: Number(sh?.ms ?? 0),
+      microsoft_ads_skipped_no_msclkid: Number(sh?.msclkid ?? 0),
     };
   } catch (e) {
     console.warn("[syncHealth] colunas ou BD indisponíveis", e);
@@ -101,6 +114,7 @@ export type SyncQueueHealth = {
     google_ads: { pending: number; dead: number };
     meta_capi: { pending: number; dead: number };
     tiktok_events: { pending: number; dead: number };
+    microsoft_ads: { pending: number; dead: number };
   };
 };
 
@@ -115,6 +129,7 @@ export function emptySyncQueueHealth(periodDays: number): SyncQueueHealth {
       google_ads: { pending: 0, dead: 0 },
       meta_capi: { pending: 0, dead: 0 },
       tiktok_events: { pending: 0, dead: 0 },
+      microsoft_ads: { pending: 0, dead: 0 },
     },
   };
 }
@@ -166,7 +181,11 @@ export function formatSyncHealthDetail(sh: SyncHealth): string {
   if (sh.tiktok_events_skipped_no_ttclid > 0) {
     parts.push(`${sh.tiktok_events_skipped_no_ttclid} sem ID TikTok (não enviadas)`);
   }
+  if (sh.microsoft_ads_failed > 0) parts.push(`${sh.microsoft_ads_failed} falha(s) Microsoft Ads`);
+  if (sh.microsoft_ads_skipped_no_msclkid > 0) {
+    parts.push(`${sh.microsoft_ads_skipped_no_msclkid} sem ID Microsoft (não enviadas)`);
+  }
   return parts.length
-    ? `Últimos ${sh.period_days}d: ${parts.join(" · ")}. Confirme auto-tagging e a URL do anúncio (sem gclid={gclid}).`
+    ? `Últimos ${sh.period_days}d: ${parts.join(" · ")}. Confirme auto-tagging e a URL do anúncio (sem gclid={gclid} / msclkid={msclkid}).`
     : `Últimos ${sh.period_days}d: envios para anúncios OK.`;
 }

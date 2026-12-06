@@ -1,5 +1,5 @@
 /**
- * Fila persistente de sync de conversões (Meta CAPI / TikTok / Google Ads).
+ * Fila persistente de sync de conversões (Meta CAPI / TikTok / Google Ads / Microsoft Ads).
  * Enfileira em vez de fire-and-forget; worker com backoff e dead-letter.
  */
 import { randomUUID } from "node:crypto";
@@ -15,11 +15,13 @@ import {
   retractConversionFromTikTokEvents,
   syncConversionToTikTokEvents,
 } from "../modules/tiktokEvents/tiktokEvents.service";
+import { syncConversionToMicrosoftAds } from "../modules/microsoftAds/microsoftAds.service";
 
 export type ConversionSyncChannel =
   | "google_ads"
   | "meta_capi"
   | "tiktok_events"
+  | "microsoft_ads"
   | "google_ads_restate"
   | "google_ads_refund"
   | "meta_capi_refund"
@@ -44,7 +46,9 @@ export async function enqueueConversionSync(args: {
   userId: string;
   channels?: ConversionSyncChannel[];
 }): Promise<{ enqueued: ConversionSyncChannel[] }> {
-  const channels = args.channels ?? (["google_ads", "meta_capi", "tiktok_events"] as ConversionSyncChannel[]);
+  const channels =
+    args.channels ??
+    (["google_ads", "meta_capi", "tiktok_events", "microsoft_ads"] as ConversionSyncChannel[]);
   const enqueued: ConversionSyncChannel[] = [];
   for (const channel of channels) {
     const existing = await systemPrisma.conversionSyncJob.findFirst({
@@ -87,6 +91,7 @@ const CHANNEL_RUNNERS: Record<ConversionSyncChannel, (conversionId: string) => P
   google_ads: syncConversionToGoogleAds,
   meta_capi: syncConversionToMetaCapi,
   tiktok_events: syncConversionToTikTokEvents,
+  microsoft_ads: syncConversionToMicrosoftAds,
   google_ads_restate: restateConversionToGoogleAds,
   google_ads_refund: retractConversionFromGoogleAds,
   meta_capi_refund: retractConversionFromMetaCapi,

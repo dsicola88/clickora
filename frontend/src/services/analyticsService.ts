@@ -488,6 +488,8 @@ export const analyticsService = {
         meta_capi_skipped_no_fbclid?: number;
         tiktok_events_failed: number;
         tiktok_events_skipped_no_ttclid?: number;
+        microsoft_ads_failed?: number;
+        microsoft_ads_skipped_no_msclkid?: number;
       };
     }>(`/analytics/funnel${qs ? `?${qs}` : ""}`);
   },
@@ -581,7 +583,7 @@ export const analyticsService = {
         meta_capi_integration?: boolean;
         tiktok_events_integration?: boolean;
       };
-      /** Falhas de envio (Google/Meta/TikTok) em conversões aprovadas no período indicado. */
+      /** Falhas de envio (Google/Meta/TikTok/Microsoft) em conversões aprovadas no período indicado. */
       sync_health?: {
         period_days: number;
         google_ads_failed: number;
@@ -593,6 +595,8 @@ export const analyticsService = {
         tiktok_events_failed: number;
         /** Vendas aprovadas sem ttclid — não sobem ao TikTok Events. */
         tiktok_events_skipped_no_ttclid?: number;
+        microsoft_ads_failed?: number;
+        microsoft_ads_skipped_no_msclkid?: number;
       };
       /** Fila conversion_sync_jobs (pending/dead) — go-live observável. */
       sync_queue?: {
@@ -605,6 +609,7 @@ export const analyticsService = {
           google_ads: { pending: number; dead: number };
           meta_capi: { pending: number; dead: number };
           tiktok_events: { pending: number; dead: number };
+          microsoft_ads?: { pending: number; dead: number };
         };
       };
       google_ads_metrics?: {
