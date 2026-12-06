@@ -1,5 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { CookieBannerStylePicker } from "@/components/presell/CookieBannerStylePicker";
+import { PresellPageStylePicker } from "@/components/presell/PresellPageStylePicker";
+import type { PresellPageStyleId } from "@/lib/presellPageStyles";
 import { isCookieRedirectToOfferEnabled } from "@/components/presell/PresellTypeControls";
 import {
   DEFAULT_PRESELL_COOKIE_STYLE,
@@ -778,7 +780,10 @@ export default function PresellDashboard() {
       base.showAffiliateTrustFooter === true &&
       !String(base.affiliateDisclosure ?? "").trim()
     ) {
-      base.affiliateDisclosure = defaultAffiliateDisclosureSetting(formData.language);
+      base.affiliateDisclosure = defaultAffiliateDisclosureSetting(
+        formData.language,
+        typeof base.marketCountry === "string" ? base.marketCountry : undefined,
+      );
     }
     if (formData.presellType === "cookies") {
       base.cookieRedirectToOffer = typeOptions.cookieRedirectToOffer;
@@ -1572,6 +1577,13 @@ export default function PresellDashboard() {
             <div className="rounded-lg border border-dashed border-border/60 bg-muted/15 p-4 sm:p-5 space-y-4 text-left w-full min-w-0">
               <p className="text-sm font-medium text-card-foreground">{t("pages.presells.typeOptionsTitle")}</p>
               <p className="text-xs text-muted-foreground">{t("pages.presells.typeOptionsHint")}</p>
+              <PresellPageStylePicker
+                value={String(configSettings.pageStyle ?? "")}
+                onChange={(id: PresellPageStyleId) =>
+                  setConfigSettings((s) => ({ ...s, pageStyle: id }))
+                }
+                idPrefix="dashboard-page-style"
+              />
               {formData.presellType === "cookies" ? (
                 <div className="space-y-4">
                   <div className="flex items-start justify-between gap-4">

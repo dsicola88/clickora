@@ -37,6 +37,13 @@ describe("showAffiliateTrustFooter hydrate / legado", () => {
     expect(hydratePresellConfigSettings({}).marketCountry).toBe("");
   });
 
+  it("hidrata pageStyle com default seguro", () => {
+    expect(DEFAULT_PRESELL_CONFIG_SETTINGS.pageStyle).toBe("classicLight");
+    expect(hydratePresellConfigSettings({}).pageStyle).toBe("classicLight");
+    expect(hydratePresellConfigSettings({ pageStyle: "darkCta" }).pageStyle).toBe("darkCta");
+    expect(hydratePresellConfigSettings({ pageStyle: "nope" }).pageStyle).toBe("classicLight");
+  });
+
   it("enterpriseCloak está descontinuado: fica sempre OFF (limpa configuração legada)", () => {
     expect(DEFAULT_PRESELL_CONFIG_SETTINGS.enterpriseCloak).toBe(false);
     expect(hydratePresellConfigSettings({}).enterpriseCloak).toBe(false);

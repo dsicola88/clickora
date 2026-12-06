@@ -1,4 +1,5 @@
 import { isPresellCookieStyleId } from "@/lib/presellCookieBannerStyles";
+import { isPresellPageStyleId } from "@/lib/presellPageStyles";
 
 /** Definições opcionais da presell (painel) — alinhadas com `settings` na API. */
 export type PresellConfigSettings = Record<string, string | boolean>;
@@ -65,6 +66,11 @@ export const DEFAULT_PRESELL_CONFIG_SETTINGS: PresellConfigSettings = {
    * Opt-in: false por defeito; chave ausente no hydrate também → false.
    */
   showAffiliateTrustFooter: false,
+  /**
+   * Pele visual da página (ortogonal ao tipo): classicLight | darkCta | shortCompact.
+   * Só afecta layouts compostos Clickora — não o espelho HTML 1:1.
+   */
+  pageStyle: "classicLight",
 };
 
 /**
@@ -137,5 +143,12 @@ export function hydratePresellConfigSettings(
       : {}),
     /** Tipo cookies: predefinição do banner. Sem default aqui (não poluir presells de outros tipos). */
     ...(isPresellCookieStyleId(s.cookieBannerStyle) ? { cookieBannerStyle: s.cookieBannerStyle } : {}),
+    pageStyle: isPresellPageStyleId(s.pageStyle)
+      ? s.pageStyle
+      : isPresellPageStyleId(s.page_style)
+        ? s.page_style
+        : isPresellPageStyleId(s.presellPageStyle)
+          ? s.presellPageStyle
+          : "classicLight",
   };
 }

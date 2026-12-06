@@ -6,6 +6,8 @@ type Props = {
   language?: string;
   /** Compacto no topo do hero. */
   variant?: "hero" | "aside";
+  /** Hero escuro (pele darkCta / shortCompact / VSL). */
+  tone?: "inherit" | "onDark";
   className?: string;
 };
 
@@ -13,9 +15,10 @@ type Props = {
  * Selo + eyebrow + (opcional) bloco editorial — dá identidade por tipo
  * e reforça transparência sem inventar factos do produto.
  */
-export function PresellTypeFrame({ type, language, variant = "hero", className }: Props) {
+export function PresellTypeFrame({ type, language, variant = "hero", tone = "inherit", className }: Props) {
   const theme = getPresellTypeTheme(type);
   const editorial = variant === "aside" ? getPresellTypeEditorial(type, language || "en") : null;
+  const onDark = tone === "onDark" || type === "vsl" || type === "vsl_tsl";
 
   if (variant === "aside") {
     if (!editorial) return null;
@@ -57,7 +60,7 @@ export function PresellTypeFrame({ type, language, variant = "hero", className }
         <p
           className={cn(
             "text-sm sm:text-base font-medium leading-snug max-w-xl",
-            type === "vsl" || type === "vsl_tsl" ? "text-slate-200/95" : "text-muted-foreground",
+            onDark ? "text-slate-200/95" : "text-muted-foreground",
           )}
         >
           {theme.eyebrow}

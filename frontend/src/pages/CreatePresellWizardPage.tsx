@@ -67,12 +67,23 @@ import {
 import { buildEliteQualityBar } from "@/lib/presellEliteQuality";
 import { looksLikeAffiliateHopOnlyUrl } from "@/lib/presellAffiliateHop";
 import { OFFER_MARKET_OPTIONS, type OfferMarketCode } from "@/lib/offerMarket";
+import {
+  PRESELL_EN_MARKET_PACKS,
+  getPresellEnMarketPack,
+  resolvePresellEnMarketPackFromCountry,
+  type PresellEnMarketPackId,
+} from "@/lib/presellEnMarketPacks";
 import { useAppLocale } from "@/i18n/AppLocaleProvider";
 import { CookieBannerStylePicker } from "@/components/presell/CookieBannerStylePicker";
+import { PresellPageStylePicker } from "@/components/presell/PresellPageStylePicker";
 import {
   DEFAULT_PRESELL_COOKIE_STYLE,
   type PresellCookieStyleId,
 } from "@/lib/presellCookieBannerStyles";
+import {
+  DEFAULT_PRESELL_PAGE_STYLE,
+  type PresellPageStyleId,
+} from "@/lib/presellPageStyles";
 import { fill } from "@/i18n";
 
 function detectPlatform(url: string): string | null {
@@ -127,8 +138,10 @@ export default function CreatePresellWizardPage() {
   const [language, setLanguage] = useState<PresellLocaleKey>(
     () => defaultPresellLanguageForAdCountry("US") ?? "en",
   );
+  /** Pacote EN (US/UK/AU): alinha país, mercado da oferta e disclosure. */
+  const [enMarketPackId, setEnMarketPackId] = useState<PresellEnMarketPackId | "">("US");
   /** Mercado comercial da oferta (US, CA, AU, UK) — independente de consentimento/privacidade. */
-  const [offerMarket, setOfferMarket] = useState<"" | OfferMarketCode>("");
+  const [offerMarket, setOfferMarket] = useState<"" | OfferMarketCode>("US");
   const [generationNiche, setGenerationNiche] = useState<PresellGenerationNiche>("black");
   /** White: espelho total vs só essencial (estilo SuperPresell — hero + copy + /track). */
   /** Espelho fiel: default mirror — «essentials» só se o afiliado escolher Super Presell. */
@@ -143,6 +156,8 @@ export default function CreatePresellWizardPage() {
   /** Tipo cookies: Aceitar → oferta rastreada (opt-in; por defeito desligado). */
   const [cookieRedirectToOffer, setCookieRedirectToOffer] = useState(false);
   const [cookieBannerStyle, setCookieBannerStyle] = useState<PresellCookieStyleId>(DEFAULT_PRESELL_COOKIE_STYLE);
+  /** Pele visual da página (settings.pageStyle) — ortogonal ao tipo. */
+  const [pageStyle, setPageStyle] = useState<PresellPageStyleId>(DEFAULT_PRESELL_PAGE_STYLE);
   /** Tipo segmentação: textos e destinos opcionais (vazio = hoplink + co_seg). */
   const [segTitle, setSegTitle] = useState("");
   const [segReviewLabel, setSegReviewLabel] = useState("");
@@ -169,7 +184,21 @@ export default function CreatePresellWizardPage() {
   useEffect(() => {
     const next = defaultPresellLanguageForAdCountry(country);
     if (next) setLanguage(next);
+    const pack = resolvePresellEnMarketPackFromCountry(country);
+    setEnMarketPackId(pack?.id ?? "");
+    if (pack) setOfferMarket(pack.offerMarket);
   }, [country]);
+
+  const applyEnMarketPack = (id: PresellEnMarketPackId) => {
+    const pack = getPresellEnMarketPack(id);
+    if (!pack) return;
+    setEnMarketPackId(pack.id);
+    setCountry(pack.marketCountry);
+    setOfferMarket(pack.offerMarket);
+    setLanguage(pack.language);
+  };
+
+  const activeEnPack = enMarketPackId ? getPresellEnMarketPack(enMarketPackId) : undefined;
 
   useEffect(() => {
     if (!user) return;
@@ -437,8 +466,15 @@ export default function CreatePresellWizardPage() {
             ? { marketCountry: country.trim().toUpperCase().slice(0, 2) }
             : {}),
           showAffiliateTrustFooter,
-          ...(showAffiliateTrustFooter
-            ? { affiliateDisclosure: defaultAffiliateDisclosureSetting(importLanguage) }
+          pageStyle,
+          /** Disclosure sempre para EN US/UK/AU; com rodapé, também nos outros idiomas. */
+          ...(resolvePresellEnMarketPackFromCountry(country) || showAffiliateTrustFooter
+            ? {
+                affiliateDisclosure: defaultAffiliateDisclosureSetting(
+                  importLanguage,
+                  country.trim().toUpperCase().slice(0, 2) || undefined,
+                ),
+              }
             : {}),
           minAge: minAge.trim() || "18",
           ...(type === "cookies" ? { cookieRedirectToOffer, cookieBannerStyle } : {}),
@@ -1065,6 +1101,54 @@ export default function CreatePresellWizardPage() {
               </SelectContent>
             </Select>
           </div>
+          <div className="space-y-3 rounded-lg border border-border/60 bg-muted/15 p-3">
+            <div className="space-y-1">
+              <Label>{t("pages.createPresell.enMarketPackLabel")}</Label>
+              <p className="text-xs text-muted-foreground leading-relaxed">
+                {t("pages.createPresell.enMarketPackHint")}
+              </p>
+            </div>
+            <div className="grid gap-2 sm:grid-cols-3">
+              {PRESELL_EN_MARKET_PACKS.map((pack) => {
+                const active = enMarketPackId === pack.id;
+                return (
+                  <button
+                    key={pack.id}
+                    type="button"
+                    onClick={() => applyEnMarketPack(pack.id)}
+                    className={cn(
+                      "rounded-lg border px-3 py-2.5 text-left text-xs transition-colors",
+                      active
+                        ? "border-primary bg-primary/10"
+                        : "border-border/70 bg-card hover:border-primary/40",
+                    )}
+                  >
+                    <p className="font-semibold text-sm text-foreground">
+                      {pack.id === "US"
+                        ? t("pages.createPresell.enMarketPackUS")
+                        : pack.id === "UK"
+                          ? t("pages.createPresell.enMarketPackUK")
+                          : t("pages.createPresell.enMarketPackAU")}
+                    </p>
+                    <p className="mt-1 text-muted-foreground leading-snug">
+                      {pack.consentMode === "strict"
+                        ? t("pages.createPresell.enMarketPackConsentStrict")
+                        : t("pages.createPresell.enMarketPackConsentFlexible")}
+                    </p>
+                  </button>
+                );
+              })}
+            </div>
+            {activeEnPack ? (
+              <p className="text-[11px] text-muted-foreground leading-relaxed border-t border-border/50 pt-2">
+                {fill(t("pages.createPresell.enMarketPackSummary"), {
+                  country: activeEnPack.marketCountry,
+                  offer: activeEnPack.offerMarket,
+                  lang: activeEnPack.htmlLang,
+                })}
+              </p>
+            ) : null}
+          </div>
           <div className="space-y-2 max-w-[8rem]">
             <Label>{t("pages.createPresell.countryLabel")}</Label>
             <Input value={country} onChange={(e) => setCountry(e.target.value.toUpperCase().slice(0, 2))} />
@@ -1147,6 +1231,12 @@ export default function CreatePresellWizardPage() {
               </div>
             ) : null}
           </div>
+
+          <PresellPageStylePicker
+            value={pageStyle}
+            onChange={setPageStyle}
+            idPrefix="wizard-page-style"
+          />
 
           <div className="rounded-lg border border-border/60 bg-muted/15 p-4 space-y-3">
             <div className="flex items-center justify-between gap-4">

@@ -137,6 +137,7 @@ import { PresellTypeFrame } from "@/components/presell/PresellTypeFrame";
 import { PresellHealthArticle } from "@/components/presell/PresellHealthArticle";
 import { resolveHealthArticle } from "@/lib/presellHealthArticle";
 import { getPresellTypeTheme } from "@/lib/presellTypeTheme";
+import { composePresellPageChrome, resolvePresellPageStyle } from "@/lib/presellPageStyles";
 import {
   readPublicTenantBranding,
   tenantBrandingCssVars,
@@ -1195,6 +1196,9 @@ export default function PublicPresell({ ownerPreview = false, presellId }: Publi
   const showVslFallback = isVideoPresellType(page.type) && !page.video_url;
   const hideHeroImageForVslFallback = showVslFallback;
   const typeTheme = getPresellTypeTheme(page.type);
+  /** Pele visual (settings.pageStyle) — só layouts compostos; espelho 1:1 não usa. */
+  const pageStyle = resolvePresellPageStyle(settings);
+  const pageChrome = composePresellPageChrome(typeTheme, pageStyle);
   const isVslLayout = isVideoPresellType(page.type);
 
   const isDiscount = isDiscountPresellType(page.type);
@@ -1293,7 +1297,8 @@ export default function PublicPresell({ ownerPreview = false, presellId }: Publi
     !essentialsPublicLayout &&
     !useHealthArticleBody &&
     textBlocks.length > 0 &&
-    !isVslOnlyPresellType(page.type);
+    !isVslOnlyPresellType(page.type) &&
+    !pageStyle.hideSecondaryBlocks;
   const ratingFromSource = content.ratingFromSource === true;
   const showStorefrontRating =
     ratingFromSource &&
@@ -1999,12 +2004,23 @@ export default function PublicPresell({ ownerPreview = false, presellId }: Publi
         <section
           className={cn(
             "relative overflow-hidden border-b border-border/30",
-            typeTheme.heroBg,
+            pageChrome.heroBg,
           )}
         >
-          <div className="pointer-events-none absolute inset-0 opacity-[0.35] bg-[radial-gradient(ellipse_at_top,_var(--tw-gradient-stops))] from-white/40 via-transparent to-transparent dark:from-white/5" aria-hidden />
-          <div className="relative w-full max-w-[min(100%,72rem)] mx-auto px-3 sm:px-4 md:px-6 lg:px-8 pt-8 sm:pt-10 md:pt-12 pb-10 md:pb-14 text-center space-y-5 sm:space-y-6 md:space-y-8">
-            <PresellTypeFrame type={page.type} language={uiLang} variant="hero" />
+          <div className={pageChrome.heroWashClass} aria-hidden />
+          <div
+            className={cn(
+              "relative w-full max-w-[min(100%,72rem)] mx-auto px-3 sm:px-4 md:px-6 lg:px-8 text-center",
+              pageStyle.heroPaddingClass,
+              pageStyle.compact ? "space-y-4 sm:space-y-5" : "space-y-5 sm:space-y-6 md:space-y-8",
+            )}
+          >
+            <PresellTypeFrame
+              type={page.type}
+              language={uiLang}
+              variant="hero"
+              tone={isVslLayout || pageChrome.onDark ? "onDark" : "inherit"}
+            />
 
             {interactiveKind ? (
               <PresellGateFields
@@ -2016,7 +2032,7 @@ export default function PublicPresell({ ownerPreview = false, presellId }: Publi
             ) : null}
 
             {heroImage && !hideHeroImageForVslFallback ? (
-              <div className="rounded-2xl bg-white/70 dark:bg-card/50 p-2 sm:p-3 shadow-md border border-border/40 mx-auto w-full max-w-4xl ring-1 ring-black/5">
+              <div className={pageChrome.heroImageFrameClass}>
                 <PresellProductHero
                   src={heroImageFallback.src}
                   onError={heroImageFallback.onError}
@@ -2027,19 +2043,25 @@ export default function PublicPresell({ ownerPreview = false, presellId }: Publi
               </div>
             ) : null}
 
-            <div className="space-y-3 sm:space-y-4 max-w-4xl mx-auto px-1">
+            <div className={cn("max-w-4xl mx-auto px-1", pageStyle.compact ? "space-y-2" : "space-y-3 sm:space-y-4")}>
               <h1
-                className={`text-2xl sm:text-4xl md:text-[2.65rem] font-extrabold leading-[1.12] tracking-tight break-words ${
-                  isVslLayout ? "text-white drop-shadow-sm" : "text-foreground"
-                }`}
+                className={cn(
+                  "text-2xl sm:text-4xl md:text-[2.65rem] font-extrabold leading-[1.12] tracking-tight break-words",
+                  isVslLayout || pageChrome.onDark
+                    ? "text-white drop-shadow-sm"
+                    : "text-foreground",
+                )}
               >
                 {title}
               </h1>
               {subtitle ? (
                 <p
-                  className={`text-base sm:text-lg md:text-xl font-medium leading-snug ${
-                    isVslLayout ? "text-slate-200/95" : "text-muted-foreground"
-                  }`}
+                  className={cn(
+                    "text-base sm:text-lg md:text-xl font-medium leading-snug",
+                    isVslLayout || pageChrome.onDark
+                      ? "text-slate-200/95"
+                      : "text-muted-foreground",
+                  )}
                 >
                   {subtitle}
                 </p>
@@ -2091,7 +2113,7 @@ export default function PublicPresell({ ownerPreview = false, presellId }: Publi
               </>
             ) : (
               <>
-                <PresellCta href={href} disabled={!ctaEnabled} surface="light">
+                <PresellCta href={href} disabled={!ctaEnabled} surface={pageChrome.ctaSurface}>
                   {ctaText}
                 </PresellCta>
                 {showVideo ? (
@@ -2126,8 +2148,12 @@ export default function PublicPresell({ ownerPreview = false, presellId }: Publi
         </section>
       ) : null}
 
-      {galleryImages.length > 0 && !showVslFallback && !storefrontLayout && !showImportedMirror ? (
-        <section className="max-w-5xl mx-auto px-4 py-10">
+      {galleryImages.length > 0 &&
+      !showVslFallback &&
+      !storefrontLayout &&
+      !showImportedMirror &&
+      !pageStyle.hideSecondaryBlocks ? (
+        <section className={cn("max-w-5xl mx-auto px-4", pageStyle.compact ? "py-6" : "py-10")}>
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 md:gap-6">
             {galleryImages.map((src, i) => (
               <div
@@ -2145,9 +2171,17 @@ export default function PublicPresell({ ownerPreview = false, presellId }: Publi
         </section>
       ) : null}
 
-      {!showImportedMirror && !useHealthArticleBody && !essentialsPublicLayout ? (
-        <div className="mx-auto max-w-3xl px-4 pt-6 md:pt-8">
-          <PresellTypeFrame type={page.type} language={uiLang} variant="aside" />
+      {!showImportedMirror &&
+      !useHealthArticleBody &&
+      !essentialsPublicLayout &&
+      !pageStyle.hideSecondaryBlocks ? (
+        <div className={cn("mx-auto max-w-3xl px-4", pageStyle.compact ? "pt-4" : "pt-6 md:pt-8")}>
+          <PresellTypeFrame
+            type={page.type}
+            language={uiLang}
+            variant="aside"
+            tone={pageChrome.onDark ? "onDark" : "inherit"}
+          />
         </div>
       ) : null}
 
@@ -2220,7 +2254,7 @@ export default function PublicPresell({ ownerPreview = false, presellId }: Publi
                     <PresellCta
                       href={href}
                       disabled={!ctaEnabled}
-                      surface={storefrontLayout ? "commerce" : "light"}
+                      surface={storefrontLayout ? "commerce" : pageChrome.ctaSurface}
                     >
                       {ctaText}
                     </PresellCta>
@@ -2238,6 +2272,7 @@ export default function PublicPresell({ ownerPreview = false, presellId }: Publi
           className={cn(
             "max-w-3xl mx-auto px-3 sm:px-4 pb-6 sm:pb-8 pt-6 sm:pt-8",
             storefrontMirrorLightBody && "bg-slate-50/80 scroll-mt-14",
+            pageChrome.onDark && !storefrontMirrorLightBody && "bg-transparent",
           )}
         >
           <div
@@ -2245,13 +2280,15 @@ export default function PublicPresell({ ownerPreview = false, presellId }: Publi
               "rounded-2xl border px-4 py-8 sm:px-8 sm:py-10 text-center space-y-5 shadow-sm",
               storefrontMirrorLightBody
                 ? "border-slate-200/80 bg-white text-slate-900"
-                : "border-border/40 bg-card/40 backdrop-blur-[2px]",
+                : pageChrome.onDark
+                  ? "border-white/10 bg-white/5 backdrop-blur-[2px]"
+                  : "border-border/40 bg-card/40 backdrop-blur-[2px]",
             )}
           >
             <PresellCta
               href={href}
               disabled={!ctaEnabled}
-              surface={storefrontLayout ? "commerce" : "light"}
+              surface={storefrontLayout ? "commerce" : pageChrome.ctaSurface}
             >
               {ctaText}
             </PresellCta>

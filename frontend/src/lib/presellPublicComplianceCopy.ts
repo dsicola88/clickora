@@ -1,4 +1,5 @@
 import { getPresellUiStrings, normalizePresellLocale, type PresellLocaleKey } from "@/lib/presellUiStrings";
+import { affiliateDisclosureForEnMarket } from "@/lib/presellEnMarketPacks";
 
 /** Idioma canónico da presell (criação) — conformidade legal alinhada ao anúncio, não ao seletor do visitante. */
 export function presellComplianceLanguage(
@@ -26,7 +27,12 @@ const MIRROR_NOTE: Record<PresellLocaleKey, string> = {
   da: "Afsnittet nedenfor spejler forhandlerens offentlige side til reference. Denne URL er en uafhængig affiliateside — køb sker via det sporede tilbudlink, ikke som brandets officielle site.",
 };
 
-export function publicAffiliateDisclosureText(language: string | undefined): string {
+export function publicAffiliateDisclosureText(
+  language: string | undefined,
+  marketCountry?: string | null,
+): string {
+  const local = affiliateDisclosureForEnMarket(language, marketCountry);
+  if (local) return local;
   return getPresellUiStrings(presellComplianceLanguage(language)).trustDisclosure;
 }
 
@@ -35,7 +41,13 @@ export function mirrorReferenceNoticeText(language: string | undefined): string 
   return MIRROR_NOTE[locale] ?? MIRROR_NOTE.en;
 }
 
-/** Texto gravado em settings ao criar a presell — no idioma escolhido no assistente. */
-export function defaultAffiliateDisclosureSetting(language: string | undefined): string {
-  return getPresellUiStrings(presellComplianceLanguage(language)).trustDisclosure;
+/**
+ * Texto gravado em settings ao criar a presell.
+ * EN + US/UK/AU → disclosure local (FTC / ASA / ACCC); senão catálogo por idioma.
+ */
+export function defaultAffiliateDisclosureSetting(
+  language: string | undefined,
+  marketCountry?: string | null,
+): string {
+  return publicAffiliateDisclosureText(language, marketCountry);
 }
