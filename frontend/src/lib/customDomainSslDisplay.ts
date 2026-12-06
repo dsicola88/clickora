@@ -2,13 +2,16 @@ import type { CustomDomainDto } from "@/types/api";
 
 export type SslBadgeTone = "muted" | "amber" | "emerald" | "rose";
 
-export function resolveSslBadge(d: Pick<CustomDomainDto, "status" | "ssl_state" | "https_ready" | "ssl_label" | "vercel_domain_registered">): {
+export function resolveSslBadge(d: Pick<CustomDomainDto, "status" | "ssl_state" | "https_ready" | "ssl_label" | "vercel_domain_registered" | "health_status">): {
   label: string;
   tone: SslBadgeTone;
   poll: boolean;
 } | null {
   const state = d.ssl_state;
   if (!state || state === "pending_dns") return null;
+  if (d.health_status === "down") {
+    return { label: "Offline — não use na URL do anúncio", tone: "rose", poll: false };
+  }
   if (state === "https_ready" || d.https_ready) {
     return { label: d.ssl_label || "Pronto para anúncios", tone: "emerald", poll: false };
   }

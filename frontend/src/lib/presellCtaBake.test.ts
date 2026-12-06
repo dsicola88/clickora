@@ -13,6 +13,24 @@ describe("presellCtaBake", () => {
     expect(decodeURIComponent(href)).toContain("https://mwebkivo.com/1/2/3/");
   });
 
+  it("canonical e preconnect no host da oferta não deixam o espelho em rascunho", () => {
+    const html = [
+      '<link rel="canonical" href="https://tryvisivra.com/pv-v2?aff_id=47&amp;subid=3986">',
+      '<link rel="preconnect" href="https://mwzenith.com">',
+      '<link rel="dns-prefetch" href="https://mwzenith.com/12679/3986/2/">',
+      '<a href="https://tryvisivra.com/pv-v2?aff_id=47">Order Now</a>',
+      '<a href="https://mwzenith.com/12679/3986/2/?">Buy</a>',
+    ].join("");
+    const out = bakeMirrorOfferHrefsForPresell(
+      html,
+      "aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee",
+      "https://mwzenith.com/12679/3986/2/?",
+    );
+    expect(countUntrackedOfferHrefs(out, "https://mwzenith.com/12679/3986/2/?")).toBe(0);
+    expect(out).toMatch(/\/track\/r\//);
+    expect(out).toMatch(/rel="canonical"/);
+  });
+
   it("bake remove hoplinks crus MaxWeb e inclui to=", () => {
     const html = '<a href="https://mwebkivo.com/1/2/3/">Buy</a>';
     const out = bakeMirrorOfferHrefsForPresell(html, "aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee", "https://mwebkivo.com/1/2/3/");

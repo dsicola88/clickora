@@ -99,7 +99,10 @@ export default function GoogleAdsConnectPage() {
       toast.success(d.detail);
       void qc.invalidateQueries({ queryKey: ["integrations", "google-ads"] });
     },
-    onError: (e: Error) => toast.error(e.message),
+    onError: (e: Error) => {
+      toast.error(e.message);
+      void qc.invalidateQueries({ queryKey: ["integrations", "google-ads"] });
+    },
   });
 
   const saveIds = useMutation({

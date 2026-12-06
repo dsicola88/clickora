@@ -11,6 +11,8 @@ import { mock } from "node:test";
 const MANAGER = "1111111111";
 const CLIENT = "2222222222";
 const DIRECT = "3333333333";
+const STALE = "1608280409";
+const OTHER = "4444444444";
 const PERMISSION =
   "User doesn't have permission to access customer. Note: If you're accessing a client customer, the manager's customer id must be set in the 'login-customer-id' header.";
 
@@ -27,6 +29,9 @@ function permissionError(): Error {
 class GoogleAdsApi {
   listAccessibleCustomers(refreshToken: string) {
     if (refreshToken === "direct-token") return { resource_names: [`customers/${DIRECT}`] };
+    if (refreshToken === "mcc-switch-token" || refreshToken === "mcc-many-token") {
+      return { resource_names: [`customers/${MANAGER}`] };
+    }
     return { resource_names: [`customers/${MANAGER}`, `customers/${CLIENT}`] };
   }
 
@@ -42,6 +47,12 @@ class GoogleAdsApi {
           if (opts.customer_id === MANAGER) throw permissionError();
           if (opts.customer_id === CLIENT && login !== MANAGER) throw permissionError();
         }
+        if (opts.refresh_token === "mcc-switch-token" || opts.refresh_token === "mcc-many-token") {
+          if (opts.customer_id === STALE) throw permissionError();
+          if (opts.customer_id === MANAGER && login !== MANAGER) throw permissionError();
+          if (opts.customer_id === CLIENT && login !== MANAGER) throw permissionError();
+          if (opts.customer_id === OTHER && login !== MANAGER) throw permissionError();
+        }
         if (opts.customer_id === CLIENT && !login) throw permissionError();
         if (gaql.includes("customer.manager") || gaql.includes("customer.descriptive_name")) {
           if (opts.customer_id === MANAGER) {
@@ -49,7 +60,18 @@ class GoogleAdsApi {
           }
           return [{ customer: { descriptive_name: "Anunciante", manager: false } }];
         }
-        if (gaql.includes("customer_client")) return [];
+        if (gaql.includes("customer_client")) {
+          if (opts.refresh_token === "mcc-switch-token") {
+            return [{ customer_client: { client_customer: `customers/${CLIENT}`, manager: false, status: "ENABLED" } }];
+          }
+          if (opts.refresh_token === "mcc-many-token") {
+            return [
+              { customer_client: { client_customer: `customers/${CLIENT}`, manager: false, status: "ENABLED" } },
+              { customer_client: { client_customer: `customers/${OTHER}`, manager: false, status: "ENABLED" } },
+            ];
+          }
+          return [];
+        }
         if (gaql.includes("conversion_action")) {
           if (!reuseAction) return [];
           return [{ conversion_action: { id: "999", name: "Clickora venda", status: "ENABLED" } }];
@@ -252,6 +274,51 @@ async function main() {
     "outra conta do login desbloqueia a leitura mesmo sem parecer gestora",
     blindBoot.ok === true && blindBoot.customer_id === CLIENT && blindBoot.login_customer_id === MANAGER,
     `customer=${blindBoot.customer_id} login=${blindBoot.login_customer_id ?? "vazio"} ${blindBoot.detail}`,
+  );
+
+  const switched = await prisma.user.create({
+    data: {
+      email: `e2e-gads-switch-${stamp}@clickora.test`,
+      password: "x",
+      fullName: "E2E switch mcc",
+      googleAdsRefreshToken: "mcc-switch-token",
+      googleAdsCustomerId: STALE,
+      googleAdsConversionActionId: "999",
+      googleAdsEnabled: true,
+    },
+  });
+  const switchBoot = await bootstrapGoogleAdsAfterOAuth(switched.id);
+  record(
+    "trocar para uma MCC larga a conta antiga e lê o cliente dela",
+    switchBoot.ok === true && switchBoot.customer_id === CLIENT && switchBoot.login_customer_id === MANAGER,
+    `customer=${switchBoot.customer_id} login=${switchBoot.login_customer_id ?? "vazio"} ${switchBoot.detail}`,
+  );
+
+  const many = await prisma.user.create({
+    data: {
+      email: `e2e-gads-many-${stamp}@clickora.test`,
+      password: "x",
+      fullName: "E2E many mcc",
+      googleAdsRefreshToken: "mcc-many-token",
+      googleAdsCustomerId: STALE,
+      googleAdsConversionActionId: "999",
+      googleAdsEnabled: true,
+    },
+  });
+  const manyBoot = await bootstrapGoogleAdsAfterOAuth(many.id);
+  const manyUser = await prisma.user.findUnique({
+    where: { id: many.id },
+    select: { googleAdsCustomerId: true, googleAdsLoginCustomerId: true, googleAdsEnabled: true },
+  });
+  record(
+    "MCC com várias contas não fica presa na conta antiga",
+    manyBoot.ok === false &&
+      manyBoot.detail.includes(CLIENT) &&
+      manyBoot.detail.includes(OTHER) &&
+      manyUser?.googleAdsCustomerId == null &&
+      manyUser?.googleAdsLoginCustomerId === MANAGER &&
+      manyUser?.googleAdsEnabled === false,
+    `ok=${manyBoot.ok} customer=${manyUser?.googleAdsCustomerId ?? "vazio"} login=${manyUser?.googleAdsLoginCustomerId ?? "vazio"} ${manyBoot.detail}`,
   );
 
   const failed = results.filter((r) => !r.ok);

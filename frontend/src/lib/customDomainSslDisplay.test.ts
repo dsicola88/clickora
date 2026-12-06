@@ -40,6 +40,18 @@ describe("customDomainSslDisplay", () => {
     ).toBe("amber");
   });
 
+  it("saúde offline não diz pronto para anúncios", () => {
+    const badge = resolveSslBadge({
+      status: "verified",
+      ssl_state: "https_ready",
+      https_ready: true,
+      ssl_label: "Pronto para anúncios",
+      health_status: "down",
+    });
+    expect(badge?.tone).toBe("rose");
+    expect(badge?.label).toMatch(/Offline/i);
+  });
+
   it("pending não mostra badge SSL", () => {
     expect(
       resolveSslBadge({

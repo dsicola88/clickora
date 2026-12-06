@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
-import { resolveMccCustomerSelection } from "./googleAdsMccSelection";
+import { resolveMccCustomerSelection, savedCustomerBelongsToAuthorization } from "./googleAdsMccSelection";
 
 describe("resolveMccCustomerSelection", () => {
   it("MCC sem contas vinculadas explica que falta ligar a conta de anúncios", () => {
@@ -37,6 +37,39 @@ describe("resolveMccCustomerSelection", () => {
     });
     assert.equal(out.ok, false);
     if (!out.ok) assert.match(out.detail, /várias contas/);
+  });
+
+  it("conta gravada que o login novo não vê deixa de ser a conta escolhida", () => {
+    assert.equal(
+      savedCustomerBelongsToAuthorization({
+        savedCustomerId: "1608280409",
+        accessibleIds: ["4594388705"],
+        probedKind: "unknown",
+      }),
+      false,
+    );
+  });
+
+  it("conta que o Google listou mantém-se mesmo se o probe ainda não a descreveu", () => {
+    assert.equal(
+      savedCustomerBelongsToAuthorization({
+        savedCustomerId: "1608280409",
+        accessibleIds: ["4594388705", "1608280409"],
+        probedKind: "unknown",
+      }),
+      true,
+    );
+  });
+
+  it("conta directa já lida por esta autorização mantém-se", () => {
+    assert.equal(
+      savedCustomerBelongsToAuthorization({
+        savedCustomerId: "1608280409",
+        accessibleIds: ["4594388705"],
+        probedKind: "direct",
+      }),
+      true,
+    );
   });
 
   it("conta directa não é tratada como MCC", () => {

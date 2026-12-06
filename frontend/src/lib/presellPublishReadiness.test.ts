@@ -61,6 +61,12 @@ describe("countUntrackedOfferHrefs", () => {
       '<a href="https://mwebkivo.com/offer/">Buy</a><a href="/api/track/r/abc">OK</a>';
     expect(countUntrackedOfferHrefs(html, "https://mwebkivo.com/offer/")).toBe(1);
   });
+
+  it("ignora canonical e preload no mesmo host da oferta", () => {
+    const html =
+      '<link rel="canonical" href="https://mwebkivo.com/offer/"><link rel="preload" href="https://mwebkivo.com/offer/hero"><a href="/api/track/r/abc">Buy</a>';
+    expect(countUntrackedOfferHrefs(html, "https://mwebkivo.com/offer/")).toBe(0);
+  });
 });
 
 describe("publishBlockedByReadiness", () => {

@@ -57,18 +57,43 @@ function isTrackHref(href: string): boolean {
   return /\/api\/track\/r\//i.test(href) || /\/track\/r\//i.test(href);
 }
 
-/** Conta hrefs comerciais no HTML que ainda não passam por /track/r/. */
-export function countUntrackedOfferHrefs(html: string, affiliateHref = ""): number {
-  if (!html) return 0;
+function countQuotedOfferAttrs(
+  html: string,
+  re: RegExp,
+  hrefGroup: number,
+  affiliateHref: string,
+): number {
   let n = 0;
-  const re = /href\s*=\s*(["'])(.*?)\1/gi;
   let m: RegExpExecArray | null;
   while ((m = re.exec(html)) !== null) {
-    const href = (m[2] || "").trim();
+    const href = (m[hrefGroup] || "").trim();
     if (!href || isTrackHref(href)) continue;
     if (hrefLooksLikeOfferLink(href, affiliateHref)) n += 1;
   }
   return n;
+}
+
+/**
+ * Conta destinos comerciais que o visitante pode activar e que ainda não passam por /track/r/.
+ * `<link href>` (canonical, preconnect, ícone) não é CTA — não pode prender o espelho em rascunho.
+ */
+export function countUntrackedOfferHrefs(html: string, affiliateHref = ""): number {
+  if (!html) return 0;
+  return (
+    countQuotedOfferAttrs(
+      html,
+      /<(?:a|area)\b[^>]*?\bhref\s*=\s*(["'])([\s\S]*?)\1/gi,
+      2,
+      affiliateHref,
+    ) +
+    countQuotedOfferAttrs(
+      html,
+      /<form\b[^>]*?\baction\s*=\s*(["'])([\s\S]*?)\1/gi,
+      2,
+      affiliateHref,
+    ) +
+    countQuotedOfferAttrs(html, /\bformaction\s*=\s*(["'])([\s\S]*?)\1/gi, 2, affiliateHref)
+  );
 }
 
 /** HTML relevante para gate de CTAs (espelho + blocos do page builder). */

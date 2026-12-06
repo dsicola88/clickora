@@ -15,7 +15,7 @@ import {
   plainGoogleAdsError,
 } from "./googleAdsApiErrors";
 import { onlyDigits } from "../../lib/stringPrimitives";
-import { resolveMccCustomerSelection } from "./googleAdsMccSelection";
+import { resolveMccCustomerSelection, savedCustomerBelongsToAuthorization } from "./googleAdsMccSelection";
 
 const DIGITS_ONLY = /^\d+$/;
 
@@ -1164,7 +1164,7 @@ async function probeGoogleAdsAccounts(
           accounts.push({ id, name: row.name, kind: "needs_manager" });
         }
       } catch {
-        accounts.push({ id, name: id, kind: "needs_manager" });
+        accounts.push({ id, name: id, kind: "unknown" });
       }
     }
   }
@@ -1296,20 +1296,46 @@ export async function bootstrapGoogleAdsAfterOAuth(userId: string): Promise<Goog
   ];
   const accounts = await probeGoogleAdsAccounts(client, creds.refreshToken, probeIds);
   const managers = accounts.filter((a) => a.kind === "manager");
-  const clients = accounts.filter((a) => a.kind === "direct" || a.kind === "needs_manager");
+  let clients = accounts.filter((a) => a.kind === "direct" || a.kind === "needs_manager");
+
+  const releaseStaleCustomer = async (login: string | null) => {
+    customerId = null;
+    loginCustomerId = login;
+    await systemPrisma.user.update({
+      where: { id: userId },
+      data: {
+        googleAdsCustomerId: null,
+        googleAdsLoginCustomerId: login,
+        googleAdsEnabled: false,
+      },
+    });
+  };
 
   if (customerId && !accounts.some((account) => account.id === customerId)) {
     if (accessibleIds.includes(customerId)) {
       /** Acessível mas o probe falhou sem MCC — manter e tratar como needs_manager. */
-      accounts.push({ id: customerId, name: customerId, kind: "needs_manager" });
-      clients.push({ id: customerId, name: customerId, kind: "needs_manager" });
-    } else {
-      customerId = null;
-      loginCustomerId = null;
-      await systemPrisma.user.update({
-        where: { id: userId },
-        data: { googleAdsCustomerId: null, googleAdsLoginCustomerId: null },
-      });
+      const row: ProbedAdsAccount = { id: customerId, name: customerId, kind: "needs_manager" };
+      accounts.push(row);
+      clients.push(row);
+    }
+  }
+
+  if (customerId) {
+    const probed = accounts.find((account) => account.id === customerId);
+    if (probed?.kind === "unknown" && accessibleIds.includes(customerId)) {
+      probed.kind = "needs_manager";
+      clients.push(probed);
+    }
+    if (
+      !savedCustomerBelongsToAuthorization({
+        savedCustomerId: customerId,
+        accessibleIds,
+        probedKind: probed?.kind,
+      })
+    ) {
+      /** Login novo (MCC) não vê a conta gravada. Não a manter como needs_manager. */
+      clients = clients.filter((account) => account.id !== customerId);
+      await releaseStaleCustomer(managers.length === 1 ? managers[0]!.id : null);
     }
   }
 
@@ -1347,7 +1373,24 @@ export async function bootstrapGoogleAdsAfterOAuth(userId: string): Promise<Goog
     } else {
       /** Só MCC no probe — listar filhos; exigir exactamente 1 cliente (nunca escolher o 1.º em silêncio). */
       const childIds = await listEnabledClientAccountIds(client, creds.refreshToken, managers);
-      if (childIds.length === 1) {
+      if (managers.length === 1) {
+        const picked = resolveMccCustomerSelection({
+          selectedId: managers[0]!.id,
+          selectedKind: "manager",
+          childIds,
+        });
+        if (!picked.ok) {
+          await releaseStaleCustomer(picked.loginCustomerId);
+          return {
+            ...empty(picked.detail),
+            accounts_found: accounts.length + childIds.length,
+            customer_id: null,
+            login_customer_id: picked.loginCustomerId,
+          };
+        }
+        customerId = picked.customerId;
+        loginCustomerId = picked.loginCustomerId;
+      } else if (childIds.length === 1) {
         customerId = childIds[0]!;
         loginCustomerId = managers[0]?.id ?? loginCustomerId;
       } else if (childIds.length > 1) {
@@ -1504,18 +1547,102 @@ export async function bootstrapGoogleAdsAfterOAuth(userId: string): Promise<Goog
     }
   }
 
+  if (
+    conversionError &&
+    managerLoginRequired(conversionError) &&
+    managers.length === 1 &&
+    customerId &&
+    chosen?.kind !== "direct"
+  ) {
+    const childIds = await listEnabledClientAccountIds(client, creds.refreshToken, managers);
+    if (childIds.length > 0 && !childIds.includes(customerId)) {
+      const managerId = managers[0]!.id;
+      await releaseStaleCustomer(managerId);
+      const picked = resolveMccCustomerSelection({
+        selectedId: managerId,
+        selectedKind: "manager",
+        childIds,
+      });
+      if (!picked.ok) {
+        return {
+          ...empty(picked.detail),
+          accounts_found: accounts.length + childIds.length,
+          customer_id: null,
+          login_customer_id: picked.loginCustomerId,
+        };
+      }
+      customerId = picked.customerId;
+      loginCustomerId = picked.loginCustomerId;
+      chosen = {
+        id: customerId,
+        name: customerId,
+        kind: "needs_manager",
+      };
+      conversionError = null;
+      customer = client.Customer({
+        customer_id: customerId,
+        refresh_token: creds.refreshToken,
+        login_customer_id: managerId,
+      });
+      try {
+        const actions = await customer.query(`
+          SELECT conversion_action.id, conversion_action.name, conversion_action.status
+          FROM conversion_action
+          WHERE conversion_action.type = 'UPLOAD_CLICKS'
+            AND conversion_action.status != 'REMOVED'
+          LIMIT 50
+        `);
+        const list = Array.isArray(actions) ? actions : [];
+        const parsed: Array<{ id: string; name: string }> = [];
+        for (const row of list) {
+          const a = row.conversion_action as { id?: unknown; name?: string } | undefined;
+          const id = onlyDigits(String(a?.id ?? ""));
+          if (id) parsed.push({ id, name: a?.name?.trim() || id });
+        }
+        const prefer =
+          parsed.find((a) => a.name.toLowerCase().includes("clickora")) ||
+          parsed.find((a) => /offline|upload|gclid|import/i.test(a.name)) ||
+          parsed[0];
+        if (prefer) {
+          conversionActionId = prefer.id;
+        } else {
+          const created = await customer.conversionActions.create([
+            {
+              name: CLICKORA_OFFLINE_ACTION_NAME,
+              type: enums.ConversionActionType.UPLOAD_CLICKS,
+              category: enums.ConversionActionCategory.PURCHASE,
+              status: enums.ConversionActionStatus.ENABLED,
+              click_through_lookback_window_days: 30,
+              value_settings: { default_value: 0, always_use_default_value: false },
+            },
+          ]);
+          const results = (created as { results?: Array<{ resource_name?: string }> })?.results;
+          const rn = results?.[0]?.resource_name || "";
+          const createdId = /conversionActions\/(\d+)/.exec(rn)?.[1];
+          if (!createdId) {
+            return {
+              ...empty("Não foi possível criar a ação de conversão offline na conta Google Ads."),
+              accounts_found: accounts.length,
+              customer_id: customerId,
+              login_customer_id: loginCustomerId,
+            };
+          }
+          conversionActionId = createdId;
+          conversionActionCreated = true;
+        }
+      } catch (e) {
+        conversionError = e;
+      }
+    }
+  }
+
   if (conversionError) {
     const msg = plainGoogleAdsError(conversionError);
-    const others = accounts.filter((a) => a.id !== customerId);
+    const managerIds = managers.map((account) => account.id).join(", ");
     const visible = accounts.map((a) => a.id).join(", ") || "nenhuma";
-    const seen = accounts.some((a) => a.id === customerId);
-    const hint = !seen
-      ? ` A conta ${customerId} não está na conta Google que ligou. Contas que esta autorização vê: ${visible}.`
-      : chosen?.kind === "needs_manager" && others.length > 0
-        ? ` A conta ${customerId} só se lê através de uma MCC. Nenhuma das outras contas desta autorização (${others.map((a) => a.id).join(", ")}) serviu de conta gestora. Confirme no Google Ads que a conta de anúncios está vinculada à MCC e escreva o número da MCC em «Conta de gestor».`
-        : others.length > 0
-          ? ` Esta autorização vê mais ${others.length} conta(s) e nenhuma permitiu a leitura. Contas: ${visible}. Se ${customerId} for a MCC, ligue lá dentro a conta dos anúncios e indique esse número aqui.`
-          : " Esta autorização só vê esta conta. Se os anúncios estão numa conta gerida por outra, indique o número dessa conta gestora.";
+    const hint = managerIds
+      ? ` Indique ${managerIds} em «Conta de gestor». A conta ${customerId} não abriu com esta autorização.`
+      : ` A conta ${customerId} não abriu. Contas desta autorização: ${visible}. Se for gerida por outra, indique o número dessa MCC em «Conta de gestor».`;
     return {
       ...empty(`${humanizeGoogleAdsApiError(msg)}${hint}`),
       accounts_found: accounts.length,
