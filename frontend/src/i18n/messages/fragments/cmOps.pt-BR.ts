@@ -496,6 +496,8 @@ export const cmOpsPtBR = {
     "readyTitle": "Conta pronta",
     "readyDesc": "{account} · vendas e gestão na mesma conta.",
     "resyncShort": "Re-sincronizar / importar",
-    "disconnectStudio": "Desligar do Studio"
+    "disconnectStudio": "Desligar do Studio",
+    "disconnectConfirm":
+      "Desligar o Google deste projeto no Studio? Campanhas e rascunhos Google locais deste projeto são limpos. Nada é apagado no Google Ads."
   }
 } as const;

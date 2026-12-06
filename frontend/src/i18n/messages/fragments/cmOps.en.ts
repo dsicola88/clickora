@@ -496,6 +496,8 @@ export const cmOpsEn = {
     "readyTitle": "Account ready",
     "readyDesc": "{account} · sales and management on the same account.",
     "resyncShort": "Re-sync / import",
-    "disconnectStudio": "Disconnect from Studio"
+    "disconnectStudio": "Disconnect from Studio",
+    "disconnectConfirm":
+      "Disconnect Google from this Studio project? Local Google campaigns and drafts in this project are cleared. Nothing is deleted in Google Ads itself."
   }
 } as const;

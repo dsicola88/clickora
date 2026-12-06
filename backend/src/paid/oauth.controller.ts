@@ -8,7 +8,10 @@ import {
   isGoogleAdsOAuthConfigured,
   resolveReadableGoogleAdsCustomer,
 } from "./google-ads.api";
-import { detachStaleGoogleCampaignLinks } from "./google-ads-detach-stale";
+import {
+  detachStaleGoogleCampaignLinks,
+  purgeGoogleAdsInventoryOnDisconnect,
+} from "./google-ads-detach-stale";
 import { linkGoogleAdsProjectFromIntegrations } from "./google-ads-link-from-integrations";
 import { prisma } from "./paidPrisma";
 import { getPaidActor, canAdminProject } from "./permissions";
@@ -546,6 +549,17 @@ export const oauthController = {
     if (!project) {
       return res.status(404).json({ error: "Projeto não encontrado." });
     }
+    /** Limpar inventário local antes de desligar — evita Studio com rascunhos órfãos. */
+    let purged = 0;
+    try {
+      purged = (await purgeGoogleAdsInventoryOnDisconnect(body.data.projectId)).deleted;
+    } catch (e) {
+      console.error("[disconnectGoogle] purge inventory", e);
+      return res.status(500).json({
+        error: "Não foi possível limpar as campanhas locais do Studio. Tente outra vez.",
+      });
+    }
+
     await prisma.paidAdsGoogleAdsConnection.upsert({
       where: { projectId: body.data.projectId },
       create: {
@@ -567,7 +581,7 @@ export const oauthController = {
         lastSyncAt: null,
       },
     });
-    return res.json({ ok: true });
+    return res.json({ ok: true, purged_campaigns: purged });
   },
 
   async disconnectMeta(req: Request, res: Response) {

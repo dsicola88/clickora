@@ -496,6 +496,8 @@ export const cmOpsEs = {
     "readyTitle": "Cuenta lista",
     "readyDesc": "{cuenta} · sales and management on the same cuenta.",
     "resyncShort": "Volver a sincronizar / importarar",
-    "disconnectStudio": "Desconectar del Eestudio"
+    "disconnectStudio": "Desconectar del Eestudio",
+    "disconnectConfirm":
+      "¿Desconectar Google de este proyecto en Studio? Se limpian campañas y borradores Google locales de este proyecto. Nada se borra en Google Ads."
   }
 } as const;

@@ -1987,7 +1987,8 @@ export const es = {
       "switchAccount": "Cambiar de cuenta",
       "refreshLink": "Actualizar conexión",
       "removeAccount": "Quitar cuenta",
-      "removeConfirm": "¿Quitar esta cuenta de Google? El envío de ventas y la lectura de costes se detienen. En Ads Studio, las campañas dejan de estar vinculadas a ella.",
+      "removeConfirm":
+        "¿Quitar esta cuenta de Google? El envío de ventas y la lectura de costes se detienen. Ads Studio limpia campañas y borradores Google locales de tus proyectos (nada se borra en Google Ads).",
       "removed": "Cuenta eliminada. Puedes conectar otra.",
       "accountsTitle": "Cuentas dentro de la MCC",
       "accountsDesc": "Elige la cuenta donde están los anuncios. La MCC queda guardada como cuenta de administrador.",

@@ -39,7 +39,7 @@ import {
   verifyMicrosoftAdsOAuthState,
 } from "../lib/microsoftAdsOAuthFlow";
 import { linkAllPaidProjectsFromIntegrations } from "../paid/google-ads-link-from-integrations";
-import { detachStaleGoogleCampaignLinks } from "../paid/google-ads-detach-stale";
+import { purgeGoogleAdsInventoryOnDisconnect } from "../paid/google-ads-detach-stale";
 import { syncAdCostsForUser } from "../modules/affiliateOps/costSync.service";
 import {
   isMetaCapiReadyForUser,
@@ -1401,17 +1401,25 @@ export const integrationsController = {
       data.googleAdsRefreshToken = encryptSecretField(d.google_ads_refresh_token.trim());
     }
 
-    if (Object.keys(data).length > 0) {
-      await prisma.user.update({ where: { id: userId }, data });
-    }
-
     /** Conta/MCC alterados em Integrações → alinhar todos os projectos Paid (sem import pesado). */
     let paid_projects_linked = 0;
+    let purged_studio_campaigns = 0;
     if (d.clear_google_ads_refresh_token) {
       const projects = await prisma.paidAdsProject.findMany({
         where: { userId },
         select: { id: true },
       });
+      /** Purge local Studio inventory first — fail closed so não ficam rascunhos órfãos. */
+      try {
+        for (const project of projects) {
+          purged_studio_campaigns += (await purgeGoogleAdsInventoryOnDisconnect(project.id)).deleted;
+        }
+      } catch (e) {
+        console.error("[patchGoogleAdsSettings] purge google inventory", e);
+        return res.status(500).json({
+          error: "Não foi possível limpar as campanhas locais do Ads Studio. Tente outra vez.",
+        });
+      }
       await prisma.paidAdsGoogleAdsConnection.updateMany({
         where: { userId },
         data: {
@@ -1423,17 +1431,17 @@ export const integrationsController = {
           lastSyncAt: null,
         },
       });
-      for (const project of projects) {
-        try {
-          await detachStaleGoogleCampaignLinks(project.id);
-        } catch (e) {
-          console.warn("[patchGoogleAdsSettings] detach google campaigns", e);
-        }
-      }
-    } else if (
-      d.google_ads_customer_id !== undefined ||
-      d.google_ads_login_customer_id !== undefined ||
-      (d.google_ads_refresh_token !== undefined && d.google_ads_refresh_token.trim())
+    }
+
+    if (Object.keys(data).length > 0) {
+      await prisma.user.update({ where: { id: userId }, data });
+    }
+
+    if (
+      !d.clear_google_ads_refresh_token &&
+      (d.google_ads_customer_id !== undefined ||
+        d.google_ads_login_customer_id !== undefined ||
+        (d.google_ads_refresh_token !== undefined && d.google_ads_refresh_token.trim()))
     ) {
       try {
         const { linkAllPaidProjectsFromIntegrations } = await import(
@@ -1473,6 +1481,7 @@ export const integrationsController = {
       api_env_configured: envOk,
       can_upload: isGoogleAdsClickUploadReadyForUser(user),
       paid_projects_linked,
+      purged_studio_campaigns,
     });
   },
 

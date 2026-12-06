@@ -2026,7 +2026,8 @@ export const en = {
       switchAccount: "Switch account",
       refreshLink: "Refresh connection",
       removeAccount: "Remove account",
-      removeConfirm: "Remove this Google account? Sales upload and cost reading stop. In Ads Studio, campaigns are no longer linked to it.",
+      removeConfirm:
+        "Remove this Google account? Sales upload and cost reading stop. Ads Studio clears local Google campaigns and drafts for your projects (nothing is deleted in Google Ads itself).",
       removed: "Account removed. You can connect another.",
       accountsTitle: "Accounts inside the MCC",
       accountsDesc: "Choose the account where the ads run. The MCC is saved as the manager account.",

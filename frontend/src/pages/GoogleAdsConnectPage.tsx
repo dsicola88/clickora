@@ -278,6 +278,9 @@ export default function GoogleAdsConnectPage() {
       void qc.invalidateQueries({ queryKey: ["integrations", "google-ads"] });
       void qc.invalidateQueries({ queryKey: ["integrations", "google-ads-accounts"] });
       void qc.invalidateQueries({ queryKey: ["dashboard"] });
+      /** Studio lista campanhas locais — invalidar após purge no disconnect. */
+      void qc.invalidateQueries({ queryKey: ["paid"] });
+      void qc.invalidateQueries({ queryKey: ["dpilot"] });
     },
     onError: (e: Error) => toast.error(e.message),
   });

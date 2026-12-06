@@ -458,7 +458,10 @@ export function DpilotGooglePage() {
                 variant="ghost"
                 size="sm"
                 disabled={oauthBusy}
-                onClick={() => void disconnect("google")}
+                onClick={() => {
+                  if (!window.confirm(t("pages.dpilot.google.cm.settings.disconnectConfirm"))) return;
+                  void disconnect("google");
+                }}
               >
                 {t("pages.dpilot.google.cm.settings.disconnectStudio")}
               </Button>

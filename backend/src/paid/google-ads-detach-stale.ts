@@ -1,6 +1,7 @@
 /**
  * Quando a conta Google do projecto muda, IDs externos da conta anterior
  * deixam de ser inventário válido — voltam a rascunho local (sem inventar métricas).
+ * Usar na troca de customer ID / re-import — NÃO no disconnect completo.
  */
 import { prisma } from "./paidPrisma";
 
@@ -39,4 +40,21 @@ export async function detachStaleGoogleCampaignLinks(
   });
 
   return { detached: toDetach.length };
+}
+
+/**
+ * Remover conta Google (Studio ou Integrações): apaga inventário local google_ads
+ * (campanhas importadas + rascunhos), com cascata a grupos/KW/RSA.
+ * Não toca na rede Google — só limpa o espelho no Ads Studio.
+ */
+export async function purgeGoogleAdsInventoryOnDisconnect(
+  projectId: string,
+): Promise<{ deleted: number }> {
+  const result = await prisma.paidAdsCampaign.deleteMany({
+    where: {
+      projectId,
+      platform: "google_ads",
+    },
+  });
+  return { deleted: result.count };
 }

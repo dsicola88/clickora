@@ -2,6 +2,7 @@ import { Link } from "react-router-dom";
 import { Loader2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
+import { useAppLocale } from "@/i18n/AppLocaleProvider";
 import { useDpilotPaid } from "./DpilotPaidContext";
 
 type Platform = "google" | "meta" | "tiktok";
@@ -12,6 +13,7 @@ function show(only: Platform | "all" | undefined, p: Platform) {
 }
 
 export function DpilotPaidOauthGrid({ only }: { only?: "google" | "meta" | "tiktok" | "all" }) {
+  const { t } = useAppLocale();
   const p = useDpilotPaid();
   const {
     projectId,
@@ -88,7 +90,10 @@ export function DpilotPaidOauthGrid({ only }: { only?: "google" | "meta" | "tikt
               variant="outline"
               size="sm"
               disabled={!projectId || !isConnConnected(googleConn) || oauthBusy}
-              onClick={() => void disconnect("google")}
+              onClick={() => {
+                if (!window.confirm(t("pages.dpilot.google.cm.settings.disconnectConfirm"))) return;
+                void disconnect("google");
+              }}
             >
               {disconnecting === "google" ? (
                 <>
