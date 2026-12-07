@@ -15,7 +15,7 @@ O domínio `www.dclickora.com` é o site e o painel do SaaS. As páginas que o G
 3. Clica em **Verificar**. O domínio fica `verified` e, quando o HTTPS está pronto, entra na URL de anúncio.
 4. Cria a presell (Black, Super Presell ou Espelho), publica, e copia a URL do domínio próprio.
 5. No Google Ads cola a **URL final** sem query. Os UTMs e `{keyword}` vão no **sufixo**. O `gclid` não se cola à mão: o auto-tagging do Google acrescenta-o no clique.
-6. O clique pago abre a presell no domínio do assinante (HTTP 200, o mesmo HTML para pessoa e para AdsBot).
+6. O clique pago abre a presell no domínio do assinante (HTTP 200, o mesmo HTML para pessoa e para AdsBot: título, texto e CTA no primeiro documento).
 7. O CTA (e, só se a opção estiver ligada, o botão Aceitar dos cookies) abre `/track/r/` nesse domínio. A Clickora regista o clique e envia o visitante ao hoplink da rede.
 8. A venda volta por postback. Os relatórios separam tráfego real e tráfego filtrado.
 
@@ -75,6 +75,8 @@ Ordem da origem pública (`getPublicPresellOriginForPresell`):
 6. String vazia — não há onde publicar.
 
 No domínio do assinante, com slug, o caminho é `/{slug}`. Sem slug, tipos simples usam `/l/:id` (HTML lite) e tipos com gate (cookies, idade, VSL, desconto, fantasma, builder, …) usam `/p/:id`.
+
+Na borda, `/{slug}` e `/p/:id` devolvem o shell da SPA já com o conteúdo da presell no HTML inicial (título, headline, CTA para `/api/track/r/` e pixel de impressão). Pessoa e AdsBot recebem esse mesmo documento. A SPA hidrata a seguir. Slug inexistente responde 404.
 
 A UI parte isto em dois campos:
 

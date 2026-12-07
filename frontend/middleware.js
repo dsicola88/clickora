@@ -5,11 +5,23 @@
  *   (`/p/*`, `/l/*`, slugs, `/api/track/r|rot/*` e API da presell sem sessão → 404).
  *   Presells só em domínio do assinante ou domínio técnico isolado.
  * — Domínios de assinantes / tracking: só landers, páginas legais, `/api` e estáticos.
- *   HTML base neutro (`/tenant-shell.html`, gerado no build), painel SaaS → dclickora,
- *   caminhos desconhecidos → 404 real. Ficheiros de verificação Google só no host dono.
+ *   Lander (`/{slug}`, `/p/:id`): HTML inicial com título, texto e CTA → `/api/track/r/`,
+ *   o mesmo para pessoa, AdsBot e Googlebot. A SPA hidrata depois. Shell neutro só nas
+ *   páginas legais e na raiz sem presell. Painel SaaS → dclickora. Caminhos desconhecidos
+ *   → 404 real. Ficheiros de verificação Google só no host dono.
  *
  * Mesma resposta para qualquer User-Agent: nada aqui depende de bot/IP.
  */
+
+import {
+  followUpPublicPresellPath,
+  hasPublicPresellContent,
+  injectTenantPresellIntoShell,
+  tenantPresellApiPath,
+} from "./tenantPresellPrerender.js";
+
+/** Mesmo destino que `frontend/vercel.json` — fallback se o fetch same-origin não devolver JSON. */
+const RAILWAY_API_ORIGIN = "https://clickora-production.up.railway.app";
 
 const MARKETING_ROBOTS = `# dclickora — site institucional (indexável)
 User-agent: *
@@ -127,7 +139,7 @@ function decodeSegment(seg) {
 
 /**
  * Decide o que um host de assinante pode servir num dado caminho.
- * @returns {{ kind: "pass" } | { kind: "shell" } | { kind: "panel" } | { kind: "not_found" }}
+ * @returns {{ kind: "pass" } | { kind: "shell" } | { kind: "presell" } | { kind: "panel" } | { kind: "not_found" } | { kind: "lite" }}
  */
 export function classifyTenantPath(pathname) {
   const raw = String(pathname || "/");
@@ -154,14 +166,14 @@ export function classifyTenantPath(pathname) {
   }
 
   if (first === "p") {
-    return parts.length === 2 ? { kind: "shell" } : { kind: "not_found" };
+    return parts.length === 2 ? { kind: "presell" } : { kind: "not_found" };
   }
 
   if (parts.length === 1) {
     if (TENANT_LEGAL_SEGMENTS.has(first)) return { kind: "shell" };
     if (RESERVED_SINGLE_SEGMENTS.has(first)) return { kind: "panel" };
     if (first === "api" || first === "assets" || first === "l") return { kind: "not_found" };
-    return { kind: "shell" };
+    return { kind: "presell" };
   }
 
   if (PANEL_FIRST_SEGMENTS.has(first)) return { kind: "panel" };
@@ -184,6 +196,135 @@ function withVisitorHost(request, url, host) {
 function rewriteTo(request, pathname) {
   return new Response(null, {
     headers: { "x-middleware-rewrite": new URL(pathname, request.url).toString() },
+  });
+}
+
+async function fetchWithTimeout(url, accept) {
+  const headers = new Headers();
+  headers.set("accept", accept);
+  const ctrl = typeof AbortController === "function" ? new AbortController() : null;
+  const timer = ctrl ? setTimeout(() => ctrl.abort(), 8000) : null;
+  try {
+    return await fetch(url, {
+      method: "GET",
+      headers,
+      redirect: "manual",
+      signal: ctrl ? ctrl.signal : undefined,
+    });
+  } finally {
+    if (timer) clearTimeout(timer);
+  }
+}
+
+function withVisitorHostUrl(base, pathname, host) {
+  const target = new URL(pathname, base);
+  if (!target.searchParams.get("visitor_host")) target.searchParams.set("visitor_host", host);
+  return target.toString();
+}
+
+function isJsonResponse(res) {
+  const ct = (res && res.headers && res.headers.get("content-type")) || "";
+  return /application\/json/i.test(ct);
+}
+
+async function fetchSameOrigin(request, pathname, host) {
+  return fetchWithTimeout(
+    withVisitorHostUrl(request.url, pathname, host),
+    pathname.endsWith(".html") || pathname.includes(".html?") ? "text/html" : "application/json",
+  );
+}
+
+async function fetchPublicApi(request, pathname, host) {
+  try {
+    const sameOrigin = await fetchSameOrigin(request, pathname, host);
+    if (sameOrigin && (sameOrigin.ok || sameOrigin.status === 404 || sameOrigin.status === 403) && isJsonResponse(sameOrigin)) {
+      return sameOrigin;
+    }
+  } catch {
+    /* o rewrite Vercel → Railway pode falhar no fetch interno; tenta a API directa */
+  }
+  return fetchWithTimeout(withVisitorHostUrl(`${RAILWAY_API_ORIGIN}/`, pathname, host), "application/json");
+}
+
+function pageFromPublicPayload(payload) {
+  if (!payload || typeof payload !== "object") return null;
+  if (payload.purpose === "tracking") return null;
+  const id = typeof payload.id === "string" ? payload.id.trim() : "";
+  if (!id) return null;
+  return payload;
+}
+
+/**
+ * Primeiro HTML da Final URL: título + texto + CTA no mesmo documento para qualquer UA.
+ * A SPA continua no shell (scripts iguais). Sem troca de conteúdo por bot/IP.
+ */
+async function serveTenantPresellHtml(request, url, host, pathname) {
+  const apiPath = tenantPresellApiPath(pathname);
+  if (!apiPath) return rewriteTo(request, TENANT_SHELL_PATH);
+
+  let apiRes;
+  let shellRes;
+  try {
+    [apiRes, shellRes] = await Promise.all([
+      fetchPublicApi(request, apiPath, host),
+      fetchSameOrigin(request, TENANT_SHELL_PATH, host),
+    ]);
+  } catch {
+    return rewriteTo(request, TENANT_SHELL_PATH);
+  }
+
+  if (!apiRes || apiRes.status === 404 || apiRes.status === 403) {
+    if (pathname === "/" || pathname === "") return rewriteTo(request, TENANT_SHELL_PATH);
+    return notFound();
+  }
+  if (!apiRes.ok) return rewriteTo(request, TENANT_SHELL_PATH);
+
+  let payload = null;
+  try {
+    payload = await apiRes.json();
+  } catch {
+    return rewriteTo(request, TENANT_SHELL_PATH);
+  }
+  let page = pageFromPublicPayload(payload);
+  if (page && !hasPublicPresellContent(page)) {
+    const follow = followUpPublicPresellPath(page);
+    if (follow) {
+      try {
+        const fullRes = await fetchPublicApi(request, follow, host);
+        if (fullRes && fullRes.ok && isJsonResponse(fullRes)) {
+          page = pageFromPublicPayload(await fullRes.json()) || page;
+        }
+      } catch {
+        /* a SPA na raiz ainda carrega a presell completa */
+      }
+    }
+  }
+  if (!page) {
+    if ((pathname.replace(/\/+$/, "") || "/") === "/") return rewriteTo(request, TENANT_SHELL_PATH);
+    return notFound();
+  }
+  if (!hasPublicPresellContent(page) && (pathname.replace(/\/+$/, "") || "/") === "/") {
+    return rewriteTo(request, TENANT_SHELL_PATH);
+  }
+
+  let shellHtml = "";
+  try {
+    shellHtml = shellRes && shellRes.ok ? await shellRes.text() : "";
+  } catch {
+    shellHtml = "";
+  }
+  if (!shellHtml) return rewriteTo(request, TENANT_SHELL_PATH);
+
+  const html = injectTenantPresellIntoShell(shellHtml, page, host, url.searchParams);
+  return new Response(html, {
+    status: 200,
+    headers: {
+      "Content-Type": "text/html; charset=utf-8",
+      "Cache-Control": "private, max-age=60",
+      "X-Robots-Tag": "noindex, nofollow",
+      "X-Content-Type-Options": "nosniff",
+      "X-Presell-Prerender": "1",
+    },
   });
 }
 
@@ -309,7 +450,7 @@ function mainHostGuard(request, pathname) {
   return undefined;
 }
 
-export default function middleware(request) {
+export default async function middleware(request) {
   const url = new URL(request.url);
   const host = hostOnly(request.headers.get("host"));
   const pathname = url.pathname;
@@ -346,7 +487,12 @@ export default function middleware(request) {
   const decision = classifyTenantPath(pathname);
   switch (decision.kind) {
     case "shell":
+      if ((pathname.replace(/\/+$/, "") || "/") === "/") {
+        return serveTenantPresellHtml(request, url, host, "/");
+      }
       return rewriteTo(request, TENANT_SHELL_PATH);
+    case "presell":
+      return serveTenantPresellHtml(request, url, host, pathname);
     case "lite":
       return withVisitorHost(request, url, host);
     case "panel":
