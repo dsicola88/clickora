@@ -180,3 +180,65 @@ test("plannerParse calcula Δ3m e YoY da série mensal", async () => {
   assert.equal(out.change_3m_pct, 50); // 1200 vs 800
   assert.equal(out.change_yoy_pct, 20); // 1200 vs 1000
 });
+
+test("plannerParse: último mês usa o último ponto da série, não a média de 12 meses", async () => {
+  const { applyPlannerTimeframeVolume } = await import("./plannerParse");
+  const idea = rowToPlannerIdea({
+    text: "visivra",
+    keywordIdeaMetrics: {
+      avgMonthlySearches: 880,
+      averageCpcMicros: "3490000",
+      competition: "HIGH",
+      monthlySearchVolumes: [
+        { year: 2025, month: "OCTOBER", monthlySearches: 200 },
+        { year: 2026, month: "SEPTEMBER", monthlySearches: 1600 },
+        { year: 2026, month: "OCTOBER", monthlySearches: 8100 },
+      ],
+    },
+  });
+  assert.ok(idea);
+  assert.equal(idea!.monthly_volume, 880);
+  const lastMonth = applyPlannerTimeframeVolume(idea!, "last_1");
+  assert.equal(lastMonth.monthly_volume, 8100);
+  const last12 = applyPlannerTimeframeVolume(idea!, "last_12");
+  assert.equal(last12.monthly_volume, 880);
+  const last24 = applyPlannerTimeframeVolume(idea!, "last_24");
+  assert.equal(last24.monthly_volume, 880);
+});
+
+test("plannerParse: último mês herda CPC/lances/concorrência da janela desse mês", async () => {
+  const { mergeLastMonthPlannerMetrics } = await import("./plannerParse");
+  const seriesIdea = rowToPlannerIdea({
+    text: "visivra",
+    keywordIdeaMetrics: {
+      avgMonthlySearches: 880,
+      averageCpcMicros: "2000000",
+      competition: "MEDIUM",
+      competitionIndex: 40,
+      lowTopOfPageBidMicros: "1000000",
+      highTopOfPageBidMicros: "3000000",
+      monthlySearchVolumes: [{ year: 2026, month: "OCTOBER", monthlySearches: 8100 }],
+    },
+  });
+  const monthIdea = rowToPlannerIdea({
+    text: "visivra",
+    keywordIdeaMetrics: {
+      avgMonthlySearches: 8100,
+      averageCpcMicros: "3490000",
+      competition: "HIGH",
+      competitionIndex: 96,
+      lowTopOfPageBidMicros: "1960000",
+      highTopOfPageBidMicros: "5020000",
+    },
+  });
+  assert.ok(seriesIdea && monthIdea);
+  const { applyPlannerTimeframeVolume } = await import("./plannerParse");
+  const aligned = applyPlannerTimeframeVolume(seriesIdea!, "last_1");
+  const merged = mergeLastMonthPlannerMetrics([aligned], [monthIdea!]);
+  assert.equal(merged[0]?.monthly_volume, 8100);
+  assert.equal(merged[0]?.avg_cpc, 3.49);
+  assert.equal(merged[0]?.bid_low, 1.96);
+  assert.equal(merged[0]?.bid_high, 5.02);
+  assert.equal(merged[0]?.competition, "high");
+  assert.equal(merged[0]?.competition_index, 96);
+});

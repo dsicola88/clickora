@@ -18,6 +18,9 @@ import {
 } from "../../modules/googleAds/googleAds.service";
 import { onlyDigits } from "../stringPrimitives";
 import {
+  applyPlannerTimeframeVolume,
+  finalizePlannerIdeas,
+  mergeLastMonthPlannerMetrics,
   parseKeywordIdeasPages,
   parsePlannerDeviceBreakdown,
   type DemandMonthlyVolumePoint,
@@ -112,19 +115,22 @@ function addCalendarMonths(year: number, month: number, delta: number): { year: 
   return { year: y, month: m };
 }
 
-/** Span em meses atrás a partir do mês corrente (como no Planejador Google). */
-function timeframeSpanMonths(timeframe: DemandPlannerTimeframe): number {
+/**
+ * Span em meses atrás a partir do último mês completo.
+ * `last_1` pede 12 meses de série (Google atrasa 1–2 meses): o KPI usa o último mês publicado.
+ */
+export function timeframeSpanMonths(timeframe: DemandPlannerTimeframe): number {
   switch (timeframe) {
     case "last_1":
-      return 0;
+    case "last_12":
+    case "default":
+      return 11;
     case "last_24":
       return 23;
     case "last_36":
       return 35;
     case "all_available":
       return 47; // ~4 anos — máximo documentado no Keyword Ideas
-    case "last_12":
-    case "default":
     default:
       return 11;
   }
@@ -135,10 +141,19 @@ function historicalMetricsOptions(timeframe: DemandPlannerTimeframe): Record<str
   /** Como o Planejador UI: janela em meses completos (exclui o mês corrente incompleto). */
   const end = addCalendarMonths(now.getFullYear(), now.getMonth() + 1, -1);
   const start = addCalendarMonths(end.year, end.month, -timeframeSpanMonths(timeframe));
+  return historicalMetricsOptionsForRange(start.year, start.month, end.year, end.month);
+}
+
+function historicalMetricsOptionsForRange(
+  startYear: number,
+  startMonth: number,
+  endYear: number,
+  endMonth: number,
+): Record<string, unknown> {
   return {
     yearMonthRange: {
-      start: { year: start.year, month: monthNumToGoogleEnum(start.month) },
-      end: { year: end.year, month: monthNumToGoogleEnum(end.month) },
+      start: { year: startYear, month: monthNumToGoogleEnum(startMonth) },
+      end: { year: endYear, month: monthNumToGoogleEnum(endMonth) },
     },
     includeAverageCpc: true,
   };
@@ -475,8 +490,8 @@ export async function fetchUserKeywordPlannerIdeas(input: {
     preferredCustomerId: customerId,
     preferredLogin,
     privateAccount,
-    /** Preferir DEVICE cedo; se falhar, base/bare ainda salvam volume/CPC. */
-    bodies: [withDevices, baseBody, bareBody, withDevicesBare],
+    /** Preferir DEVICE + janela histórica; bare só se a API recusar historicalMetricsOptions. */
+    bodies: [withDevices, baseBody, withDevicesBare, bareBody],
   });
 
   if (!result.ok) {
@@ -585,7 +600,48 @@ export async function fetchUserKeywordPlannerIdeas(input: {
     }
   }
 
-  const finalized = parseKeywordIdeasPages(pages, seed, targetLimit);
+  /** last_1: guardar mais candidatos antes de reordenar pelo volume do último mês. */
+  const parseLimit = timeframe === "last_1" ? Math.min(100, Math.max(targetLimit, 80)) : targetLimit;
+  const parsed = parseKeywordIdeasPages(pages, seed, parseLimit);
+  let alignedIdeas = parsed.ideas.map((idea) => applyPlannerTimeframeVolume(idea, timeframe));
+
+  if (timeframe === "last_1") {
+    const series = [...(parsed.primary?.monthly_search_volumes ?? [])].sort(
+      (a, b) => a.year - b.year || a.month - b.month,
+    );
+    const last = series[series.length - 1];
+    if (last) {
+      const lastMonthBody: Record<string, unknown> = {
+        ...baseBody,
+        historicalMetricsOptions: historicalMetricsOptionsForRange(
+          last.year,
+          last.month,
+          last.year,
+          last.month,
+        ),
+      };
+      const lastMonthHit = await postKeywordIdeas({
+        access,
+        developerToken: dev,
+        customerId: result.customerId,
+        loginCustomerId: result.loginCustomerId,
+        body: lastMonthBody,
+      });
+      if (lastMonthHit.ok) {
+        try {
+          const lastPage = JSON.parse(lastMonthHit.text) as {
+            results?: Array<Record<string, unknown>>;
+          };
+          const lastIdeas = parseKeywordIdeasPages([lastPage], seed, parseLimit).ideas;
+          alignedIdeas = mergeLastMonthPlannerMetrics(alignedIdeas, lastIdeas);
+        } catch {
+          /* mantém CPC da janela da série se o mês isolado falhar a parsear */
+        }
+      }
+    }
+  }
+
+  const finalized = finalizePlannerIdeas(alignedIdeas, seed, targetLimit);
   if (!finalized.primary || !finalized.primary_kind || !finalized.ideas.length) {
     return unavailable(
       "no_ideas",

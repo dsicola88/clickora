@@ -84,6 +84,7 @@ export function DemandVolumeTrendChart({
   const { t, locale } = useAppLocale();
   const nl = numberLocale(locale);
   const dl = dateLocale(locale);
+  /** Tendência 12m por defeito: KPI «último mês» não esconde pico / MoM. */
   const [rangePreset, setRangePreset] = useState<string>("12");
   const [granularity, setGranularity] = useState<"month" | "year">("month");
 
@@ -161,6 +162,7 @@ export function DemandVolumeTrendChart({
             value={rangePreset}
             onChange={setRangePreset}
             options={[
+              { id: "1", label: t("pages.demandRadar.trendLast1Short") },
               { id: "12", label: t("pages.demandRadar.trendLast12Short") },
               { id: "24", label: t("pages.demandRadar.trendLast24Short") },
               { id: "36", label: t("pages.demandRadar.trendLast36Short") },

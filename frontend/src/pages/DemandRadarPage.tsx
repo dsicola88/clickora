@@ -403,7 +403,11 @@ export default function DemandRadarPage() {
 
           <div className="grid grid-cols-2 gap-px overflow-hidden rounded-lg border border-border/70 bg-border/70 sm:grid-cols-3 lg:grid-cols-6">
             <KpiCell
-              label={t("pages.demandRadar.seedVolume")}
+              label={
+                normalizeDemandTimeframe(view.query.timeframe) === "last_1"
+                  ? t("pages.demandRadar.seedVolumeLast1")
+                  : t("pages.demandRadar.seedVolume")
+              }
               value={primary ? formatInt(primary.monthly_volume, nl) : t("pages.demandRadar.noVolume")}
               hint={
                 primary
@@ -500,6 +504,7 @@ export default function DemandRadarPage() {
             primaryKindLabel={primary ? primaryKindLabel(primaryKind, t) : null}
             plannerOk={plannerOk}
             busy={analyzeM.isPending}
+            lastMonthVolume={normalizeDemandTimeframe(view.query.timeframe) === "last_1"}
             onAnalyze={(keyword) => runAnalyze({ product: keyword })}
           />
 

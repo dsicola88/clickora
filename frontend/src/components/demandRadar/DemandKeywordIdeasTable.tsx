@@ -109,6 +109,7 @@ export function DemandKeywordIdeasTable({
   primaryKindLabel,
   plannerOk,
   busy,
+  lastMonthVolume,
   onAnalyze,
 }: {
   ideas: DemandPlannerIdea[];
@@ -116,6 +117,7 @@ export function DemandKeywordIdeasTable({
   primaryKindLabel?: string | null;
   plannerOk: boolean;
   busy?: boolean;
+  lastMonthVolume?: boolean;
   onAnalyze: (keyword: string) => void;
 }) {
   const { t, locale } = useAppLocale();
@@ -262,7 +264,10 @@ export function DemandKeywordIdeasTable({
 
   const columns: { key: SortKey; label: string }[] = [
     { key: "keyword", label: t("pages.demandRadar.thKeyword") },
-    { key: "volume", label: t("pages.demandRadar.thVolume") },
+    {
+      key: "volume",
+      label: lastMonthVolume ? t("pages.demandRadar.thVolumeLast1") : t("pages.demandRadar.thVolume"),
+    },
     { key: "change3m", label: t("pages.demandRadar.thChange3m") },
     { key: "yoy", label: t("pages.demandRadar.thChangeYoy") },
     { key: "competition", label: t("pages.demandRadar.thCompetition") },
@@ -346,7 +351,7 @@ export function DemandKeywordIdeasTable({
             </div>
             <div className="space-y-1.5">
               <p className="text-[10px] font-semibold uppercase tracking-wide text-muted-foreground">
-                {t("pages.demandRadar.thVolume")}
+                {lastMonthVolume ? t("pages.demandRadar.thVolumeLast1") : t("pages.demandRadar.thVolume")}
               </p>
               <Segmented
                 value={minVol}

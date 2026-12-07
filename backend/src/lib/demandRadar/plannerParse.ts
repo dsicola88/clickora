@@ -127,6 +127,70 @@ function microsToUsd(raw: unknown): number | null {
 }
 
 /** Δ% a partir da série mensal oficial do Planejador (sem inventar pontos). */
+export type PlannerVolumeTimeframe =
+  | "default"
+  | "last_1"
+  | "last_12"
+  | "last_24"
+  | "last_36"
+  | "all_available";
+
+/**
+ * KPI de volume alinhado ao Planejador:
+ * - Último mês = pesquisas do último mês publicado na série (não a média de 12 meses).
+ * - Restantes janelas = `avgMonthlySearches` oficial da API (já calculado para o yearMonthRange).
+ * Sem série, mantém `avgMonthlySearches`.
+ */
+export function volumeForPlannerTimeframe(
+  idea: DemandPlannerIdea,
+  timeframe: PlannerVolumeTimeframe,
+): number {
+  const series = [...idea.monthly_search_volumes].sort(
+    (a, b) => a.year - b.year || a.month - b.month,
+  );
+  if (!series.length) return idea.monthly_volume;
+
+  if (timeframe === "last_1") {
+    return Math.max(0, series[series.length - 1]!.monthly_searches);
+  }
+
+  return idea.monthly_volume;
+}
+
+export function applyPlannerTimeframeVolume(
+  idea: DemandPlannerIdea,
+  timeframe: PlannerVolumeTimeframe,
+): DemandPlannerIdea {
+  const monthly_volume = volumeForPlannerTimeframe(idea, timeframe);
+  if (monthly_volume === idea.monthly_volume) return idea;
+  return { ...idea, monthly_volume };
+}
+
+/**
+ * No «último mês», CPC / lances / concorrência devem vir da janela desse mês.
+ * Volume e série mensal mantêm-se (já alinhados ao último ponto publicado).
+ */
+export function mergeLastMonthPlannerMetrics(
+  ideas: DemandPlannerIdea[],
+  lastMonthIdeas: DemandPlannerIdea[],
+): DemandPlannerIdea[] {
+  const byKey = new Map(
+    lastMonthIdeas.map((idea) => [normalizePlannerPhrase(idea.keyword), idea]),
+  );
+  return ideas.map((idea) => {
+    const hit = byKey.get(normalizePlannerPhrase(idea.keyword));
+    if (!hit) return idea;
+    return {
+      ...idea,
+      avg_cpc: hit.avg_cpc > 0 ? hit.avg_cpc : idea.avg_cpc,
+      bid_low: hit.bid_low ?? idea.bid_low,
+      bid_high: hit.bid_high ?? idea.bid_high,
+      competition: hit.competition ?? idea.competition,
+      competition_index: hit.competition_index ?? idea.competition_index,
+    };
+  });
+}
+
 export function computeVolumeChanges(volumes: DemandMonthlyVolumePoint[]): {
   change_3m_pct: number | null;
   change_yoy_pct: number | null;
