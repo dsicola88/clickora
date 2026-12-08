@@ -29,8 +29,8 @@ type Props = {
 };
 
 /**
- * UI estilo pré-21/11: um único URL para colar no campo «URL final» do Google Ads
- * (lander + UTMs). O sufixo separado continua disponível na lib para integrações/API.
+ * Google Ads: dois campos — URL final (sem query) + sufixo (UTMs / ValueTrack).
+ * O modo de 1 campo (URL completa) fica secundário, para quem ainda cola tudo na Final URL.
  */
 export function GoogleAdsPresellUrlBlock({
   basePresellUrl,
@@ -45,10 +45,13 @@ export function GoogleAdsPresellUrlBlock({
     () => buildGoogleAdsPresellUrlParts(basePresellUrl.trim(), campaignName, trafficSource),
     [basePresellUrl, campaignName, trafficSource],
   );
-  const [copiedBare, setCopiedBare] = useState(false);
+  const [copiedFinal, setCopiedFinal] = useState(false);
+  const [copiedSuffix, setCopiedSuffix] = useState(false);
   const [copiedFull, setCopiedFull] = useState(false);
+  const [showCombined, setShowCombined] = useState(false);
 
-  const bareUrl = parts.finalUrl;
+  const finalUrl = parts.finalUrl;
+  const suffix = parts.finalUrlSuffix;
   const fullUrl = parts.finalUrlSuffix ? parts.combinedTrackingUrl : parts.finalUrl;
   const pathHint = displayPathHint(parts.finalUrl);
 
@@ -61,14 +64,21 @@ export function GoogleAdsPresellUrlBlock({
     editorChrome ? "border-editor-border/60 bg-editor-panel text-editor-fg/90" : "border-border/60 bg-background text-foreground/90",
   );
 
-  if (!bareUrl) return null;
+  if (!finalUrl) return null;
 
-  const copyBare = async () => {
-    if (!bareUrl) return;
-    await navigator.clipboard.writeText(bareUrl);
-    setCopiedBare(true);
-    toast.success(t("pages.createPresell.copyBareUrlDone"));
-    setTimeout(() => setCopiedBare(false), 2000);
+  const copyFinal = async () => {
+    await navigator.clipboard.writeText(finalUrl);
+    setCopiedFinal(true);
+    toast.success(t("pages.createPresell.copyFinalUrlDone"));
+    setTimeout(() => setCopiedFinal(false), 2000);
+  };
+
+  const copySuffix = async () => {
+    if (!suffix) return;
+    await navigator.clipboard.writeText(suffix);
+    setCopiedSuffix(true);
+    toast.success(t("pages.createPresell.copySuffixDone"));
+    setTimeout(() => setCopiedSuffix(false), 2000);
   };
 
   const copyFull = async () => {
@@ -88,41 +98,76 @@ export function GoogleAdsPresellUrlBlock({
           <span className="font-medium text-foreground/80">{pathHint}</span>
         </p>
       ) : null}
+      <p className="text-[11px] leading-relaxed text-muted-foreground">{t("pages.createPresell.finalUrlBody")}</p>
       <p className="text-[11px] leading-relaxed text-muted-foreground">{t("pages.createPresell.verifiedHostOnlyHint")}</p>
 
-      <div className="space-y-2" data-testid="google-ads-final-url-primary">
-        <p className={labelClass}>{t("pages.createPresell.fullTrackingUrlLabel")}</p>
-        <p className="text-[11px] leading-relaxed text-muted-foreground">{t("pages.createPresell.combinedUrlHint")}</p>
-        <p className={monoClass}>{fullUrl}</p>
+      <div className="space-y-2" data-testid="google-ads-final-url">
+        <p className={labelClass}>
+          {t("pages.createPresell.googleAdsUrlStep1")} — {t("pages.createPresell.finalUrlFieldLabel")}
+        </p>
+        <p className={monoClass}>{finalUrl}</p>
         <Button
           type="button"
           variant="default"
           size="sm"
           disabled={disabled}
           className={cn("gap-1.5", editorChrome && "border-editor-border bg-editor-panel text-editor-fg")}
-          onClick={() => void copyFull()}
+          onClick={() => void copyFinal()}
         >
-          {copiedFull ? <Check className="h-3.5 w-3.5" /> : <Copy className="h-3.5 w-3.5" />}
-          {t("pages.createPresell.copyCombinedUrl")}
-        </Button>
-      </div>
-      <div className="space-y-2 border-t border-primary/15 pt-3 opacity-90" data-testid="google-ads-bare-url">
-        <p className={labelClass}>{t("pages.createPresell.barePresellUrlLabel")}</p>
-        <p className="text-[11px] leading-relaxed text-muted-foreground">{t("pages.createPresell.barePresellUrlHint")}</p>
-        <p className={monoClass}>{bareUrl}</p>
-        <Button
-          type="button"
-          variant="outline"
-          size="sm"
-          disabled={disabled}
-          className={cn("gap-1.5", editorChrome && "border-editor-border bg-editor-panel text-editor-fg")}
-          onClick={() => void copyBare()}
-        >
-          {copiedBare ? <Check className="h-3.5 w-3.5" /> : <Copy className="h-3.5 w-3.5" />}
-          {t("pages.createPresell.copyBareUrl")}
+          {copiedFinal ? <Check className="h-3.5 w-3.5" /> : <Copy className="h-3.5 w-3.5" />}
+          {t("pages.createPresell.copyFinalUrl")}
         </Button>
       </div>
 
+      {suffix ? (
+        <div className="space-y-2 border-t border-primary/15 pt-3" data-testid="google-ads-final-url-suffix">
+          <p className={labelClass}>
+            {t("pages.createPresell.googleAdsUrlStep2")} — {t("pages.createPresell.finalUrlSuffixFieldLabel")}
+          </p>
+          <p className={monoClass}>{suffix}</p>
+          <Button
+            type="button"
+            variant="default"
+            size="sm"
+            disabled={disabled}
+            className={cn("gap-1.5", editorChrome && "border-editor-border bg-editor-panel text-editor-fg")}
+            onClick={() => void copySuffix()}
+          >
+            {copiedSuffix ? <Check className="h-3.5 w-3.5" /> : <Copy className="h-3.5 w-3.5" />}
+            {t("pages.createPresell.copyUrlSuffix")}
+          </Button>
+        </div>
+      ) : null}
+
+      <div className="border-t border-primary/15 pt-3">
+        <button
+          type="button"
+          className="text-[11px] font-medium text-muted-foreground underline-offset-2 hover:underline"
+          onClick={() => setShowCombined((v) => !v)}
+          aria-expanded={showCombined}
+        >
+          {showCombined
+            ? t("pages.createPresell.googleAdsUrlLayoutTwoFields")
+            : t("pages.createPresell.combinedUrlFieldLabel")}
+        </button>
+        {showCombined ? (
+          <div className="mt-3 space-y-2 opacity-90" data-testid="google-ads-combined-url">
+            <p className="text-[11px] leading-relaxed text-muted-foreground">{t("pages.createPresell.combinedUrlHint")}</p>
+            <p className={monoClass}>{fullUrl}</p>
+            <Button
+              type="button"
+              variant="outline"
+              size="sm"
+              disabled={disabled}
+              className={cn("gap-1.5", editorChrome && "border-editor-border bg-editor-panel text-editor-fg")}
+              onClick={() => void copyFull()}
+            >
+              {copiedFull ? <Check className="h-3.5 w-3.5" /> : <Copy className="h-3.5 w-3.5" />}
+              {t("pages.createPresell.copyCombinedUrl")}
+            </Button>
+          </div>
+        ) : null}
+      </div>
     </div>
   );
 }

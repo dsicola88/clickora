@@ -110,7 +110,6 @@ import { parsePresellBuilderPageDocument } from "@/lib/presellBuilderContent";
 import { userCanAccessDpilotAds } from "@/lib/dpilotAccess";
 import { dpilotAdsHandoffHref } from "@/lib/dpilotPresellHandoff";
 import {
-  buildGoogleAdsPresellCopyUrl,
   buildGoogleAdsPresellUrlParts,
   presellAdsCampaignName,
 } from "@/lib/googleAdsPresellUrl";
@@ -203,7 +202,7 @@ export default function PresellDashboard() {
    * ou noutro separador enquanto o editor estava aberto.
    */
   const loadedCustomDomainIdRef = useRef<string | null>(null);
-  const [copiedId, setCopiedId] = useState<string | null>(null);
+  const [copiedKey, setCopiedKey] = useState<string | null>(null);
   /** A carregar HTML (copiar fragmento para widget ou descarregar .html completo). */
   const [htmlExportBusyId, setHtmlExportBusyId] = useState<string | null>(null);
   const [searchTerm, setSearchTerm] = useState("");
@@ -693,24 +692,30 @@ export default function PresellDashboard() {
 
   const adsFinalUrlForPage = (page: Presell) => adsUrlPartsForPage(page).finalUrl;
 
-  const handleCopyAdsUrl = (page: Presell) => {
+  const handleCopyAdsPart = (page: Presell, part: "final" | "suffix") => {
     if (page.status !== "published") {
       toast.error(t("pages.presells.toastPublishBeforeCopy"));
       return;
     }
-    const url = buildGoogleAdsPresellCopyUrl(
-      getPublicPresellFullUrl(customDomains, page.custom_domain_id, page),
-      presellAdsCampaignName(page.title, page.slug),
-      "Google Ads",
-    );
-    if (!url) {
+    const { finalUrl, finalUrlSuffix } = adsUrlPartsForPage(page);
+    if (!finalUrl) {
       toast.error(PUBLIC_DOMAIN_REQUIRED_MESSAGE);
       return;
     }
-    void navigator.clipboard.writeText(url);
-    setCopiedId(page.id);
-    toast.success(t("pages.createPresell.copyCombinedUrlDone"));
-    setTimeout(() => setCopiedId(null), 2000);
+    if (part === "suffix" && !finalUrlSuffix) {
+      toast.error(PUBLIC_DOMAIN_REQUIRED_MESSAGE);
+      return;
+    }
+    const value = part === "final" ? finalUrl : finalUrlSuffix;
+    void navigator.clipboard.writeText(value);
+    const key = `${page.id}:${part}`;
+    setCopiedKey(key);
+    toast.success(
+      part === "final"
+        ? t("pages.createPresell.copyFinalUrlDone")
+        : t("pages.createPresell.copySuffixDone"),
+    );
+    setTimeout(() => setCopiedKey((cur) => (cur === key ? null : cur)), 2000);
   };
 
   const handleCopyHtml = async (page: Presell) => {
@@ -2314,16 +2319,30 @@ export default function PresellDashboard() {
                         <span className="text-[10px] text-muted-foreground">slug: /{page.slug}</span>
                         <button
                           type="button"
-                          onClick={() => handleCopyAdsUrl(page)}
+                          onClick={() => handleCopyAdsPart(page, "final")}
                           className="text-xs px-2 py-0.5 rounded bg-success/10 text-success font-medium hover:bg-success/20 transition-colors inline-flex items-center gap-1"
-                          title={t("pages.createPresell.copyCombinedUrl")}
+                          title={t("pages.createPresell.finalUrlFieldLabel")}
                         >
-                          {copiedId === page.id ? (
+                          {copiedKey === `${page.id}:final` ? (
                             <>
                               <Check className="h-3 w-3" /> {t("common.copied")}
                             </>
                           ) : (
-                            t("pages.createPresell.copyCombinedUrl")
+                            t("pages.createPresell.copyFinalUrl")
+                          )}
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => handleCopyAdsPart(page, "suffix")}
+                          className="text-xs px-2 py-0.5 rounded bg-primary/10 text-primary font-medium hover:bg-primary/20 transition-colors inline-flex items-center gap-1"
+                          title={t("pages.createPresell.finalUrlSuffixFieldLabel")}
+                        >
+                          {copiedKey === `${page.id}:suffix` ? (
+                            <>
+                              <Check className="h-3 w-3" /> {t("common.copied")}
+                            </>
+                          ) : (
+                            t("pages.createPresell.copyUrlSuffix")
                           )}
                         </button>
                       </div>
