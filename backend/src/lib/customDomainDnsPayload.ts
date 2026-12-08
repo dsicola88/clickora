@@ -8,6 +8,7 @@ import {
   vercelCnameHint,
   type VercelVerificationChallenge,
 } from "./vercelProjectDomains";
+import { isolatedHostingDnsHint, isolatedLanderCnameTarget } from "./isolatedLanderEdge";
 
 export function buildPendingDnsPayload(
   hostname: string,
@@ -16,8 +17,22 @@ export function buildPendingDnsPayload(
     vercel: boolean;
     vercelVerification: VercelVerificationChallenge[];
     vercelVerifiedImmediately: boolean;
+    /** Hosting isolado Cloudflare — não usa A/CNAME da Vercel. */
+    isolated?: boolean;
   },
 ) {
+  if (opts.isolated) {
+    const cname = isolatedHostingDnsHint(hostname);
+    return {
+      mode: "isolated_cf" as const,
+      cname,
+      txt_name: verificationTxtRecordName(hostname),
+      txt_value: verificationTxtValue(token),
+      edge_target: isolatedLanderCnameTarget(),
+      note: `Hosting isolado (fora do Vercel): aponte o DNS para ${isolatedLanderCnameTarget()} e o TXT de posse. SSL no Cloudflare lander-worker.`,
+    };
+  }
+
   const cname = vercelCnameHint(hostname);
 
   if (opts.vercel) {

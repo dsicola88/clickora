@@ -2261,6 +2261,12 @@ export const en = {
       addDomain: "Add domain",
       hostnamePlaceholder: "www.yoursite.com or go.yoursite.com",
       purpose: "Purpose",
+      hostingModeShared: "Vercel (shared)",
+      hostingModeIsolated: "Isolated Cloudflare",
+      hostingModeHint:
+        "Isolated = lander off the shared Vercel IP/shell (recommended after Compromised site). Existing Vercel domains stay as-is until you switch them.",
+      hostingModeSwitched: "Hosting mode updated — reconfigure DNS and verify again.",
+      hostingModeFailed: "Could not change hosting mode.",
       purposeBoth: "Lander + tracking",
       purposeHosting: "Lander only",
       purposeTracking: "Tracking only",

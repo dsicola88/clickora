@@ -31,6 +31,8 @@ export function resolveCustomDomainSslState(args: {
   live?: CustomDomainSslLive | null;
   /** Cache persistido do último probe (lista rápida / health sem wait). */
   cachedHttpsReachable?: boolean | null;
+  /** Hosting isolado (Cloudflare): HTTPS decide readiness sem Vercel. */
+  isolatedHosting?: boolean;
 }): { ssl_state: CustomDomainSslState; https_ready: boolean } {
   const status = String(args.status || "").toLowerCase();
   if (status === "pending") {
@@ -38,9 +40,6 @@ export function resolveCustomDomainSslState(args: {
   }
   if (status !== "verified") {
     return { ssl_state: "unknown", https_ready: false };
-  }
-  if (!args.vercelDomainRegistered) {
-    return { ssl_state: "dns_verified", https_ready: false };
   }
 
   const live =
@@ -50,6 +49,21 @@ export function resolveCustomDomainSslState(args: {
       : args.cachedHttpsReachable === false
         ? ({ httpsReachable: false } satisfies CustomDomainSslLive)
         : null);
+
+  if (args.isolatedHosting || !args.vercelDomainRegistered) {
+    if (args.isolatedHosting) {
+      if (live?.httpsReachable === true) {
+        return { ssl_state: "https_ready", https_ready: true };
+      }
+      if (live?.httpsReachable === false) {
+        return { ssl_state: "ssl_provisioning", https_ready: false };
+      }
+      return { ssl_state: "dns_verified", https_ready: false };
+    }
+    // Legado TXT-only (sem Vercel): não marca https_ready sem evidência.
+    return { ssl_state: "dns_verified", https_ready: false };
+  }
+
   if (live?.vercelMisconfigured === true) {
     return { ssl_state: "misconfigured", https_ready: false };
   }

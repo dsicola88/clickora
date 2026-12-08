@@ -13,11 +13,27 @@ export const customDomainService = {
   quota() {
     return apiClient.get<CustomDomainQuotaDto>("/custom-domain/quota");
   },
-  create(hostname: string, purpose: "hosting" | "tracking" | "both" = "both") {
+  create(
+    hostname: string,
+    purpose: "hosting" | "tracking" | "both" = "both",
+    hostingMode: "shared_edge" | "isolated_cf" = "shared_edge",
+  ) {
     return apiClient.post<CustomDomainDto>("/custom-domain", {
       hostname,
       purpose,
+      hosting_mode: hostingMode,
     });
+  },
+  setHostingMode(id: string, hostingMode: "shared_edge" | "isolated_cf") {
+    return apiClient.patch<CustomDomainDto>(`/custom-domain/${encodeURIComponent(id)}/hosting-mode`, {
+      hosting_mode: hostingMode,
+    });
+  },
+  syncIsolatedPresell(presellId: string) {
+    return apiClient.post<{ ok: boolean; synced: number; errors: string[] }>(
+      `/custom-domain/isolated-sync/${encodeURIComponent(presellId)}`,
+      {},
+    );
   },
   verify(id: string) {
     return apiClient.post<{ verified: boolean } & CustomDomainDto>(`/custom-domain/${encodeURIComponent(id)}/verify`, {});

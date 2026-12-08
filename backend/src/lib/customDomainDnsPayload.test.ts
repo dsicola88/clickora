@@ -30,4 +30,16 @@ describe("buildPendingDnsPayload — prova de posse obrigatória", () => {
     assert.equal((p as { vercel_txt: unknown[] }).vercel_txt.length, 1);
     assert.ok((p as { cname: { target: string } }).cname.target);
   });
+
+  it("modo isolated_cf aponta CNAME para o edge Cloudflare, não Vercel", () => {
+    const p = buildPendingDnsPayload(HOST, TOKEN, {
+      vercel: false,
+      vercelVerification: [],
+      vercelVerifiedImmediately: false,
+      isolated: true,
+    });
+    assert.equal(p.mode, "isolated_cf");
+    assert.equal((p as { txt_name: string }).txt_name, verificationTxtRecordName(HOST));
+    assert.ok(!(p as { cname: { target: string } }).cname.target.includes("vercel"));
+  });
 });

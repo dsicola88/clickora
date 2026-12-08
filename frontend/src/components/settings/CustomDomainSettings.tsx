@@ -48,6 +48,7 @@ export function CustomDomainSettings() {
   const queryClient = useQueryClient();
   const [newHostname, setNewHostname] = useState("");
   const [newPurpose, setNewPurpose] = useState<"hosting" | "tracking" | "both">("both");
+  const [newHostingMode, setNewHostingMode] = useState<"shared_edge" | "isolated_cf">("isolated_cf");
   const [copiedField, setCopiedField] = useState<string | null>(null);
 
   const { data: domains = [], isLoading } = useQuery({
@@ -90,7 +91,12 @@ export function CustomDomainSettings() {
   });
 
   const createMutation = useMutation({
-    mutationFn: (hostname: string) => customDomainService.create(hostname, newPurpose),
+    mutationFn: (hostname: string) =>
+      customDomainService.create(
+        hostname,
+        newPurpose,
+        newPurpose === "tracking" ? "shared_edge" : newHostingMode,
+      ),
     onSuccess: (res) => {
       if (res.error) {
         toast.error(res.error);
@@ -116,6 +122,20 @@ export function CustomDomainSettings() {
       }
     },
     onError: () => toast.error(t("pages.settings.addFailed")),
+  });
+
+  const hostingModeMutation = useMutation({
+    mutationFn: ({ id, mode }: { id: string; mode: "shared_edge" | "isolated_cf" }) =>
+      customDomainService.setHostingMode(id, mode),
+    onSuccess: (res) => {
+      if (res.error) {
+        toast.error(res.error);
+        return;
+      }
+      queryClient.invalidateQueries({ queryKey: ["custom-domain"] });
+      toast.success(t("pages.settings.hostingModeSwitched"));
+    },
+    onError: () => toast.error(t("pages.settings.hostingModeFailed")),
   });
 
   const verifyMutation = useMutation({
@@ -424,6 +444,20 @@ export function CustomDomainSettings() {
                 <SelectItem value="tracking">{t("pages.settings.purposeTracking")}</SelectItem>
               </SelectContent>
             </Select>
+            {newPurpose !== "tracking" ? (
+              <Select
+                value={newHostingMode}
+                onValueChange={(v) => setNewHostingMode(v as "shared_edge" | "isolated_cf")}
+              >
+                <SelectTrigger className="w-full sm:w-[12rem] shrink-0">
+                  <SelectValue />
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="isolated_cf">{t("pages.settings.hostingModeIsolated")}</SelectItem>
+                  <SelectItem value="shared_edge">{t("pages.settings.hostingModeShared")}</SelectItem>
+                </SelectContent>
+              </Select>
+            ) : null}
             <Button
               type="button"
               className="shrink-0"
@@ -441,8 +475,10 @@ export function CustomDomainSettings() {
             </Button>
           </div>
           <p className="text-xs text-muted-foreground">
-            {t("pages.settings.purposeHintLead")} <strong className="text-foreground">{t("pages.settings.purposeTracking")}</strong> {t("pages.settings.purposeHintTail")}
+            {t("pages.settings.purposeHintLead")} <strong className="text-foreground">{t("pages.settings.purposeTracking")}</strong>{" "}
+            {t("pages.settings.purposeHintTail")}
           </p>
+          <p className="text-xs text-muted-foreground">{t("pages.settings.hostingModeHint")}</p>
         </div>
       ) : (
         <div className="rounded-lg border border-border/60 bg-muted/20 px-4 py-3 text-xs text-muted-foreground" role="status">
@@ -568,6 +604,29 @@ export function CustomDomainSettings() {
                           <SelectItem value="both">{t("pages.settings.purposeBothShort")}</SelectItem>
                           <SelectItem value="hosting">{t("pages.settings.purposeHosting")}</SelectItem>
                           <SelectItem value="tracking">{t("pages.settings.purposeTracking")}</SelectItem>
+                        </SelectContent>
+                      </Select>
+                    ) : null}
+                    {canManageDomains && d.purpose !== "tracking" ? (
+                      <Select
+                        value={d.hosting_mode === "isolated_cf" ? "isolated_cf" : "shared_edge"}
+                        onValueChange={(v) =>
+                          hostingModeMutation.mutate({
+                            id: d.id,
+                            mode: v as "shared_edge" | "isolated_cf",
+                          })
+                        }
+                        disabled={hostingModeMutation.isPending}
+                      >
+                        <SelectTrigger
+                          className="h-7 w-[11rem] text-[11px]"
+                          title={t("pages.settings.hostingModeHint")}
+                        >
+                          <SelectValue />
+                        </SelectTrigger>
+                        <SelectContent>
+                          <SelectItem value="isolated_cf">{t("pages.settings.hostingModeIsolated")}</SelectItem>
+                          <SelectItem value="shared_edge">{t("pages.settings.hostingModeShared")}</SelectItem>
                         </SelectContent>
                       </Select>
                     ) : null}
@@ -722,6 +781,30 @@ export function CustomDomainSettings() {
                             <p>{t("pages.settings.dnsOneLineBody")}</p>
                           </div>
                         )}
+                      </>
+                    ) : dns.mode === "isolated_cf" ? (
+                      <>
+                        <p className="text-muted-foreground leading-relaxed">{dns.note}</p>
+                        <CustomDomainDnsTable
+                          idPrefix={`${d.id}-pend-iso`}
+                          title={t("pages.settings.dnsPasteTitle")}
+                          sourceNote={t("pages.settings.hostingModeIsolated")}
+                          description={dns.cname.note}
+                          rows={[
+                            {
+                              kind: inferDnsRecordKind(dns.cname.target),
+                              name: dns.cname.host,
+                              value: dns.cname.target,
+                            },
+                            {
+                              kind: "TXT",
+                              name: dns.txt_name,
+                              value: dns.txt_value,
+                            },
+                          ]}
+                          copiedField={copiedField}
+                          onCopy={(fieldId, text) => void copy(fieldId, text)}
+                        />
                       </>
                     ) : (
                       <>

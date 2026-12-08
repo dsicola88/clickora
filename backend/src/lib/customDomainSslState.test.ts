@@ -45,5 +45,23 @@ assert.deepEqual(
   }),
   { ssl_state: "https_ready", https_ready: true },
 );
+assert.deepEqual(
+  resolveCustomDomainSslState({
+    status: "verified",
+    vercelDomainRegistered: false,
+    isolatedHosting: true,
+    live: { httpsReachable: true },
+  }),
+  { ssl_state: "https_ready", https_ready: true },
+);
+assert.deepEqual(
+  resolveCustomDomainSslState({
+    status: "verified",
+    vercelDomainRegistered: false,
+    isolatedHosting: true,
+    live: { httpsReachable: false },
+  }),
+  { ssl_state: "ssl_provisioning", https_ready: false },
+);
 
 console.log("customDomainSslState.test.ts: ok");

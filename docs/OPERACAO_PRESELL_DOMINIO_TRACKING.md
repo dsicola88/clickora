@@ -1,10 +1,20 @@
 # Operação actual — presell, domínio e tracking
 
-**Actualizado:** 2026-11-26  
+**Actualizado:** 2026-12-08  
 **Fonte:** código em `frontend/` e `backend/` nesta data (não o relatório forense, que é um retrato da investigação).  
 **Para quem:** afiliado que opera a conta e programador que altera o funil.
 
 O domínio `www.dclickora.com` é o site e o painel do SaaS. As páginas que o Google Ads visita são sempre o domínio do assinante (ou um domínio técnico isolado). O salto para a oferta da rede passa por `/track/r/` nesse mesmo domínio.
+
+### Hosting isolado (opt-in, Ads)
+
+Depois de Novembro, vários domínios no **mesmo projecto Vercel** partilhavam fingerprint (IP `216.198.79.1`, shell, headers). O modo **Isolado Cloudflare** (`hosting_mode=isolated_cf`) tira a lander desse cluster:
+
+1. Em Configurações → Domínios, ao adicionar (ou no select do cartão), escolha **Isolado Cloudflare**.
+2. DNS: CNAME (ou ALIAS no apex) para `ISOLATED_LANDER_CNAME` (defeito `landers.dclickora.com`) + TXT `_dclickora-verify`. **Não** use o A da Vercel.
+3. Deploy do worker: `edge/lander-worker` (`ORIGIN_API_BASE` = API Railway `/api`). No Cloudflare, ligue o custom domain do afiliado ao worker.
+4. HTML: `GET /api/public/isolated-lander?host=&path=` — mesmo documento para pessoa e AdsBot. Snapshot gerado ao publicar; fallback essentials/lite.
+5. Domínios já no Vercel **não mudam** até o afiliado alternar o modo (volta a `pending` e pede DNS de novo).
 
 ---
 

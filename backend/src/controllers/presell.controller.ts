@@ -1337,6 +1337,13 @@ export const presellController = {
     });
 
     void invalidateTrackEdgeDest(updated.id);
+    if (status === "published") {
+      void import("../lib/isolatedLanderService")
+        .then(({ syncIsolatedSnapshotForPresell }) =>
+          syncIsolatedSnapshotForPresell(billingUserId(req), updated.id),
+        )
+        .catch(() => undefined);
+    }
 
     res.json({
       ...mapPresell(updated),

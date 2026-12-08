@@ -1,0 +1,9 @@
+name = "clickora-lander-edge"
+main = "src/index.js"
+compatibility_date = "2024-11-01"
+workers_dev = true
+
+# Secrets / vars:
+#   ORIGIN_API_BASE=https://clickora-production.up.railway.app/api
+# Custom domains: Cloudflare dashboard → Workers → clickora-lander-edge → Triggers → Custom Domains
+# DNS do afiliado: CNAME → landers.dclickora.com (ou o hostname configurado em ISOLATED_LANDER_CNAME)

@@ -101,6 +101,16 @@ enum CustomDomainPurpose {
   both
 }
 
+/**
+ * Onde o HTML da lander é servido.
+ * shared_edge = projecto Vercel do painel (defeito; todos os tenants partilham fingerprint).
+ * isolated_cf = edge Cloudflare dedicado (fora do IP/shell Vercel) — opt-in Ads.
+ */
+enum DomainHostingMode {
+  shared_edge
+  isolated_cf
+}
+
 /** Papel dentro de um workspace (equipa). */
 enum WorkspaceRole {
   owner
@@ -375,6 +385,8 @@ model CustomDomain {
   isDefault           Boolean            @default(false) @map("is_default")
   /** hosting = lander; tracking = preferido para /api/track; both = os dois. */
   purpose             CustomDomainPurpose @default(both)
+  /** shared_edge (Vercel, defeito) | isolated_cf (Cloudflare lander worker). */
+  hostingMode         DomainHostingMode  @default(shared_edge) @map("hosting_mode")
   /** Preferido para pixel/redirect quando vários tracking/both existem. */
   isDefaultTracking   Boolean            @default(false) @map("is_default_tracking")
   /** Domínio registado na API Vercel (projeto do site) — verificação via Vercel + CNAME. */
@@ -410,11 +422,38 @@ model CustomDomain {
   routingEvents      DomainRoutingEvent[] @relation("RoutingEventDomain")
   fallbackFromEvents DomainRoutingEvent[] @relation("RoutingEventPreviousDomain")
   promotedToEvents   DomainRoutingEvent[] @relation("RoutingEventTargetDomain")
+  isolatedSnapshots  IsolatedLanderSnapshot[]
 
   @@index([userId])
   @@index([userId, isActive, healthStatus])
   @@index([hostname])
   @@map("custom_domains")
+}
+
+/**
+ * Snapshot HTML estático para domínio em hosting isolado (Cloudflare).
+ * Preferido pelo lander-worker; se ausente, a API gera HTML essentials on-the-fly.
+ */
+model IsolatedLanderSnapshot {
+  id             String   @id @default(uuid())
+  customDomainId String   @map("custom_domain_id")
+  presellId      String   @map("presell_id")
+  /** `_root` para `/` ou slug público sem barras. */
+  pathKey        String   @map("path_key") @db.VarChar(180)
+  /** Chave R2 (`isolated-landers/…`); null se só em memória/DB. */
+  storageKey     String?  @map("storage_key") @db.VarChar(512)
+  htmlHash       String   @map("html_hash") @db.VarChar(64)
+  /** HTML compacto; R2 é a fonte preferida quando storageKey existe. */
+  htmlBody       String?  @map("html_body") @db.Text
+  updatedAt      DateTime @updatedAt @map("updated_at")
+  createdAt      DateTime @default(now()) @map("created_at")
+
+  customDomain CustomDomain @relation(fields: [customDomainId], references: [id], onDelete: Cascade)
+  presell      PresellPage  @relation(fields: [presellId], references: [id], onDelete: Cascade)
+
+  @@unique([customDomainId, pathKey])
+  @@index([presellId])
+  @@map("isolated_lander_snapshots")
 }
 
 /** Subscrição Web Push (navegador) para alertas de conversão no telemóvel/desktop. */
@@ -548,6 +587,7 @@ model PresellPage {
   complianceAudits PresellComplianceAudit[]
   complianceDecisions PresellComplianceDecision[]
   complianceJobs PresellComplianceJob[]
+  isolatedSnapshots IsolatedLanderSnapshot[]
 
   @@unique([userId, slug])
   @@index([userId])

@@ -109,6 +109,9 @@ function isCompletePendingDns(p: CustomDomainPendingDns): boolean {
   if (p.mode === "vercel") {
     return Boolean(p.cname?.host && p.cname?.target && Array.isArray(p.vercel_txt));
   }
+  if (p.mode === "isolated_cf") {
+    return Boolean(p.cname?.host && p.cname?.target && p.txt_name && p.txt_value);
+  }
   return Boolean(p.txt_name && p.txt_value);
 }
 
@@ -135,7 +138,24 @@ export function resolvePendingDnsForDisplay(d: CustomDomainDto): CustomDomainPen
         note: api.note || VERCEL_PENDING_NOTE,
       };
     }
+    if (api.mode === "isolated_cf") return api;
     return api;
+  }
+
+  if (d.hosting_mode === "isolated_cf" && token) {
+    const edge = d.hosting_dns_hint?.target || "landers.dclickora.com";
+    const own = ownershipTxt(d.hostname, token);
+    return {
+      mode: "isolated_cf",
+      cname: d.hosting_dns_hint ?? {
+        host: dnsRecordNameForHostname(d.hostname),
+        target: edge,
+        note: `Hosting isolado: CNAME → ${edge}`,
+      },
+      ...own,
+      edge_target: edge,
+      note: `Hosting isolado (Cloudflare): aponte DNS para ${edge} e o TXT de posse.`,
+    };
   }
 
   if (api?.mode === "vercel") {
@@ -176,9 +196,12 @@ export function resolvePendingDnsForDisplay(d: CustomDomainDto): CustomDomainPen
   return buildLegacyDclickoraDns(d.hostname, token);
 }
 
-/** Referência CNAME/A para domínio verificado com Vercel (API ou cálculo local). */
+/** Referência CNAME/A para domínio verificado (Vercel partilhado ou edge isolado). */
 export function resolveHostingDnsHint(d: CustomDomainDto): { host: string; target: string; note: string } | null {
   if (normalizeDomainStatus(d.status) !== "verified") return null;
+  if (d.hosting_mode === "isolated_cf") {
+    return d.hosting_dns_hint ?? null;
+  }
   if (!d.vercel_domain_registered) return null;
   return d.hosting_dns_hint ?? buildVercelCnameHint(d.hostname);
 }

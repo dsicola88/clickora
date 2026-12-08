@@ -19,7 +19,17 @@ export type CustomDomainPendingDns =
       txt_name: string;
       txt_value: string;
       note: string;
+    }
+  | {
+      mode: "isolated_cf";
+      cname: { host: string; target: string; note: string };
+      txt_name: string;
+      txt_value: string;
+      edge_target: string;
+      note: string;
     };
+
+export type DomainHostingMode = "shared_edge" | "isolated_cf";
 
 export type DomainRoutingRole = "primary" | "backup" | "standby";
 export type DomainHealthStatus = "healthy" | "degraded" | "down" | "unknown";
@@ -210,6 +220,8 @@ export interface CustomDomainDto {
   is_default: boolean;
   /** hosting = lander; tracking = /api/track; both = os dois. */
   purpose?: "hosting" | "tracking" | "both";
+  /** shared_edge = Vercel (defeito); isolated_cf = Cloudflare fora do fingerprint partilhado. */
+  hosting_mode?: DomainHostingMode;
   /** Preferido para pixel/redirect quando há vários tracking/both. */
   is_default_tracking?: boolean;
   /** Presell que abre em `https://hostname/`; null/omitido = automático (mais recentemente atualizada publicada). */

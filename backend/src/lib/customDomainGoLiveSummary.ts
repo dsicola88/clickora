@@ -23,6 +23,7 @@ export async function summarizeUserDomainGoLive(userId: string): Promise<DomainG
       hostname: true,
       status: true,
       vercelDomainRegistered: true,
+      hostingMode: true,
       purpose: true,
       httpsReachableCached: true,
     },
@@ -36,15 +37,19 @@ export async function summarizeUserDomainGoLive(userId: string): Promise<DomainG
   let ad_ready_hosting = 0;
 
   const vercelVerified = rows.filter((r) => r.status === "verified" && r.vercelDomainRegistered);
-  const toProbe = isVercelConfigured() ? vercelVerified.slice(0, 3) : [];
+  const isolatedVerified = rows.filter(
+    (r) => r.status === "verified" && r.hostingMode === "isolated_cf",
+  );
+  const toProbeVercel = isVercelConfigured() ? vercelVerified.slice(0, 3) : [];
+  const toProbeIsolated = isolatedVerified.slice(0, 3);
 
   const liveByHost = new Map<
     string,
     { vercelVerified: boolean | null; vercelMisconfigured: boolean | null; httpsReachable: boolean }
   >();
 
-  await Promise.all(
-    toProbe.map(async (r) => {
+  await Promise.all([
+    ...toProbeVercel.map(async (r) => {
       const [v, httpsReachable] = await Promise.all([
         vercelGetProjectDomain(r.hostname),
         probeHostnameHttps(r.hostname),
@@ -66,7 +71,26 @@ export async function summarizeUserDomainGoLive(userId: string): Promise<DomainG
         /* cache best-effort */
       }
     }),
-  );
+    ...toProbeIsolated.map(async (r) => {
+      const httpsReachable = await probeHostnameHttps(r.hostname);
+      liveByHost.set(r.hostname, {
+        vercelVerified: null,
+        vercelMisconfigured: null,
+        httpsReachable,
+      });
+      try {
+        await systemPrisma.customDomain.update({
+          where: { id: r.id },
+          data: {
+            httpsReachableCached: httpsReachable,
+            httpsReadyCheckedAt: new Date(),
+          },
+        });
+      } catch {
+        /* cache best-effort */
+      }
+    }),
+  ]);
 
   for (const r of rows) {
     if (r.status !== "verified") continue;
@@ -83,11 +107,12 @@ export async function summarizeUserDomainGoLive(userId: string): Promise<DomainG
           }
         : null,
       cachedHttpsReachable: live ? undefined : r.httpsReachableCached,
+      isolatedHosting: r.hostingMode === "isolated_cf",
     });
     if (ssl.ssl_state === "https_ready") https_ready_hosting += 1;
     if (ssl.ssl_state === "ssl_provisioning") ssl_provisioning += 1;
     if (ssl.ssl_state === "misconfigured") misconfigured += 1;
-    if (ssl.https_ready || (!r.vercelDomainRegistered && r.status === "verified")) {
+    if (ssl.https_ready || (r.hostingMode !== "isolated_cf" && !r.vercelDomainRegistered && r.status === "verified")) {
       ad_ready_hosting += 1;
     }
   }

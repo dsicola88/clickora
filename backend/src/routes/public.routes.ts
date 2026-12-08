@@ -3,6 +3,7 @@ import { presellController } from "../controllers/presell.controller";
 import { brandingController } from "../controllers/branding.controller";
 import { plansLandingController } from "../controllers/plansLanding.controller";
 import { publicAvatarController } from "../controllers/publicAvatar.controller";
+import { isolatedLanderController } from "../controllers/isolatedLander.controller";
 
 export const publicRouter = Router();
 
@@ -13,6 +14,10 @@ publicRouter.get("/presells/id/:id/html", (req, res, next) => {
 });
 publicRouter.get("/presells/slug/:slug", presellController.getPublicBySlug);
 publicRouter.get("/custom-domain/root-presell", presellController.getRootPresellForHost);
+/** HTML estático para lander-worker Cloudflare (hosting isolado). */
+publicRouter.get("/isolated-lander", (req, res, next) => {
+  void isolatedLanderController.getPublicHtml(req, res).catch(next);
+});
 publicRouter.get("/branding", brandingController.getMeta);
 publicRouter.get("/branding/favicon", brandingController.getFavicon);
 publicRouter.get("/plans-landing", plansLandingController.getPublic);
