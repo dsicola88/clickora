@@ -50,6 +50,7 @@ import {
   initOpsObservability,
   requestIdMiddleware,
 } from "./lib/opsObservability";
+import { isolatedHostLanderMiddleware } from "./middleware/isolatedHostLander";
 
 /** Produção: ENCRYPTION_KEY obrigatória (JWT já falha no import de `jwt.ts`). */
 assertProductionEncryptionKey();
@@ -262,6 +263,9 @@ app.use("/api/workspaces", workspaceRouter);
 app.use("/api/paid", paidOauthPublicRouter);
 app.use("/api/paid", paidRouter);
 app.use("/api/public", publicRouter);
+
+/** Lander isolada (hosting_mode=isolated_cf) quando o DNS aponta para este serviço Railway. */
+app.use(isolatedHostLanderMiddleware);
 
 // Health check (+ ops snapshot Fase 0)
 app.get("/api/health", (req, res) => {

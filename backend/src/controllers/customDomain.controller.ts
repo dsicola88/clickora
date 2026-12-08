@@ -292,7 +292,7 @@ export const customDomainController = {
     }
     const purpose = purposeRaw;
     const hostingModeRaw =
-      typeof req.body?.hosting_mode === "string" ? req.body.hosting_mode.trim() : "shared_edge";
+      typeof req.body?.hosting_mode === "string" ? req.body.hosting_mode.trim() : "isolated_cf";
     if (hostingModeRaw !== "shared_edge" && hostingModeRaw !== "isolated_cf") {
       return res.status(400).json({ error: "hosting_mode inválido (shared_edge | isolated_cf)." });
     }

@@ -8,7 +8,7 @@ describe("isolatedLanderEdge", () => {
     assert.equal(h.host, "@");
     assert.equal(h.target, isolatedLanderCnameTarget());
     assert.ok(!h.target.includes("vercel"));
-    assert.ok(!h.note.includes("216.198.79.1") || h.note.includes("não use"));
+    assert.match(h.note, /não use|Não use/i);
   });
 
   it("apex com.br e subdomínio resolvem host relativo correcto", () => {

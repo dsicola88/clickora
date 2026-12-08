@@ -16,7 +16,7 @@ export const customDomainService = {
   create(
     hostname: string,
     purpose: "hosting" | "tracking" | "both" = "both",
-    hostingMode: "shared_edge" | "isolated_cf" = "shared_edge",
+    hostingMode: "shared_edge" | "isolated_cf" = "isolated_cf",
   ) {
     return apiClient.post<CustomDomainDto>("/custom-domain", {
       hostname,

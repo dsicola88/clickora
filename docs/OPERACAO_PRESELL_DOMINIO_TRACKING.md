@@ -10,10 +10,10 @@ O domínio `www.dclickora.com` é o site e o painel do SaaS. As páginas que o G
 
 Depois de Novembro, vários domínios no **mesmo projecto Vercel** partilhavam fingerprint (IP `216.198.79.1`, shell, headers). O modo **Isolado Cloudflare** (`hosting_mode=isolated_cf`) tira a lander desse cluster:
 
-1. Em Configurações → Domínios, ao adicionar (ou no select do cartão), escolha **Isolado Cloudflare**.
-2. DNS: CNAME (ou ALIAS no apex) para `ISOLATED_LANDER_CNAME` (defeito `landers.dclickora.com`) + TXT `_dclickora-verify`. **Não** use o A da Vercel.
-3. Deploy do worker: `edge/lander-worker` (`ORIGIN_API_BASE` = API Railway `/api`). No Cloudflare, ligue o custom domain do afiliado ao worker.
-4. HTML: `GET /api/public/isolated-lander?host=&path=` — mesmo documento para pessoa e AdsBot. Snapshot gerado ao publicar; fallback essentials/lite.
+1. Em Configurações → Domínios, ao adicionar (ou no select do cartão), escolha **Isolado Cloudflare** (fora do Vercel).
+2. DNS: CNAME (ou ALIAS no apex) para `ISOLATED_LANDER_CNAME` (produção: `clickora-production.up.railway.app`) + TXT `_dclickora-verify`. **Não** use o A da Vercel.
+3. No Railway → serviço `clickora` → Custom Domain: adicione o mesmo hostname (SSL Railway). Opcional: worker `edge/lander-worker` na frente.
+4. HTML: middleware no Railway + `GET /api/public/isolated-lander?host=&path=` — mesmo documento para pessoa e AdsBot. Snapshot ao publicar; fallback essentials/lite. Pixel: `/api/track/pixel/:id.gif`.
 5. Domínios já no Vercel **não mudam** até o afiliado alternar o modo (volta a `pending` e pede DNS de novo).
 
 ---

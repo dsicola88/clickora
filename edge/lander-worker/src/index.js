@@ -1,10 +1,11 @@
 /**
  * Cloudflare Worker — hosting isolado de landers (fora do fingerprint Vercel).
  *
- * - Páginas HTML: GET ORIGIN /public/isolated-lander?host=&path= (mesmo HTML para todos os UAs)
+ * - Páginas HTML: GET ORIGIN /public/isolated-lander?host=&path=
  * - /api/*: proxy para ORIGIN (track/r, pixel, etc.)
  *
- * ORIGIN_API_BASE = https://…railway.app/api  (nunca o hostname deste Worker)
+ * ORIGIN_API_BASE = https://…railway.app/api
+ * Em *.workers.dev, ?host=override permite teste; em custom domain usa o Host real.
  */
 
 function originBase(env) {
@@ -12,18 +13,25 @@ function originBase(env) {
   return raw || "";
 }
 
-/** Base da API com `/api` final. */
 function apiRoot(env) {
   const base = originBase(env);
   if (!base) return "";
   return base.endsWith("/api") ? base : `${base}/api`;
 }
 
+function resolveLanderHost(url) {
+  const qHost = (url.searchParams.get("host") || "").trim().toLowerCase();
+  const hostname = url.hostname.toLowerCase();
+  if (hostname.endsWith(".workers.dev") && qHost && !qHost.includes("workers.dev")) {
+    return qHost;
+  }
+  return hostname;
+}
+
 async function proxyApi(request, env) {
   const root = apiRoot(env);
   if (!root) return new Response("ORIGIN_API_BASE em falta", { status: 500 });
   const incoming = new URL(request.url);
-  // /api/track/r/x → {root}/track/r/x
   const suffix = incoming.pathname.replace(/^\/api/, "") || "/";
   const target = new URL(root.replace(/\/+$/, "") + suffix + incoming.search);
   const headers = new Headers(request.headers);
@@ -42,13 +50,13 @@ async function serveLander(request, env) {
   const root = apiRoot(env);
   if (!root) return new Response("ORIGIN_API_BASE em falta", { status: 500 });
   const url = new URL(request.url);
-  const host = url.hostname.toLowerCase();
+  const host = resolveLanderHost(url);
   const path = url.pathname || "/";
-  const qs = new URLSearchParams(url.search);
   const api = new URL(`${root}/public/isolated-lander`);
   api.searchParams.set("host", host);
   api.searchParams.set("path", path);
-  for (const [k, v] of qs) {
+  for (const [k, v] of url.searchParams) {
+    if (k === "host" || k === "path" || k === "pathname") continue;
     if (!api.searchParams.has(k)) api.searchParams.set(k, v);
   }
   const upstream = await fetch(api.toString(), {

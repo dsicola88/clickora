@@ -24,7 +24,8 @@ function buildTrackHref(hostname: string, presellId: string): string {
 }
 
 function impressionPixel(hostname: string, presellId: string): string {
-  return `${trackApiBaseForHost(hostname)}/track/pixel?presell_id=${encodeURIComponent(presellId)}&e=impression`;
+  /** Alinhado a `buildLiteImpressionPixelUrl` / rota GET `/track/pixel/:presellId.gif`. */
+  return `${trackApiBaseForHost(hostname)}/track/pixel/${encodeURIComponent(presellId)}.gif`;
 }
 
 async function loadOfferSnapshot(offerId: string | null): Promise<LinkedOfferSnapshot | null> {

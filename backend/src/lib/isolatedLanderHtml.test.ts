@@ -25,9 +25,11 @@ describe("isolatedLanderHtml", () => {
       tracking: {},
       trackApiBase: "https://lp.example/api",
       trackHref: "https://lp.example/api/track/r/p1",
+      impressionPixelUrl: "https://lp.example/api/track/pixel/p1.gif",
     });
     assert.equal(source, "essentials");
     assert.match(html, /track\/r\/p1/);
+    assert.match(html, /track\/pixel\/p1\.gif/);
     assert.equal(hashIsolatedHtml(html).length, 64);
   });
 });
