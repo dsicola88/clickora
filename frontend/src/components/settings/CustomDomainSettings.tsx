@@ -90,7 +90,7 @@ export function CustomDomainSettings() {
   });
 
   const createMutation = useMutation({
-    mutationFn: (hostname: string) => customDomainService.create(hostname, newPurpose, "isolated_cf"),
+    mutationFn: (hostname: string) => customDomainService.create(hostname, newPurpose),
     onSuccess: (res) => {
       if (res.error) {
         toast.error(res.error);
@@ -650,7 +650,7 @@ export function CustomDomainSettings() {
                         {t("pages.settings.setDefaultTracking")}
                       </Button>
                     )}
-                    {isPending && (
+                    {isPending && !d.hosting_legacy_vercel ? (
                       <Button
                         type="button"
                         variant="secondary"
@@ -661,7 +661,7 @@ export function CustomDomainSettings() {
                       >
                         {t("pages.settings.verifyNow")}
                       </Button>
-                    )}
+                    ) : null}
                     {normalizeDomainStatus(d.status) === "verified" && shouldPollCustomDomainSsl(d) ? (
                       <Button
                         type="button"
@@ -714,54 +714,9 @@ export function CustomDomainSettings() {
                     </Button>
                   </div>
                 ) : null}
-                {isPending && dns && (
+                {isPending && dns && !d.hosting_legacy_vercel ? (
                   <div className="space-y-3 text-xs" data-testid="custom-domain-pending-dns">
-                    {dns.mode === "vercel" ? (
-                      <>
-                        <p className="text-muted-foreground leading-relaxed">{dns.note}</p>
-                        <CustomDomainDnsTable
-                          idPrefix={`${d.id}-pend-v`}
-                          title={t("pages.settings.dnsPasteTitle")}
-                          sourceNote={t("pages.settings.dnsPasteNote")}
-                          description={dns.cname.note}
-                          rows={[
-                            {
-                              kind: inferDnsRecordKind(dns.cname.target),
-                              name: dns.cname.host,
-                              value: dns.cname.target,
-                            },
-                            ...dns.vercel_txt.map((row) => ({
-                              kind: "TXT" as const,
-                              name: row.name,
-                              value: row.value,
-                              detail: row.reason,
-                            })),
-                          ]}
-                          copiedField={copiedField}
-                          onCopy={(fieldId, text) => void copy(fieldId, text)}
-                        />
-                        <CustomDomainDnsTable
-                          idPrefix={`${d.id}-pend-v-own`}
-                          title={t("pages.settings.dnsConfirmTitle")}
-                          sourceNote={t("pages.settings.dnsConfirmNote")}
-                          rows={[
-                            {
-                              kind: "TXT",
-                              name: dns.txt_name,
-                              value: dns.txt_value,
-                            },
-                          ]}
-                          copiedField={copiedField}
-                          onCopy={(fieldId, text) => void copy(fieldId, text)}
-                        />
-                        {dns.vercel_txt.length === 0 && (
-                          <div className="rounded-md border border-amber-500/30 bg-amber-500/5 p-3 text-muted-foreground leading-relaxed">
-                            <p className="font-medium text-card-foreground mb-1">{t("pages.settings.dnsOneLineTitle")}</p>
-                            <p>{t("pages.settings.dnsOneLineBody")}</p>
-                          </div>
-                        )}
-                      </>
-                    ) : dns.mode === "isolated_cf" ? (
+                    {dns.mode === "isolated_cf" ? (
                       <>
                         <p className="text-muted-foreground leading-relaxed">{dns.note}</p>
                         <CustomDomainDnsTable
@@ -808,7 +763,7 @@ export function CustomDomainSettings() {
                       </>
                     )}
                   </div>
-                )}
+                ) : null}
                 {hostingHint && (
                   <CustomDomainDnsTable
                     idPrefix={`${d.id}-host`}

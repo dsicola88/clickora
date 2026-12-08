@@ -31,7 +31,7 @@ export function resolveCustomDomainSslState(args: {
   live?: CustomDomainSslLive | null;
   /** Cache persistido do último probe (lista rápida / health sem wait). */
   cachedHttpsReachable?: boolean | null;
-  /** Hosting isolado (Cloudflare): HTTPS decide readiness sem Vercel. */
+  /** Hosting isolado (Railway): HTTPS decide readiness sem Vercel. */
   isolatedHosting?: boolean;
 }): { ssl_state: CustomDomainSslState; https_ready: boolean } {
   const status = String(args.status || "").toLowerCase();

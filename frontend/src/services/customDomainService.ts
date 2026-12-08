@@ -13,18 +13,15 @@ export const customDomainService = {
   quota() {
     return apiClient.get<CustomDomainQuotaDto>("/custom-domain/quota");
   },
-  create(
-    hostname: string,
-    purpose: "hosting" | "tracking" | "both" = "both",
-    hostingMode: "shared_edge" | "isolated_cf" = "isolated_cf",
-  ) {
+  create(hostname: string, purpose: "hosting" | "tracking" | "both" = "both") {
     return apiClient.post<CustomDomainDto>("/custom-domain", {
       hostname,
       purpose,
-      hosting_mode: hostingMode,
+      hosting_mode: "isolated_cf",
     });
   },
-  setHostingMode(id: string, hostingMode: "shared_edge" | "isolated_cf") {
+  /** Migra domínio legado Vercel → isolado Railway. */
+  setHostingMode(id: string, hostingMode: "isolated_cf" = "isolated_cf") {
     return apiClient.patch<CustomDomainDto>(`/custom-domain/${encodeURIComponent(id)}/hosting-mode`, {
       hosting_mode: hostingMode,
     });

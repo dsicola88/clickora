@@ -17,19 +17,20 @@ export function buildPendingDnsPayload(
     vercel: boolean;
     vercelVerification: VercelVerificationChallenge[];
     vercelVerifiedImmediately: boolean;
-    /** Hosting isolado Cloudflare — não usa A/CNAME da Vercel. */
+    /** Hosting isolado Railway — não usa A/CNAME da Vercel. */
     isolated?: boolean;
   },
 ) {
   if (opts.isolated) {
     const cname = isolatedHostingDnsHint(hostname);
+    const edge = isolatedLanderCnameTarget();
     return {
       mode: "isolated_cf" as const,
       cname,
       txt_name: verificationTxtRecordName(hostname),
       txt_value: verificationTxtValue(token),
-      edge_target: isolatedLanderCnameTarget(),
-      note: `Hosting isolado (fora do Vercel): aponte o DNS para ${isolatedLanderCnameTarget()} e o TXT de posse. SSL no Cloudflare lander-worker.`,
+      edge_target: edge,
+      note: `Hosting isolado (Railway): aponte o DNS para ${edge} e o TXT de posse. Adicione o hostname como Custom Domain no Railway.`,
     };
   }
 

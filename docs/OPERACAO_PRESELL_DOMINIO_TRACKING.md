@@ -6,9 +6,9 @@
 
 O domínio `www.dclickora.com` é o site e o painel do SaaS. As páginas que o Google Ads visita são sempre o domínio do assinante (ou um domínio técnico isolado). O salto para a oferta da rede passa por `/track/r/` nesse mesmo domínio.
 
-### Hosting isolado (opt-in, Ads)
+### Hosting isolado (único modo para landers novas)
 
-Depois de Novembro, vários domínios no **mesmo projecto Vercel** partilhavam fingerprint (IP `216.198.79.1`, shell, headers). O modo **Isolado Cloudflare** (`hosting_mode=isolated_cf`) tira a lander desse cluster:
+Depois de Novembro, vários domínios no **mesmo projecto Vercel** partilhavam fingerprint (IP `216.198.79.1`, shell, headers). O hosting isolado (`hosting_mode=isolated_cf`, Railway) é o **único** modo para landers novas:
 
 1. Em Configurações → Domínios, **todos os domínios novos** usam só hosting isolado (Railway). O Vercel partilhado foi descontinuado.
 2. DNS: CNAME (ou ALIAS no apex) para `ISOLATED_LANDER_CNAME` (produção: `clickora-production.up.railway.app`) + TXT `_dclickora-verify`. **Não** use o A da Vercel.

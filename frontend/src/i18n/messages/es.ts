@@ -448,7 +448,7 @@ export const es = {
       "pagesFound": "{n} página(s) encontrada(s)",
       "searchPlaceholder": "Buscar por nombre de página",
       "adsUrlHintLead": "URL para Ads:",
-      "adsUrlHint": " {final} en el anuncio de Google y {suffix} en opciones de URL de campaña — o la URL con tracking solo en la URL final, con el sufijo vacío. Nunca ambos, ni gclid manual. El hoplink está en el botón. Exportar HTML en {more}.",
+      "adsUrlHint": " {final} en el anuncio de Google y {suffix} en opciones de URL de campaña. Nunca ambos campos con la misma query, ni gclid manual. El hoplink está en el botón. Exportar HTML en {more}.",
       "colName": "Nombre de la página",
       "colType": "Tipo de presell",
       "colPublicLink": "Enlace público",

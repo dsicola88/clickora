@@ -1,5 +1,11 @@
 import { describe, expect, it } from "vitest";
-import { VERCEL_APEX_A_RECORD, buildVercelCnameHint, dnsRecordNameForHostname, resolvePendingDnsForDisplay } from "./customDomainDnsDisplay";
+import {
+  VERCEL_APEX_A_RECORD,
+  buildVercelCnameHint,
+  dnsRecordNameForHostname,
+  resolveHostingDnsHint,
+  resolvePendingDnsForDisplay,
+} from "./customDomainDnsDisplay";
 import type { CustomDomainDto } from "@/types/api";
 
 describe("buildVercelCnameHint — domínio registável com sufixos de dois níveis", () => {
@@ -23,20 +29,68 @@ describe("buildVercelCnameHint — domínio registável com sufixos de dois nív
   });
 });
 
-const base = {
+const basePending = {
   id: "d1",
   hostname: "loja.marca.com",
   verification_token: "tok123",
   status: "pending",
   verified_at: null,
   is_default: false,
-  vercel_domain_registered: true,
+  hosting_mode: "isolated_cf",
+  vercel_domain_registered: false,
+  hosting_legacy_vercel: false,
 } as unknown as CustomDomainDto;
 
-describe("resolvePendingDnsForDisplay — prova de posse em modo Vercel", () => {
-  it("resposta completa da API mantém o TXT de posse devolvido", () => {
+describe("resolvePendingDnsForDisplay — isolate-only", () => {
+  it("domínio isolado com pending_dns da API devolve modo isolated_cf", () => {
     const p = resolvePendingDnsForDisplay({
-      ...base,
+      ...basePending,
+      pending_dns: {
+        mode: "isolated_cf",
+        cname: {
+          host: "loja",
+          target: "clickora-production.up.railway.app",
+          note: "",
+        },
+        txt_name: "_dclickora-verify.loja.marca.com",
+        txt_value: "dclickora-verification=tok123",
+        edge_target: "clickora-production.up.railway.app",
+        note: "Hosting isolado",
+      },
+    });
+    expect(p?.mode).toBe("isolated_cf");
+    expect(p && "cname" in p ? p.cname.target : null).toBe("clickora-production.up.railway.app");
+  });
+
+  it("sem pending_dns mas hosting_mode isolated_cf → fallback Railway + TXT", () => {
+    const p = resolvePendingDnsForDisplay({ ...basePending });
+    expect(p?.mode).toBe("isolated_cf");
+    expect(p && "cname" in p ? p.cname.target : null).toBe("clickora-production.up.railway.app");
+    expect(p && "txt_value" in p ? p.txt_value : null).toBe("dclickora-verification=tok123");
+  });
+
+  it("legado Vercel (pending) → null (migrar antes de ver DNS)", () => {
+    const p = resolvePendingDnsForDisplay({
+      ...basePending,
+      hosting_mode: "shared_edge",
+      vercel_domain_registered: true,
+      hosting_legacy_vercel: true,
+      pending_dns: {
+        mode: "vercel",
+        cname: { host: "loja", target: "cname.vercel-dns.com", note: "" },
+        vercel_txt: [],
+        txt_name: "_dclickora-verify.loja.marca.com",
+        txt_value: "dclickora-verification=tok123",
+        vercel_verified_immediately: false,
+        note: "",
+      },
+    } as CustomDomainDto);
+    expect(p).toBeNull();
+  });
+
+  it("resposta vercel antiga sem flag legacy → ignora e usa isolated se hosting_mode isolated", () => {
+    const p = resolvePendingDnsForDisplay({
+      ...basePending,
       pending_dns: {
         mode: "vercel",
         cname: { host: "loja", target: "cname.vercel-dns.com", note: "" },
@@ -47,32 +101,34 @@ describe("resolvePendingDnsForDisplay — prova de posse em modo Vercel", () => 
         note: "",
       },
     });
-    expect(p?.mode).toBe("vercel");
-    expect(p && "txt_value" in p ? p.txt_value : null).toBe("dclickora-verification=tok123");
-  });
-
-  it("API sem txt_name (proxy antigo) → o cartão calcula o TXT a partir do token", () => {
-    const p = resolvePendingDnsForDisplay({
-      ...base,
-      pending_dns: {
-        mode: "vercel",
-        cname: { host: "loja", target: "cname.vercel-dns.com", note: "" },
-        vercel_txt: [],
-        vercel_verified_immediately: false,
-        note: "",
-      } as never,
-    });
-    expect(p && "txt_name" in p ? p.txt_name : null).toBe("_dclickora-verify.loja.marca.com");
-    expect(p && "txt_value" in p ? p.txt_value : null).toBe("dclickora-verification=tok123");
-  });
-
-  it("sem pending_dns em domínio registado na Vercel → TXT de posse presente", () => {
-    const p = resolvePendingDnsForDisplay({ ...base });
-    expect(p?.mode).toBe("vercel");
-    expect(p && "txt_value" in p ? p.txt_value : null).toBe("dclickora-verification=tok123");
+    expect(p?.mode).toBe("isolated_cf");
+    expect(p && "cname" in p ? p.cname.target : null).not.toContain("vercel");
   });
 
   it("domínio já verificado não mostra cartão pendente", () => {
-    expect(resolvePendingDnsForDisplay({ ...base, status: "verified" } as CustomDomainDto)).toBeNull();
+    expect(resolvePendingDnsForDisplay({ ...basePending, status: "verified" } as CustomDomainDto)).toBeNull();
+  });
+});
+
+describe("resolveHostingDnsHint — isolate-only", () => {
+  it("verificado isolado → hint Railway", () => {
+    const h = resolveHostingDnsHint({
+      ...basePending,
+      status: "verified",
+      hosting_mode: "isolated_cf",
+    } as CustomDomainDto);
+    expect(h?.target).toBe("clickora-production.up.railway.app");
+  });
+
+  it("legado Vercel verificado → null", () => {
+    expect(
+      resolveHostingDnsHint({
+        ...basePending,
+        status: "verified",
+        hosting_mode: "shared_edge",
+        hosting_legacy_vercel: true,
+        vercel_domain_registered: true,
+      } as CustomDomainDto),
+    ).toBeNull();
   });
 });

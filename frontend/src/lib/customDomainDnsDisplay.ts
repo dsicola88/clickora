@@ -71,9 +71,6 @@ export function buildVercelCnameHint(hostname: string): { host: string; target: 
   };
 }
 
-const VERCEL_PENDING_NOTE =
-  "O domínio foi registado no projeto do site. Configure o CNAME (ou A no apex), o TXT de posse (_dclickora-verify) e o(s) TXT da Vercel abaixo; depois use «Verificar».";
-
 /** Tipo de registo DNS para exibição (apex → A 216.198.79.1, subdomínio → CNAME). */
 export function inferDnsRecordKind(target: string): "A" | "CNAME" {
   const t = target.trim();
@@ -122,66 +119,48 @@ function isCompletePendingDns(p: CustomDomainPendingDns): boolean {
 export function resolvePendingDnsForDisplay(d: CustomDomainDto): CustomDomainPendingDns | null {
   if (normalizeDomainStatus(d.status) !== "pending") return null;
 
-  const hint = buildVercelCnameHint(d.hostname);
-  const token = d.verification_token?.trim() ?? "";
-
-  const api = d.pending_dns;
-  if (api && isCompletePendingDns(api)) {
-    if (api.mode === "vercel") {
-      const cname =
-        api.cname?.host && api.cname?.target ? api.cname : hint;
-      return {
-        ...api,
-        cname,
-        vercel_txt: Array.isArray(api.vercel_txt) ? api.vercel_txt : [],
-        ...(api.txt_name && api.txt_value ? {} : ownershipTxt(d.hostname, token)),
-        note: api.note || VERCEL_PENDING_NOTE,
-      };
-    }
-    if (api.mode === "isolated_cf") return api;
-    return api;
+  /** Legado Vercel: sem DNS Vercel na UI — migrar para isolado primeiro. */
+  if (d.hosting_legacy_vercel) {
+    return null;
   }
 
-  if (d.hosting_mode === "isolated_cf" && token) {
-    const edge = d.hosting_dns_hint?.target || "landers.dclickora.com";
+  const token = d.verification_token?.trim() ?? "";
+  const api = d.pending_dns;
+
+  if (api && isCompletePendingDns(api)) {
+    if (api.mode === "isolated_cf") return api;
+    if (api.mode === "dclickora") return api;
+    // mode vercel em respostas antigas: ignorar e cair no fallback isolado/TXT
+  }
+
+  if ((d.hosting_mode === "isolated_cf" || api?.mode === "isolated_cf") && token) {
+    const edge =
+      (api && api.mode === "isolated_cf" && api.cname?.target) ||
+      d.hosting_dns_hint?.target ||
+      "clickora-production.up.railway.app";
     const own = ownershipTxt(d.hostname, token);
-    return {
-      mode: "isolated_cf",
-      cname: d.hosting_dns_hint ?? {
+    const cname =
+      (api && api.mode === "isolated_cf" && api.cname?.host && api.cname?.target
+        ? api.cname
+        : null) ??
+      d.hosting_dns_hint ?? {
         host: dnsRecordNameForHostname(d.hostname),
         target: edge,
         note: `Hosting isolado: CNAME → ${edge}`,
-      },
+      };
+    return {
+      mode: "isolated_cf",
+      cname,
       ...own,
       edge_target: edge,
-      note: `Hosting isolado (Cloudflare): aponte DNS para ${edge} e o TXT de posse.`,
-    };
-  }
-
-  if (api?.mode === "vercel") {
-    return {
-      mode: "vercel",
-      cname: api.cname?.host && api.cname?.target ? api.cname : hint,
-      vercel_txt: Array.isArray(api.vercel_txt) ? api.vercel_txt : [],
-      ...ownershipTxt(d.hostname, token),
-      vercel_verified_immediately: Boolean(api.vercel_verified_immediately),
-      note: api.note || VERCEL_PENDING_NOTE,
+      note:
+        (api && api.mode === "isolated_cf" && api.note) ||
+        `Hosting isolado (Railway): aponte DNS para ${edge} e o TXT de posse.`,
     };
   }
 
   if (api?.mode === "dclickora" && (!api.txt_name || !api.txt_value) && token) {
     return buildLegacyDclickoraDns(d.hostname, token);
-  }
-
-  if (d.vercel_domain_registered) {
-    return {
-      mode: "vercel",
-      cname: hint,
-      vercel_txt: [],
-      ...ownershipTxt(d.hostname, token),
-      vercel_verified_immediately: false,
-      note: VERCEL_PENDING_NOTE,
-    };
   }
 
   if (!token) {
@@ -196,12 +175,18 @@ export function resolvePendingDnsForDisplay(d: CustomDomainDto): CustomDomainPen
   return buildLegacyDclickoraDns(d.hostname, token);
 }
 
-/** Referência CNAME/A para domínio verificado (Vercel partilhado ou edge isolado). */
+/** Referência CNAME/A para domínio verificado isolado (Railway). Legado Vercel → null (migrar). */
 export function resolveHostingDnsHint(d: CustomDomainDto): { host: string; target: string; note: string } | null {
   if (normalizeDomainStatus(d.status) !== "verified") return null;
+  if (d.hosting_legacy_vercel) return null;
   if (d.hosting_mode === "isolated_cf") {
-    return d.hosting_dns_hint ?? null;
+    return (
+      d.hosting_dns_hint ?? {
+        host: dnsRecordNameForHostname(d.hostname),
+        target: "clickora-production.up.railway.app",
+        note: "Hosting isolado: CNAME para clickora-production.up.railway.app (Custom Domain no Railway).",
+      }
+    );
   }
-  if (!d.vercel_domain_registered) return null;
-  return d.hosting_dns_hint ?? buildVercelCnameHint(d.hostname);
+  return null;
 }

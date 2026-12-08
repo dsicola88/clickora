@@ -81,6 +81,9 @@ export function isDomainActiveAndHealthy(d: Pick<CustomDomainDto, "is_active" | 
 export function isCustomDomainAdReady(d: CustomDomainDto): boolean {
   if (d.status !== "verified" || !isHostingCapableDomain(d) || !isDomainActiveAndHealthy(d)) return false;
   if (d.https_ready === true || d.ssl_state === "https_ready") return true;
+  // Isolado Railway: só com HTTPS real (Custom Domain + certificado).
+  if (d.hosting_mode === "isolated_cf" || d.hosting_legacy_vercel) return false;
+  // Legado TXT-only (sem Vercel): hostname próprio já serve HTTPS no DNS do afiliado.
   if (!d.vercel_domain_registered) return true;
   return false;
 }

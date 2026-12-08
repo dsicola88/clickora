@@ -145,7 +145,8 @@ function mapRow(
   /** Com domínio já verificado, o cliente não recebe `pending_dns`; devolvemos só o CNAME/A do site para referência na Hostinger. */
   if (d.status === "verified" && isolated) {
     base.hosting_dns_hint = isolatedHostingDnsHint(d.hostname);
-  } else if (d.status === "verified" && d.vercelDomainRegistered) {
+  } else if (d.status === "verified" && d.vercelDomainRegistered && d.hostingMode !== "isolated_cf") {
+    // Legado Vercel: a UI esconde este hint até migrar; mantém payload só para compat.
     base.hosting_dns_hint = vercelCnameHint(d.hostname);
   }
   return base;

@@ -31,7 +31,7 @@ describe("buildPendingDnsPayload — prova de posse obrigatória", () => {
     assert.ok((p as { cname: { target: string } }).cname.target);
   });
 
-  it("modo isolated_cf aponta CNAME para o edge Cloudflare, não Vercel", () => {
+  it("modo isolated_cf aponta CNAME para Railway / edge isolado, não Vercel", () => {
     const p = buildPendingDnsPayload(HOST, TOKEN, {
       vercel: false,
       vercelVerification: [],

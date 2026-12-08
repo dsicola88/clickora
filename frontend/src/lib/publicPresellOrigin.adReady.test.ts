@@ -18,6 +18,8 @@ function domain(partial: Partial<CustomDomainDto> & { hostname: string }): Custo
     created_at: "2026-01-01T00:00:00.000Z",
     updated_at: "2026-01-01T00:00:00.000Z",
     vercel_domain_registered: partial.vercel_domain_registered,
+    hosting_mode: partial.hosting_mode,
+    hosting_legacy_vercel: partial.hosting_legacy_vercel,
     ssl_state: partial.ssl_state,
     https_ready: partial.https_ready,
   };
@@ -73,5 +75,27 @@ describe("publicPresellOrigin ad-ready", () => {
       }),
     ];
     expect(getPublicPresellOriginForPresell(domains, "d2")).toBe("https://land.example.com");
+  });
+
+  it("isolado Railway sem HTTPS não é ad-ready", () => {
+    const d = domain({
+      hostname: "lp.example.com",
+      vercel_domain_registered: false,
+      hosting_mode: "isolated_cf",
+      ssl_state: "dns_verified",
+      https_ready: false,
+    });
+    expect(isCustomDomainAdReady(d)).toBe(false);
+  });
+
+  it("isolado Railway com HTTPS pronto é ad-ready", () => {
+    const d = domain({
+      hostname: "lp.example.com",
+      vercel_domain_registered: false,
+      hosting_mode: "isolated_cf",
+      ssl_state: "https_ready",
+      https_ready: true,
+    });
+    expect(isCustomDomainAdReady(d)).toBe(true);
   });
 });
