@@ -16,8 +16,6 @@ import { probeCustomDomainLiveSsl } from "../lib/customDomainLiveSsl";
 import { friendlyHostingError, logHostingFailure } from "../lib/customDomainHostingErrors";
 import { isolatedHostingDnsHint } from "../lib/isolatedLanderEdge";
 import {
-  isVercelConfigured,
-  vercelAddProjectDomain,
   vercelCnameHint,
   vercelRemoveProjectDomain,
   vercelVerifyProjectDomain,
@@ -111,6 +109,9 @@ function mapRow(
     is_default: d.isDefault,
     purpose: d.purpose ?? "both",
     hosting_mode: d.hostingMode === "isolated_cf" ? "isolated_cf" : "shared_edge",
+    /** true = ainda no Vercel partilhado (legado); deve migrar para isolado. */
+    hosting_legacy_vercel:
+      d.hostingMode !== "isolated_cf" || d.vercelDomainRegistered === true,
     is_default_tracking: d.isDefaultTracking ?? false,
     root_presell_id: d.rootPresellId ?? null,
     vercel_domain_registered: d.vercelDomainRegistered,
@@ -291,15 +292,11 @@ export const customDomainController = {
       return res.status(400).json({ error: "purpose inválido (hosting | tracking | both)." });
     }
     const purpose = purposeRaw;
-    const hostingModeRaw =
-      typeof req.body?.hosting_mode === "string" ? req.body.hosting_mode.trim() : "isolated_cf";
-    if (hostingModeRaw !== "shared_edge" && hostingModeRaw !== "isolated_cf") {
-      return res.status(400).json({ error: "hosting_mode inválido (shared_edge | isolated_cf)." });
-    }
-    /** Tracking-only continua no edge partilhado (hop); isolado só faz sentido para lander. */
-    const hostingMode =
-      purpose === "tracking" ? "shared_edge" : (hostingModeRaw as "shared_edge" | "isolated_cf");
-    const isolated = hostingMode === "isolated_cf";
+    /**
+     * Hosting Vercel partilhado descontinuado (fingerprint Ads / Site comprometido).
+     * Todos os domínios novos usam isolado (Railway), inclusive tracking-only.
+     */
+    const hostingMode = "isolated_cf" as const;
     let hostname: string;
     try {
       hostname = normalizeHostname(hostnameRaw);
@@ -347,19 +344,6 @@ export const customDomainController = {
     const token = newVerificationToken();
     const isFirst = count === 0;
 
-    let vercelRegistered = false;
-    let vercelVerification: VercelVerificationChallenge[] = [];
-
-    if (!isolated && isVercelConfigured()) {
-      const vr = await vercelAddProjectDomain(hostname);
-      if (!vr.ok) {
-        logHostingFailure("add", hostname, vr.error);
-        return res.status(502).json({ error: friendlyHostingError(vr.error, "add") });
-      }
-      vercelRegistered = true;
-      vercelVerification = vr.verification;
-    }
-
     const trackingCount = await prisma.customDomain.count({
       where: { userId, ...trackingCapablePurposeFilter, isDefaultTracking: true },
     });
@@ -372,7 +356,7 @@ export const customDomainController = {
         userId,
         hostname,
         verificationToken: token,
-        // Nunca "verified" no create: mesmo que a Vercel já valide o DNS, falta a prova de posse (TXT).
+        // Nunca "verified" no create: falta sempre a prova de posse (TXT).
         status: "pending",
         verifiedAt: null,
         isDefault: purpose !== "tracking" && !hostingDefaultExists,
@@ -380,10 +364,8 @@ export const customDomainController = {
         hostingMode,
         isDefaultTracking:
           (purpose === "tracking" || purpose === "both") && trackingCount === 0,
-        vercelDomainRegistered: vercelRegistered,
-        vercelVerificationJson: vercelVerification.length
-          ? (vercelVerification as unknown as Prisma.InputJsonValue)
-          : Prisma.JsonNull,
+        vercelDomainRegistered: false,
+        vercelVerificationJson: Prisma.JsonNull,
       },
     });
 
@@ -569,59 +551,42 @@ export const customDomainController = {
   },
 
   /**
-   * Alterna shared_edge (Vercel) ↔ isolated_cf (Cloudflare) sem apagar o hostname.
-   * Ao isolar: remove da Vercel. Ao voltar: re-regista na Vercel. Status volta a pending.
+   * Migra domínio legado (Vercel / shared_edge) → isolado (Railway).
+   * O modo Vercel partilhado deixou de ser oferecido (Ads «Site comprometido»).
    */
   async setHostingMode(req: Request, res: Response) {
     const userId = billingUserId(req);
     const id = req.params.id;
     const modeRaw = typeof req.body?.hosting_mode === "string" ? req.body.hosting_mode.trim() : "";
-    if (modeRaw !== "shared_edge" && modeRaw !== "isolated_cf") {
-      return res.status(400).json({ error: "hosting_mode inválido (shared_edge | isolated_cf)." });
+    if (modeRaw === "shared_edge") {
+      return res.status(400).json({
+        error:
+          "O hosting Vercel partilhado foi descontinuado. Use só o modo isolado (Railway) e actualize o DNS.",
+      });
+    }
+    if (modeRaw !== "isolated_cf") {
+      return res.status(400).json({ error: "hosting_mode inválido (isolated_cf)." });
     }
     const domain = await prisma.customDomain.findFirst({ where: { id, userId } });
     if (!domain) return res.status(404).json({ error: "Domínio não encontrado." });
-    if (domain.purpose === "tracking" && modeRaw === "isolated_cf") {
-      return res.status(400).json({
-        error: "Domínio só de tracking não usa hosting isolado. Mude o purpose para hosting ou both.",
-      });
-    }
-    if (domain.hostingMode === modeRaw) {
+    if (domain.hostingMode === "isolated_cf" && !domain.vercelDomainRegistered) {
       return res.json(mapRow(domain));
     }
 
-    let vercelRegistered = domain.vercelDomainRegistered;
-    let vercelVerification: VercelVerificationChallenge[] =
-      (domain.vercelVerificationJson as VercelVerificationChallenge[] | null) ?? [];
-
-    if (modeRaw === "isolated_cf") {
-      if (domain.vercelDomainRegistered) {
-        const rm = await vercelRemoveProjectDomain(domain.hostname);
-        if (!rm.ok) {
-          logHostingFailure("remove", domain.hostname, rm.error);
-          return res.status(502).json({ error: friendlyHostingError(rm.error, "remove") });
-        }
+    if (domain.vercelDomainRegistered) {
+      const rm = await vercelRemoveProjectDomain(domain.hostname);
+      if (!rm.ok) {
+        logHostingFailure("remove", domain.hostname, rm.error);
+        return res.status(502).json({ error: friendlyHostingError(rm.error, "remove") });
       }
-      vercelRegistered = false;
-      vercelVerification = [];
-    } else if (isVercelConfigured()) {
-      const vr = await vercelAddProjectDomain(domain.hostname);
-      if (!vr.ok) {
-        logHostingFailure("add", domain.hostname, vr.error);
-        return res.status(502).json({ error: friendlyHostingError(vr.error, "add") });
-      }
-      vercelRegistered = true;
-      vercelVerification = vr.verification;
     }
 
     const updated = await systemPrisma.customDomain.update({
       where: { id: domain.id },
       data: {
-        hostingMode: modeRaw,
-        vercelDomainRegistered: vercelRegistered,
-        vercelVerificationJson: vercelVerification.length
-          ? (vercelVerification as unknown as Prisma.InputJsonValue)
-          : Prisma.JsonNull,
+        hostingMode: "isolated_cf",
+        vercelDomainRegistered: false,
+        vercelVerificationJson: Prisma.JsonNull,
         status: "pending",
         verifiedAt: null,
         httpsReachableCached: null,

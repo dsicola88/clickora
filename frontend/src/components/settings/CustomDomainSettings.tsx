@@ -48,7 +48,6 @@ export function CustomDomainSettings() {
   const queryClient = useQueryClient();
   const [newHostname, setNewHostname] = useState("");
   const [newPurpose, setNewPurpose] = useState<"hosting" | "tracking" | "both">("both");
-  const [newHostingMode, setNewHostingMode] = useState<"shared_edge" | "isolated_cf">("isolated_cf");
   const [copiedField, setCopiedField] = useState<string | null>(null);
 
   const { data: domains = [], isLoading } = useQuery({
@@ -91,12 +90,7 @@ export function CustomDomainSettings() {
   });
 
   const createMutation = useMutation({
-    mutationFn: (hostname: string) =>
-      customDomainService.create(
-        hostname,
-        newPurpose,
-        newPurpose === "tracking" ? "shared_edge" : newHostingMode,
-      ),
+    mutationFn: (hostname: string) => customDomainService.create(hostname, newPurpose, "isolated_cf"),
     onSuccess: (res) => {
       if (res.error) {
         toast.error(res.error);
@@ -113,20 +107,13 @@ export function CustomDomainSettings() {
       queryClient.invalidateQueries({ queryKey: ["custom-domain"] });
       queryClient.invalidateQueries({ queryKey: ["custom-domain-quota"] });
       setNewHostname("");
-      const d = res.data;
-      const mode = d?.pending_dns?.mode;
-      if (mode === "vercel") {
-        toast.success(t("pages.settings.addedVercel"));
-      } else {
-        toast.success(t("pages.settings.addedTxt"));
-      }
+      toast.success(t("pages.settings.addedTxt"));
     },
     onError: () => toast.error(t("pages.settings.addFailed")),
   });
 
-  const hostingModeMutation = useMutation({
-    mutationFn: ({ id, mode }: { id: string; mode: "shared_edge" | "isolated_cf" }) =>
-      customDomainService.setHostingMode(id, mode),
+  const migrateIsolatedMutation = useMutation({
+    mutationFn: (id: string) => customDomainService.setHostingMode(id, "isolated_cf"),
     onSuccess: (res) => {
       if (res.error) {
         toast.error(res.error);
@@ -444,20 +431,6 @@ export function CustomDomainSettings() {
                 <SelectItem value="tracking">{t("pages.settings.purposeTracking")}</SelectItem>
               </SelectContent>
             </Select>
-            {newPurpose !== "tracking" ? (
-              <Select
-                value={newHostingMode}
-                onValueChange={(v) => setNewHostingMode(v as "shared_edge" | "isolated_cf")}
-              >
-                <SelectTrigger className="w-full sm:w-[12rem] shrink-0">
-                  <SelectValue />
-                </SelectTrigger>
-                <SelectContent>
-                  <SelectItem value="isolated_cf">{t("pages.settings.hostingModeIsolated")}</SelectItem>
-                  <SelectItem value="shared_edge">{t("pages.settings.hostingModeShared")}</SelectItem>
-                </SelectContent>
-              </Select>
-            ) : null}
             <Button
               type="button"
               className="shrink-0"
@@ -607,28 +580,10 @@ export function CustomDomainSettings() {
                         </SelectContent>
                       </Select>
                     ) : null}
-                    {canManageDomains && d.purpose !== "tracking" ? (
-                      <Select
-                        value={d.hosting_mode === "isolated_cf" ? "isolated_cf" : "shared_edge"}
-                        onValueChange={(v) =>
-                          hostingModeMutation.mutate({
-                            id: d.id,
-                            mode: v as "shared_edge" | "isolated_cf",
-                          })
-                        }
-                        disabled={hostingModeMutation.isPending}
-                      >
-                        <SelectTrigger
-                          className="h-7 w-[11rem] text-[11px]"
-                          title={t("pages.settings.hostingModeHint")}
-                        >
-                          <SelectValue />
-                        </SelectTrigger>
-                        <SelectContent>
-                          <SelectItem value="isolated_cf">{t("pages.settings.hostingModeIsolated")}</SelectItem>
-                          <SelectItem value="shared_edge">{t("pages.settings.hostingModeShared")}</SelectItem>
-                        </SelectContent>
-                      </Select>
+                    {d.hosting_mode === "isolated_cf" && !d.hosting_legacy_vercel ? (
+                      <span className="text-[11px] px-2 py-0.5 rounded-full bg-emerald-500/10 text-emerald-800 dark:text-emerald-300">
+                        {t("pages.settings.hostingModeIsolated")}
+                      </span>
                     ) : null}
                   </div>
                   {canManageDomains ? (
@@ -735,6 +690,30 @@ export function CustomDomainSettings() {
                   </div>
                   ) : null}
                 </div>
+                {d.hosting_legacy_vercel && canManageDomains ? (
+                  <div
+                    className="rounded-md border border-amber-500/40 bg-amber-500/10 px-3 py-2 space-y-2"
+                    data-testid="custom-domain-legacy-vercel"
+                  >
+                    <p className="text-xs text-amber-950 dark:text-amber-100 leading-relaxed">
+                      {t("pages.settings.hostingLegacyBanner")}
+                    </p>
+                    <Button
+                      type="button"
+                      size="sm"
+                      variant="default"
+                      className="text-xs"
+                      disabled={migrateIsolatedMutation.isPending}
+                      onClick={() => migrateIsolatedMutation.mutate(d.id)}
+                    >
+                      {migrateIsolatedMutation.isPending ? (
+                        <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                      ) : (
+                        t("pages.settings.hostingLegacyMigrate")
+                      )}
+                    </Button>
+                  </div>
+                ) : null}
                 {isPending && dns && (
                   <div className="space-y-3 text-xs" data-testid="custom-domain-pending-dns">
                     {dns.mode === "vercel" ? (

@@ -220,8 +220,10 @@ export interface CustomDomainDto {
   is_default: boolean;
   /** hosting = lander; tracking = /api/track; both = os dois. */
   purpose?: "hosting" | "tracking" | "both";
-  /** shared_edge = Vercel (defeito); isolated_cf = Cloudflare fora do fingerprint partilhado. */
+  /** Só isolated_cf para landers novas; shared_edge = legado Vercel a migrar. */
   hosting_mode?: DomainHostingMode;
+  /** Domínio ainda no Vercel partilhado — migrar para isolado. */
+  hosting_legacy_vercel?: boolean;
   /** Preferido para pixel/redirect quando há vários tracking/both. */
   is_default_tracking?: boolean;
   /** Presell que abre em `https://hostname/`; null/omitido = automático (mais recentemente atualizada publicada). */
