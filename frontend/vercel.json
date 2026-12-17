@@ -76,11 +76,11 @@
   "rewrites": [
     {
       "source": "/api/(.*)",
-      "destination": "https://clickora-production.up.railway.app/api/$1"
+      "destination": "https://clickora-production-f24a0a3c.up.railway.app/api/$1"
     },
     {
       "source": "/l/:id",
-      "destination": "https://clickora-production.up.railway.app/api/public/presells/id/:id/html"
+     "destination": "https://clickora-production-f24a0a3c.up.railway.app/api/public/presells/id/:id/html"
     },
     {
       "source": "/robots.txt",
