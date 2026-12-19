@@ -26,6 +26,7 @@ import type { CustomDomainDto, DomainRoutingEventDto, DomainRoutingRole } from "
 import {
   inferDnsRecordKind,
   normalizeDomainStatus,
+  mergeCustomDomainDto,
   resolveHostingDnsHint,
   resolvePendingDnsForDisplay,
 } from "@/lib/customDomainDnsDisplay";
@@ -148,7 +149,7 @@ export function CustomDomainSettings() {
       const row = res.data;
       if (row) {
         queryClient.setQueryData<CustomDomainDto[]>(["custom-domain", tenantKey], (old) =>
-          (old ?? []).map((x) => (x.id === row.id ? { ...x, ...row } : x)),
+          (old ?? []).map((x) => (x.id === row.id ? mergeCustomDomainDto(x, row) : x)),
         );
       }
       queryClient.invalidateQueries({ queryKey: ["custom-domain"] });
@@ -485,6 +486,7 @@ export function CustomDomainSettings() {
             const dns = resolvePendingDnsForDisplay(d);
             const isPending = normalizeDomainStatus(d.status) === "pending";
             const hostingHint = resolveHostingDnsHint(d);
+            const showSetupDns = Boolean(dns) && !d.hosting_legacy_vercel && (isPending || d.https_ready !== true);
             return (
               <div
                 key={d.id}
@@ -714,7 +716,7 @@ export function CustomDomainSettings() {
                     </Button>
                   </div>
                 ) : null}
-                {isPending && dns && !d.hosting_legacy_vercel ? (
+                {showSetupDns && dns ? (
                   <div className="space-y-3 text-xs" data-testid="custom-domain-pending-dns">
                     {dns.mode === "isolated_cf" ? (
                       <>
@@ -773,7 +775,7 @@ export function CustomDomainSettings() {
                     )}
                   </div>
                 ) : null}
-                {hostingHint && (
+                {hostingHint && d.https_ready ? (
                   <CustomDomainDnsTable
                     idPrefix={`${d.id}-host`}
                     title={t("pages.settings.dnsHostingTitle")}
@@ -789,7 +791,7 @@ export function CustomDomainSettings() {
                     copiedField={copiedField}
                     onCopy={(fieldId, text) => void copy(fieldId, text)}
                   />
-                )}
+                ) : null}
                 {canManageDomains &&
                   normalizeDomainStatus(d.status) === "verified" &&
                   d.purpose !== "tracking" && (

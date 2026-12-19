@@ -117,7 +117,13 @@ function isCompletePendingDns(p: CustomDomainPendingDns): boolean {
  * (proxy antigo, cache, ou resposta parcial).
  */
 export function resolvePendingDnsForDisplay(d: CustomDomainDto): CustomDomainPendingDns | null {
-  if (normalizeDomainStatus(d.status) !== "pending") return null;
+  const status = normalizeDomainStatus(d.status);
+  const isolatedSetup =
+    status === "verified" &&
+    d.hosting_mode === "isolated_cf" &&
+    !d.hosting_legacy_vercel &&
+    d.https_ready !== true;
+  if (status !== "pending" && !isolatedSetup) return null;
 
   /** Legado Vercel: sem DNS Vercel na UI — migrar para isolado primeiro. */
   if (d.hosting_legacy_vercel) {
@@ -189,4 +195,14 @@ export function resolveHostingDnsHint(d: CustomDomainDto): { host: string; targe
     );
   }
   return null;
+}
+
+/** Junta o payload de go-live sem apagar o CNAME único / TXT que a lista já mostrou. */
+export function mergeCustomDomainDto(prev: CustomDomainDto, next: CustomDomainDto): CustomDomainDto {
+  return {
+    ...prev,
+    ...next,
+    hosting_dns_hint: next.hosting_dns_hint ?? prev.hosting_dns_hint,
+    pending_dns: next.pending_dns ?? prev.pending_dns,
+  };
 }

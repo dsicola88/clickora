@@ -36,6 +36,19 @@ describe("checkIsolatedDnsPointer", () => {
     if (!r.ok) assert.equal(r.reason, "vercel");
   });
 
+  it("rejeita CNAME único quando o probe só conhece o host partilhado do serviço", async () => {
+    const unique = "g05ns7.up.railway.app";
+    const r = await checkIsolatedDnsPointer(
+      "lp.exemplo.com",
+      {
+        resolveCname: async (h) => (h === "lp.exemplo.com" ? [unique] : []),
+        resolve4: async (h) => (h === unique ? ["9.9.9.9"] : h === TARGET ? ["1.2.3.4"] : []),
+      },
+      TARGET,
+    );
+    assert.equal(r.ok, false);
+  });
+
   it("aceita CNAME único Railway deste hostname", async () => {
     const unique = "g05ns7.up.railway.app";
     const r = await checkIsolatedDnsPointer(

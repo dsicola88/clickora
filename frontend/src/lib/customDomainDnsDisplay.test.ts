@@ -3,6 +3,7 @@ import {
   VERCEL_APEX_A_RECORD,
   buildVercelCnameHint,
   dnsRecordNameForHostname,
+  mergeCustomDomainDto,
   resolveHostingDnsHint,
   resolvePendingDnsForDisplay,
 } from "./customDomainDnsDisplay";
@@ -105,8 +106,35 @@ describe("resolvePendingDnsForDisplay — isolate-only", () => {
     expect(p && "cname" in p ? p.cname.target : null).not.toContain("vercel");
   });
 
-  it("domínio já verificado não mostra cartão pendente", () => {
-    expect(resolvePendingDnsForDisplay({ ...basePending, status: "verified" } as CustomDomainDto)).toBeNull();
+  it("domínio já verificado e HTTPS pronto não mostra cartão pendente", () => {
+    expect(
+      resolvePendingDnsForDisplay({
+        ...basePending,
+        status: "verified",
+        https_ready: true,
+      } as CustomDomainDto),
+    ).toBeNull();
+  });
+
+  it("domínio isolado verificado sem HTTPS continua a mostrar CNAME único e TXT", () => {
+    const p = resolvePendingDnsForDisplay({
+      ...basePending,
+      status: "verified",
+      https_ready: false,
+      pending_dns: {
+        mode: "isolated_cf",
+        cname: { host: "loja", target: "g05ns7.up.railway.app", note: "" },
+        txt_name: "_dclickora-verify.loja.marca.com",
+        txt_value: "dclickora-verification=tok123",
+        railway_txt_name: "_railway-verify.loja",
+        railway_txt_value: "railway-verify=abc",
+        edge_target: "g05ns7.up.railway.app",
+        note: "Hosting isolado",
+      },
+    } as CustomDomainDto);
+    expect(p?.mode).toBe("isolated_cf");
+    expect(p && "cname" in p ? p.cname.target : null).toBe("g05ns7.up.railway.app");
+    expect(p && "railway_txt_name" in p ? p.railway_txt_name : null).toBe("_railway-verify.loja");
   });
 });
 
@@ -118,6 +146,36 @@ describe("resolveHostingDnsHint — isolate-only", () => {
       hosting_mode: "isolated_cf",
     } as CustomDomainDto);
     expect(h?.target).toBe("clickora-production-f24a0a3c.up.railway.app");
+  });
+
+  it("verificado isolado prefere o CNAME único devolvido pela API", () => {
+    const h = resolveHostingDnsHint({
+      ...basePending,
+      status: "verified",
+      hosting_mode: "isolated_cf",
+      hosting_dns_hint: {
+        host: "loja",
+        target: "g05ns7.up.railway.app",
+        note: "único",
+      },
+    } as CustomDomainDto);
+    expect(h?.target).toBe("g05ns7.up.railway.app");
+  });
+
+  it("go-live sem hint não apaga o CNAME único já carregado", () => {
+    const merged = mergeCustomDomainDto(
+      {
+        ...basePending,
+        status: "verified",
+        hosting_dns_hint: { host: "loja", target: "g05ns7.up.railway.app", note: "único" },
+      } as CustomDomainDto,
+      {
+        ...basePending,
+        status: "verified",
+        ssl_state: "ssl_provisioning",
+      } as CustomDomainDto,
+    );
+    expect(merged.hosting_dns_hint?.target).toBe("g05ns7.up.railway.app");
   });
 
   it("legado Vercel verificado → null", () => {

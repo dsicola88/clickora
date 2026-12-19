@@ -73,6 +73,27 @@ function railwayDnsHints(
   };
 }
 
+async function railwayDnsHintsForRow(row: {
+  hostname: string;
+  hostingMode?: string | null;
+  vercelDomainRegistered?: boolean | null;
+}): Promise<ReturnType<typeof railwayDnsHints>> {
+  if (row.hostingMode !== "isolated_cf" || row.vercelDomainRegistered) return null;
+  if (!isRailwayDomainApiConfigured()) return null;
+  const railway = await railwayFindCustomDomain(row.hostname).catch(() => null);
+  return railwayDnsHints(railway);
+}
+
+async function mapRowsWithRailwayDns<T extends {
+  hostname: string;
+  hostingMode?: string | null;
+  vercelDomainRegistered?: boolean | null;
+}>(rows: T[]): Promise<ReturnType<typeof mapRow>[]> {
+  return Promise.all(
+    rows.map(async (r) => mapRow(r as unknown as Parameters<typeof mapRow>[0], null, await railwayDnsHintsForRow(r))),
+  );
+}
+
 const ROUTING_EVENT_TYPES = new Set<string>(Object.values(DomainRoutingEventType));
 
 /** Trocas manuais partilham o lock por conta do failover/recuperação automáticos; ocupado → `busy`. */
@@ -159,7 +180,10 @@ function mapRow(
     updated_at: d.updatedAt.toISOString(),
   };
   const isolated = d.hostingMode === "isolated_cf";
-  if (d.status === "pending") {
+  /** Pendente, ou verificado ainda sem HTTPS: o afiliado precisa do CNAME único + os dois TXT. */
+  const showIsolatedSetupDns =
+    isolated && (d.status === "pending" || (d.status === "verified" && !ssl.https_ready));
+  if (d.status === "pending" || showIsolatedSetupDns) {
     const vj = (d.vercelVerificationJson as VercelVerificationChallenge[] | null) ?? [];
     base.pending_dns = buildPendingDnsPayload(d.hostname, d.verificationToken, {
       vercel: !isolated && d.vercelDomainRegistered,
@@ -170,7 +194,7 @@ function mapRow(
       railwayCnameTarget: isolated ? railwayDns?.cnameTarget ?? null : null,
     });
   }
-  /** Com domínio já verificado, o cliente não recebe `pending_dns`; devolvemos só o CNAME/A do site para referência na Hostinger. */
+  /** Verificado: CNAME/A de referência. Enquanto HTTPS não está pronto, `pending_dns` mantém também os TXT. */
   if (d.status === "verified" && isolated) {
     const hint = isolatedHostingDnsHint(d.hostname);
     const unique = (railwayDns?.cnameTarget || "").trim();
@@ -292,14 +316,7 @@ export const customDomainController = {
       orderBy: [{ isDefault: "desc" }, { hostname: "asc" }],
     });
     // Lista sem probe live (rápido); ssl_state sintético. Use GET …/go-live para HTTPS pronto.
-    const mapped = await Promise.all(
-      rows.map(async (r) => {
-        if (r.hostingMode !== "isolated_cf" || r.vercelDomainRegistered) return mapRow(r);
-        const railway = await railwayFindCustomDomain(r.hostname).catch(() => null);
-        return mapRow(r, null, railwayDnsHints(railway));
-      }),
-    );
-    return res.json(mapped);
+    return res.json(await mapRowsWithRailwayDns(rows));
   },
 
   /**
@@ -316,7 +333,7 @@ export const customDomainController = {
     await persistSslProbeCache(row.id, live);
     const persisted =
       (await prisma.customDomain.findFirst({ where: { id: row.id, userId } })) ?? row;
-    return res.json(mapRow(persisted, live));
+    return res.json(mapRow(persisted, live, await railwayDnsHintsForRow(persisted)));
   },
 
   async quota(req: Request, res: Response) {
@@ -630,7 +647,7 @@ export const customDomainController = {
       where: { userId },
       orderBy: [{ isDefault: "desc" }, { hostname: "asc" }],
     });
-    return res.json(list.map((r) => mapRow(r)));
+    return res.json(await mapRowsWithRailwayDns(list));
   },
 
   async remove(req: Request, res: Response) {
@@ -660,7 +677,7 @@ export const customDomainController = {
       where: { userId },
       orderBy: [{ isDefault: "desc" }, { hostname: "asc" }],
     });
-    return res.json({ ok: true, domains: list.map((r) => mapRow(r)) });
+    return res.json({ ok: true, domains: await mapRowsWithRailwayDns(list) });
   },
 
   /**
@@ -683,7 +700,7 @@ export const customDomainController = {
     const domain = await prisma.customDomain.findFirst({ where: { id, userId } });
     if (!domain) return res.status(404).json({ error: "Domínio não encontrado." });
     if (domain.hostingMode === "isolated_cf" && !domain.vercelDomainRegistered) {
-      return res.json(mapRow(domain));
+      return res.json(mapRow(domain, null, await railwayDnsHintsForRow(domain)));
     }
 
     if (domain.vercelDomainRegistered) {
@@ -779,7 +796,7 @@ export const customDomainController = {
       where: { userId },
       orderBy: [{ isDefault: "desc" }, { hostname: "asc" }],
     });
-    return res.json(list.map((r) => mapRow(r)));
+    return res.json(await mapRowsWithRailwayDns(list));
   },
 
   async setDefaultTracking(req: Request, res: Response) {
@@ -809,7 +826,7 @@ export const customDomainController = {
       where: { userId },
       orderBy: [{ isDefault: "desc" }, { hostname: "asc" }],
     });
-    return res.json(list.map((r) => mapRow(r)));
+    return res.json(await mapRowsWithRailwayDns(list));
   },
 
   async setRootPresell(req: Request, res: Response) {
@@ -840,7 +857,7 @@ export const customDomainController = {
         where: { userId },
         orderBy: [{ isDefault: "desc" }, { hostname: "asc" }],
       });
-      return res.json(list.map((r) => mapRow(r)));
+      return res.json(await mapRowsWithRailwayDns(list));
     }
 
     const page = await prisma.presellPage.findFirst({
@@ -863,7 +880,7 @@ export const customDomainController = {
       where: { userId },
       orderBy: [{ isDefault: "desc" }, { hostname: "asc" }],
     });
-    return res.json(list.map((r) => mapRow(r)));
+    return res.json(await mapRowsWithRailwayDns(list));
   },
 
   /** Sondagem de saúde SSL/HTTP sob demanda (atualiza health_status + DomainRoutingEvent). */
@@ -879,7 +896,7 @@ export const customDomainController = {
       });
       const updated = await prisma.customDomain.findFirst({ where: { id, userId } });
       if (!updated) return res.status(404).json({ error: "Domínio não encontrado." });
-      return res.json({ check, domain: mapRow(updated) });
+      return res.json({ check, domain: mapRow(updated, null, await railwayDnsHintsForRow(updated)) });
     } catch (err) {
       const msg = err instanceof Error ? err.message : "Falha na sondagem.";
       return res.status(msg.includes("não encontrado") ? 404 : 400).json({ error: msg });
@@ -931,7 +948,7 @@ export const customDomainController = {
       where: { userId },
       orderBy: [{ isDefault: "desc" }, { hostname: "asc" }],
     });
-    return res.json(list.map((r) => mapRow(r)));
+    return res.json(await mapRowsWithRailwayDns(list));
   },
 
   /** Atualiza papel de roteamento (primary/backup/standby), prioridade e auto_recover. */
@@ -1008,7 +1025,7 @@ export const customDomainController = {
       where: { userId },
       orderBy: [{ isDefault: "desc" }, { hostname: "asc" }],
     });
-    return res.json(list.map((r) => mapRow(r)));
+    return res.json(await mapRowsWithRailwayDns(list));
   },
 
   /** Promove domínio backup/standby verificado a primário da conta com registo para rollback. */
@@ -1032,7 +1049,7 @@ export const customDomainController = {
         where: { userId },
         orderBy: [{ isDefault: "desc" }, { hostname: "asc" }],
       });
-      return res.json({ ok: true, ...locked.value, domains: list.map((r) => mapRow(r)) });
+      return res.json({ ok: true, ...locked.value, domains: await mapRowsWithRailwayDns(list) });
     } catch (err) {
       return res.status(err instanceof DomainRoutingRefusedError ? 409 : 400).json({
         error: err instanceof Error ? err.message : "Não foi possível trocar o domínio principal.",
@@ -1080,7 +1097,7 @@ export const customDomainController = {
         where: { userId },
         orderBy: [{ isDefault: "desc" }, { hostname: "asc" }],
       });
-      return res.json({ ok: true, ...locked.value, domains: list.map((r) => mapRow(r)) });
+      return res.json({ ok: true, ...locked.value, domains: await mapRowsWithRailwayDns(list) });
     } catch (err) {
       return res.status(err instanceof DomainRoutingRefusedError ? 409 : 400).json({
         error: err instanceof Error ? err.message : "Não foi possível executar rollback.",

@@ -4,6 +4,7 @@ import { Loader2 } from "lucide-react";
 import { customDomainService } from "@/services/customDomainService";
 import type { CustomDomainDto } from "@/types/api";
 import { resolveSslBadge, shouldPollCustomDomainSsl } from "@/lib/customDomainSslDisplay";
+import { mergeCustomDomainDto } from "@/lib/customDomainDnsDisplay";
 import { cn } from "@/lib/utils";
 
 const toneClass: Record<string, string> = {
@@ -44,11 +45,11 @@ export function CustomDomainSslBadge({
   useEffect(() => {
     if (!live) return;
     qc.setQueryData<CustomDomainDto[]>(["custom-domain", tenantKey], (old) =>
-      (old ?? []).map((x) => (x.id === live.id ? { ...x, ...live } : x)),
+      (old ?? []).map((x) => (x.id === live.id ? mergeCustomDomainDto(x, live) : x)),
     );
   }, [live, qc, tenantKey]);
 
-  const merged: CustomDomainDto = live ? { ...domain, ...live } : domain;
+  const merged: CustomDomainDto = live ? mergeCustomDomainDto(domain, live) : domain;
   const badge = resolveSslBadge(merged);
   if (!badge) return null;
 
