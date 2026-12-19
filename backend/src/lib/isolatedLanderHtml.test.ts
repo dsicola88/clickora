@@ -1,6 +1,11 @@
 import { describe, it } from "node:test";
 import assert from "node:assert/strict";
-import { buildEssentialsIsolatedHtml, buildIsolatedLanderHtml, hashIsolatedHtml } from "./isolatedLanderHtml";
+import {
+  applyIsolatedLandingAttribution,
+  buildEssentialsIsolatedHtml,
+  buildIsolatedLanderHtml,
+  hashIsolatedHtml,
+} from "./isolatedLanderHtml";
 
 describe("isolatedLanderHtml", () => {
   it("essentials inclui título, CTA track e sem cloaking por UA", () => {
@@ -31,5 +36,24 @@ describe("isolatedLanderHtml", () => {
     assert.match(html, /track\/r\/p1/);
     assert.match(html, /track\/pixel\/p1\.gif/);
     assert.equal(hashIsolatedHtml(html).length, 64);
+  });
+
+  it("snapshot isolado leva gclid/gad_source/UTMs ao hop e ao pixel", () => {
+    const html = buildEssentialsIsolatedHtml({
+      title: "Review",
+      content: { ctaText: "See packages" },
+      trackHref: "https://lp.example/api/track/r/5f481f91-493a-46c8-9eaa-f1c29bfda675",
+      impressionPixelUrl: "https://lp.example/api/track/pixel/5f481f91-493a-46c8-9eaa-f1c29bfda675.gif",
+    });
+    const attributed = applyIsolatedLandingAttribution(
+      html,
+      "gclid=TESTGCLID123&gad_source=1&utm_source=google&wbraid=WBRAIDTEST",
+    );
+    assert.match(attributed, /track\/r\/5f481f91-493a-46c8-9eaa-f1c29bfda675\?[^"]*gclid=TESTGCLID123/);
+    assert.match(attributed, /gad_source=1/);
+    assert.match(attributed, /utm_source=google/);
+    assert.match(attributed, /wbraid=WBRAIDTEST/);
+    assert.match(attributed, /track\/pixel\/5f481f91-493a-46c8-9eaa-f1c29bfda675\.gif\?[^"]*gclid=TESTGCLID123/);
+    assert.doesNotMatch(attributed, /user-agent|AdsBot/i);
   });
 });

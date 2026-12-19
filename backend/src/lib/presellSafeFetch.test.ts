@@ -11,7 +11,7 @@ import {
 import { importChromiumProxy } from "./presellFoldBrowser";
 import { openVettedSocket, startPresellImportProxy } from "./presellImportProxy";
 import { assertExternalProductUrl, isBlockedIpAddress, vetImportUrl } from "./presellImportSsrf";
-import { safeImportFetch, type ImportExchange, type ImportRequest } from "./presellSafeFetch";
+import { nodeImportRequest, safeImportFetch, type ImportExchange, type ImportRequest } from "./presellSafeFetch";
 
 const PUBLIC = "1.1.1.1";
 const ALSO_PUBLIC = "8.8.8.8";
@@ -411,5 +411,38 @@ describe("browser", () => {
 
   it("vetImportUrl simulado não consulta a rede", async () => {
     await assert.rejects(() => vetImportUrl("https://rebind.test/", async () => ["127.0.0.1"]));
+  });
+
+  it("sonda trunca corpo grande; importação continua a recusar", async () => {
+    const vetted = await vetImportUrl("https://apexnexus.online/");
+    const truncated = await nodeImportRequest({
+      url: vetted.url,
+      addresses: vetted.addresses,
+      signal: AbortSignal.timeout(8_000),
+      maxBytes: 2048,
+      overflow: "truncate",
+      headers: {
+        "User-Agent": "ClickoraRotatorHealth/1.0",
+        Accept: "text/html,*/*;q=0.8",
+        Range: "bytes=0-2047",
+      },
+    });
+    assert.equal(truncated.status, 404);
+    assert.ok(truncated.body.length <= 2048);
+    await assert.rejects(
+      () =>
+        nodeImportRequest({
+          url: vetted.url,
+          addresses: vetted.addresses,
+          signal: AbortSignal.timeout(8_000),
+          maxBytes: 2048,
+          headers: {
+            "User-Agent": "ClickoraRotatorHealth/1.0",
+            Accept: "text/html,*/*;q=0.8",
+            Range: "bytes=0-2047",
+          },
+        }),
+      /tamanho máximo/,
+    );
   });
 });

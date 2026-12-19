@@ -735,6 +735,15 @@ export function CustomDomainSettings() {
                               name: dns.txt_name,
                               value: dns.txt_value,
                             },
+                            ...(dns.railway_txt_name && dns.railway_txt_value
+                              ? [
+                                  {
+                                    kind: "TXT" as const,
+                                    name: dns.railway_txt_name,
+                                    value: dns.railway_txt_value,
+                                  },
+                                ]
+                              : []),
                           ]}
                           copiedField={copiedField}
                           onCopy={(fieldId, text) => void copy(fieldId, text)}

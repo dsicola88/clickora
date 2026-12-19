@@ -1,7 +1,7 @@
 /**
  * Teste real: import white Neotonics (mwebkivo hoplink) → criar presell → validar API pública.
  *
- *   E2E_API_BASE=https://clickora-production.up.railway.app/api \
+ *   E2E_API_BASE=https://clickora-production-f24a0a3c.up.railway.app/api \
  *   npx tsx scripts/test-neotonics-white-import.ts
  */
 import assert from "node:assert/strict";
@@ -10,7 +10,7 @@ import { randomBytes } from "node:crypto";
 
 /** Password descartável por execução (a conta de teste é criada neste mesmo run). */
 const E2E_LOCAL_PASSWORD = randomBytes(12).toString("base64url");
-const API = (process.env.E2E_API_BASE || "https://clickora-production.up.railway.app/api").replace(
+const API = (process.env.E2E_API_BASE || "https://clickora-production-f24a0a3c.up.railway.app/api").replace(
   /\/$/,
   "",
 );

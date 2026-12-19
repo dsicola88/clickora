@@ -19,18 +19,38 @@ export function buildPendingDnsPayload(
     vercelVerifiedImmediately: boolean;
     /** Hosting isolado Railway — não usa A/CNAME da Vercel. */
     isolated?: boolean;
+    railwayTxt?: { name: string; value: string } | null;
+    /** CNAME único devolvido pelo Railway para ESTE hostname. */
+    railwayCnameTarget?: string | null;
   },
 ) {
   if (opts.isolated) {
-    const cname = isolatedHostingDnsHint(hostname);
-    const edge = isolatedLanderCnameTarget();
+    const fallback = isolatedHostingDnsHint(hostname);
+    const unique = (opts.railwayCnameTarget || "").trim().toLowerCase().replace(/\.$/, "");
+    const edge = unique || isolatedLanderCnameTarget();
+    const cname = unique
+      ? {
+          host: fallback.host,
+          target: unique,
+          note:
+            fallback.host === "@"
+              ? `Hosting isolado: no apex use CNAME flattening / ALIAS para ${unique} (CNAME único deste domínio no Railway). TXT _dclickora-verify e TXT Railway obrigatórios. Não use o A da Vercel 216.198.79.1.`
+              : `Hosting isolado: CNAME «${fallback.host}» → ${unique} (alvo único deste domínio no Railway). Não aponte para cname.vercel-dns.com nem para o A da Vercel.`,
+        }
+      : fallback;
+    const railwayTxt = opts.railwayTxt?.name && opts.railwayTxt?.value ? opts.railwayTxt : null;
     return {
       mode: "isolated_cf" as const,
       cname,
       txt_name: verificationTxtRecordName(hostname),
       txt_value: verificationTxtValue(token),
       edge_target: edge,
-      note: `Hosting isolado (Railway): aponte o DNS para ${edge} e o TXT de posse. Adicione o hostname como Custom Domain no Railway.`,
+      ...(railwayTxt
+        ? { railway_txt_name: railwayTxt.name, railway_txt_value: railwayTxt.value }
+        : {}),
+      note: railwayTxt
+        ? `Hosting isolado (Railway): CNAME/ALIAS para ${edge}, TXT _dclickora-verify e TXT Railway (${railwayTxt.name}). Não use o A da Vercel.`
+        : `Hosting isolado (Railway): aponte o DNS para ${edge} e o TXT de posse. A Clickora regista o Custom Domain no Railway — sem Vercel partilhado.`,
     };
   }
 

@@ -4,7 +4,7 @@
  * E2E_API_BASE=… E2E_EMAIL=… E2E_PASSWORD=… \
  * npx tsx scripts/e2e-create-essentials-mwebkivo.ts
  */
-const API = (process.env.E2E_API_BASE || "https://clickora-production.up.railway.app/api").replace(
+const API = (process.env.E2E_API_BASE || "https://clickora-production-f24a0a3c.up.railway.app/api").replace(
   /\/$/,
   "",
 );

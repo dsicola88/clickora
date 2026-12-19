@@ -21,7 +21,7 @@ import {
 } from "./tenantPresellPrerender.js";
 
 /** Mesmo destino que `frontend/vercel.json` — fallback se o fetch same-origin não devolver JSON. */
-const RAILWAY_API_ORIGIN = "https://clickora-production.up.railway.app";
+const RAILWAY_API_ORIGIN = "https://clickora-production-f24a0a3c.up.railway.app";
 
 const MARKETING_ROBOTS = `# dclickora — site institucional (indexável)
 User-agent: *

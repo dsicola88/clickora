@@ -49,23 +49,23 @@ describe("resolvePendingDnsForDisplay — isolate-only", () => {
         mode: "isolated_cf",
         cname: {
           host: "loja",
-          target: "clickora-production.up.railway.app",
+          target: "clickora-production-f24a0a3c.up.railway.app",
           note: "",
         },
         txt_name: "_dclickora-verify.loja.marca.com",
         txt_value: "dclickora-verification=tok123",
-        edge_target: "clickora-production.up.railway.app",
+        edge_target: "clickora-production-f24a0a3c.up.railway.app",
         note: "Hosting isolado",
       },
     });
     expect(p?.mode).toBe("isolated_cf");
-    expect(p && "cname" in p ? p.cname.target : null).toBe("clickora-production.up.railway.app");
+    expect(p && "cname" in p ? p.cname.target : null).toBe("clickora-production-f24a0a3c.up.railway.app");
   });
 
   it("sem pending_dns mas hosting_mode isolated_cf → fallback Railway + TXT", () => {
     const p = resolvePendingDnsForDisplay({ ...basePending });
     expect(p?.mode).toBe("isolated_cf");
-    expect(p && "cname" in p ? p.cname.target : null).toBe("clickora-production.up.railway.app");
+    expect(p && "cname" in p ? p.cname.target : null).toBe("clickora-production-f24a0a3c.up.railway.app");
     expect(p && "txt_value" in p ? p.txt_value : null).toBe("dclickora-verification=tok123");
   });
 
@@ -117,7 +117,7 @@ describe("resolveHostingDnsHint — isolate-only", () => {
       status: "verified",
       hosting_mode: "isolated_cf",
     } as CustomDomainDto);
-    expect(h?.target).toBe("clickora-production.up.railway.app");
+    expect(h?.target).toBe("clickora-production-f24a0a3c.up.railway.app");
   });
 
   it("legado Vercel verificado → null", () => {

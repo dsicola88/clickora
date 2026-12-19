@@ -14,11 +14,23 @@ import { buildPendingDnsPayload } from "../lib/customDomainDnsPayload";
 import { refreshCustomDomainCache } from "../lib/customDomainCache";
 import { probeCustomDomainLiveSsl } from "../lib/customDomainLiveSsl";
 import { friendlyHostingError, logHostingFailure } from "../lib/customDomainHostingErrors";
-import { isolatedHostingDnsHint } from "../lib/isolatedLanderEdge";
+import { isolatedHostingDnsHint, isolatedLanderCnameTarget } from "../lib/isolatedLanderEdge";
+import {
+  checkIsolatedDnsPointer,
+  isolatedDnsPointerError,
+} from "../lib/isolatedDomainDnsCheck";
+import {
+  isRailwayDomainApiConfigured,
+  railwayEnsureCustomDomain,
+  railwayFindCustomDomain,
+  railwayRemoveCustomDomain,
+  railwayRoutingCnameTarget,
+  railwayRoutingCnameTargets,
+  railwayVerificationTxt,
+} from "../lib/railwayCustomDomains";
 import {
   vercelCnameHint,
   vercelRemoveProjectDomain,
-  vercelVerifyProjectDomain,
   type VercelVerificationChallenge,
 } from "../lib/vercelProjectDomains";
 import {
@@ -50,6 +62,16 @@ import { invalidateTrackEdgeDest } from "../lib/trackEdgeDestCache";
 import { appendWorkspaceAuditLog } from "../lib/workspaceAudit";
 
 const ROUTING_BUSY_ERROR = "Operação de domínio em curso, tente de novo.";
+
+function railwayDnsHints(
+  domain: Awaited<ReturnType<typeof railwayFindCustomDomain>>,
+): { txt: { name: string; value: string } | null; cnameTarget: string | null } | null {
+  if (!domain) return null;
+  return {
+    txt: railwayVerificationTxt(domain),
+    cnameTarget: railwayRoutingCnameTarget(domain),
+  };
+}
 
 const ROUTING_EVENT_TYPES = new Set<string>(Object.values(DomainRoutingEventType));
 
@@ -92,6 +114,10 @@ function mapRow(
     updatedAt: Date;
   },
   live?: CustomDomainSslLive | null,
+  railwayDns?: {
+    txt?: { name: string; value: string } | null;
+    cnameTarget?: string | null;
+  } | null,
 ) {
   const ssl = resolveCustomDomainSslState({
     status: d.status,
@@ -140,11 +166,21 @@ function mapRow(
       vercelVerification: isolated ? [] : vj,
       vercelVerifiedImmediately: false,
       isolated,
+      railwayTxt: isolated ? railwayDns?.txt ?? null : null,
+      railwayCnameTarget: isolated ? railwayDns?.cnameTarget ?? null : null,
     });
   }
   /** Com domínio já verificado, o cliente não recebe `pending_dns`; devolvemos só o CNAME/A do site para referência na Hostinger. */
   if (d.status === "verified" && isolated) {
-    base.hosting_dns_hint = isolatedHostingDnsHint(d.hostname);
+    const hint = isolatedHostingDnsHint(d.hostname);
+    const unique = (railwayDns?.cnameTarget || "").trim();
+    base.hosting_dns_hint = unique
+      ? {
+          host: hint.host,
+          target: unique,
+          note: `Hosting isolado: CNAME/ALIAS «${hint.host}» → ${unique}. Não use o A da Vercel 216.198.79.1.`,
+        }
+      : hint;
   } else if (d.status === "verified" && d.vercelDomainRegistered && d.hostingMode !== "isolated_cf") {
     // Legado Vercel: a UI esconde este hint até migrar; mantém payload só para compat.
     base.hosting_dns_hint = vercelCnameHint(d.hostname);
@@ -156,6 +192,7 @@ async function liveSslForDomain(row: {
   status: string;
   hostname: string;
   vercelDomainRegistered: boolean;
+  hostingMode?: string | null;
 }): Promise<CustomDomainSslLive | null> {
   return probeCustomDomainLiveSsl(row);
 }
@@ -255,7 +292,14 @@ export const customDomainController = {
       orderBy: [{ isDefault: "desc" }, { hostname: "asc" }],
     });
     // Lista sem probe live (rápido); ssl_state sintético. Use GET …/go-live para HTTPS pronto.
-    return res.json(rows.map((r) => mapRow(r)));
+    const mapped = await Promise.all(
+      rows.map(async (r) => {
+        if (r.hostingMode !== "isolated_cf" || r.vercelDomainRegistered) return mapRow(r);
+        const railway = await railwayFindCustomDomain(r.hostname).catch(() => null);
+        return mapRow(r, null, railwayDnsHints(railway));
+      }),
+    );
+    return res.json(mapped);
   },
 
   /**
@@ -327,6 +371,13 @@ export const customDomainController = {
       });
     }
 
+    if (process.env.NODE_ENV === "production" && !isRailwayDomainApiConfigured()) {
+      return res.status(503).json({
+        error:
+          "O servidor ainda não consegue registar Custom Domains no Railway (RAILWAY_TOKEN). O domínio não fica no hosting isolado sem isto.",
+      });
+    }
+
     const quota = await resolveCustomDomainQuotaForUser(userId);
     if (!quota.canAdd) {
       const max = quota.maxCustomDomains;
@@ -376,7 +427,16 @@ export const customDomainController = {
 
     await refreshCustomDomainCache();
 
-    return res.status(201).json(mapRow(row));
+    let railwayDns: ReturnType<typeof railwayDnsHints> = null;
+    if (isRailwayDomainApiConfigured()) {
+      const attached = await railwayEnsureCustomDomain(hostname);
+      if (!attached.ok && process.env.NODE_ENV === "production") {
+        return res.status(502).json({ error: attached.error, ...mapRow(row) });
+      }
+      if (attached.ok) railwayDns = railwayDnsHints(attached.domain);
+    }
+
+    return res.status(201).json(mapRow(row, null, railwayDns));
   },
 
   async verify(req: Request, res: Response) {
@@ -387,21 +447,44 @@ export const customDomainController = {
     const row = await prisma.customDomain.findFirst({ where: { id, userId } });
     if (!row) return res.status(404).json({ error: "Domínio não encontrado." });
     if (row.status === "verified") {
+      let railwayDns: ReturnType<typeof railwayDnsHints> = null;
+      if (row.hostingMode === "isolated_cf" && !row.vercelDomainRegistered && isRailwayDomainApiConfigured()) {
+        const attached = await railwayEnsureCustomDomain(row.hostname);
+        if (attached.ok) railwayDns = railwayDnsHints(attached.domain);
+      }
       await refreshCustomDomainCache();
       const live = await liveSslForDomain(row);
       await persistSslProbeCache(row.id, live);
       const persisted =
         (await prisma.customDomain.findFirst({ where: { id: row.id, userId } })) ?? row;
-      return res.json({ verified: true, ...mapRow(persisted, live) });
+      return res.json({ verified: true, ...mapRow(persisted, live, railwayDns) });
+    }
+
+    if (row.hostingMode !== "isolated_cf" || row.vercelDomainRegistered) {
+      return res.status(400).json({
+        error:
+          "Este domínio ainda está no hosting Vercel partilhado. Use «Migrar para isolado» e depois actualize o DNS para o Railway.",
+      });
     }
 
     const vercelChallenges = (row.vercelVerificationJson as VercelVerificationChallenge[] | null) ?? [];
-    const isolated = row.hostingMode === "isolated_cf";
+    const isolated = true;
+    let railwayDomain: Awaited<ReturnType<typeof railwayFindCustomDomain>> = null;
+    if (isRailwayDomainApiConfigured()) {
+      const attached = await railwayEnsureCustomDomain(row.hostname);
+      if (!attached.ok) {
+        return res.status(502).json({ error: attached.error });
+      }
+      railwayDomain = attached.domain;
+    }
+    const railwayDns = railwayDnsHints(railwayDomain);
     const dnsPayload = buildPendingDnsPayload(row.hostname, row.verificationToken, {
-      vercel: !isolated && row.vercelDomainRegistered,
-      vercelVerification: isolated ? [] : vercelChallenges,
+      vercel: false,
+      vercelVerification: vercelChallenges,
       vercelVerifiedImmediately: false,
       isolated,
+      railwayTxt: railwayDns?.txt ?? null,
+      railwayCnameTarget: railwayDns?.cnameTarget ?? null,
     });
 
     // Prova de posse obrigatória em qualquer modo: o TXT `_dclickora-verify` tem de estar no DNS.
@@ -423,21 +506,46 @@ export const customDomainController = {
       });
     }
 
-    if (row.vercelDomainRegistered) {
-      const vr = await vercelVerifyProjectDomain(row.hostname);
-      if (!vr.ok) {
-        logHostingFailure("verify", row.hostname, vr.error);
+    const extraTargets = railwayDomain ? railwayRoutingCnameTargets(railwayDomain) : [];
+    const pointer = await checkIsolatedDnsPointer(
+      row.hostname,
+      undefined,
+      isolatedLanderCnameTarget(),
+      extraTargets,
+    );
+    if (!pointer.ok && pointer.reason === "vercel") {
+      return res.status(400).json({
+        error: isolatedDnsPointerError(pointer.reason),
+        dns: dnsPayload,
+      });
+    }
+
+    if (isRailwayDomainApiConfigured()) {
+      const liveRailway = await railwayFindCustomDomain(row.hostname);
+      if (!liveRailway?.verified) {
+        if (!pointer.ok) {
+          return res.status(pointer.reason === "timeout" ? 503 : 400).json({
+            error: isolatedDnsPointerError(pointer.reason),
+            dns: dnsPayload,
+          });
+        }
         return res.status(400).json({
-          error: friendlyHostingError(vr.error, "verify"),
+          error:
+            "O Railway ainda não validou o domínio. Confirme o CNAME/ALIAS único e o TXT Railway, aguarde a propagação e tente de novo.",
           dns: dnsPayload,
         });
       }
-      if (!vr.verified) {
-        return res.status(400).json({
-          error: "Ainda a validar o domínio. Confirme os registos DNS, aguarde a propagação e tente de novo.",
-          dns: dnsPayload,
-        });
-      }
+    } else if (process.env.NODE_ENV === "production") {
+      return res.status(503).json({
+        error:
+          "O servidor ainda não consegue registar Custom Domains no Railway (RAILWAY_TOKEN). Contacte o suporte — o domínio não fica verificado sem SSL isolado.",
+        dns: dnsPayload,
+      });
+    } else if (!pointer.ok) {
+      return res.status(pointer.reason === "timeout" ? 503 : 400).json({
+        error: isolatedDnsPointerError(pointer.reason),
+        dns: dnsPayload,
+      });
     }
 
     // `prisma.customDomain.update` com where `{ id }` rebenta no tenant client (WhereUniqueInput vs AND+userId).
@@ -538,6 +646,10 @@ export const customDomainController = {
         return res.status(502).json({ error: friendlyHostingError(rm.error, "remove") });
       }
     }
+    const rmRail = await railwayRemoveCustomDomain(existing.hostname);
+    if (!rmRail.ok) {
+      return res.status(502).json({ error: `Não foi possível remover o domínio no Railway: ${rmRail.error}` });
+    }
 
     await systemPrisma.customDomain.delete({ where: { id: existing.id } });
     await ensureDefaultDomainForUser(userId, { actorUserId: req.user?.userId ?? userId });
@@ -582,6 +694,20 @@ export const customDomainController = {
       }
     }
 
+    let railwayDns: ReturnType<typeof railwayDnsHints> = null;
+    if (isRailwayDomainApiConfigured()) {
+      const attached = await railwayEnsureCustomDomain(domain.hostname);
+      if (!attached.ok) {
+        return res.status(502).json({ error: attached.error });
+      }
+      railwayDns = railwayDnsHints(attached.domain);
+    } else if (process.env.NODE_ENV === "production") {
+      return res.status(503).json({
+        error:
+          "Não foi possível migrar: falta RAILWAY_TOKEN para registar o Custom Domain isolado. O domínio não volta para a Vercel.",
+      });
+    }
+
     const updated = await systemPrisma.customDomain.update({
       where: { id: domain.id },
       data: {
@@ -595,7 +721,7 @@ export const customDomainController = {
       },
     });
     await refreshCustomDomainCache();
-    return res.json(mapRow(updated));
+    return res.json(mapRow(updated, null, railwayDns));
   },
 
   async setPurpose(req: Request, res: Response) {

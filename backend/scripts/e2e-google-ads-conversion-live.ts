@@ -1,7 +1,7 @@
 /**
  * Prova live: clique com gclid → postback afiliado → sync Google Ads.
  *
- *   E2E_API_BASE=https://clickora-production.up.railway.app/api \
+ *   E2E_API_BASE=https://clickora-production-f24a0a3c.up.railway.app/api \
  *   E2E_EMAIL=… E2E_PASSWORD=… \
  *   npx tsx scripts/e2e-google-ads-conversion-live.ts
  *
@@ -13,7 +13,7 @@ import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
 import { setTimeout as sleep } from "node:timers/promises";
 
-const BASE = (process.env.E2E_API_BASE || "https://clickora-production.up.railway.app/api").replace(
+const BASE = (process.env.E2E_API_BASE || "https://clickora-production-f24a0a3c.up.railway.app/api").replace(
   /\/$/,
   "",
 );

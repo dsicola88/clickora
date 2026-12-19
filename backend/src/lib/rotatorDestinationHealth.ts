@@ -160,6 +160,7 @@ export async function probeRotatorDestinationQuick(
           addresses: vetted.addresses,
           signal,
           maxBytes: PROBE_MAX_BODY_BYTES,
+          overflow: "truncate",
           headers: {
             "User-Agent": "ClickoraRotatorHealth/1.0 (+https://dclickora.com; failover check)",
             Accept: "text/html,*/*;q=0.8",
@@ -178,7 +179,10 @@ export async function probeRotatorDestinationQuick(
       result = classifyStatus(status || 0);
     } catch (e) {
       if (e instanceof PresellImportBlockedError) {
-        result = { healthy: false, status: null, reason: "ssrf_blocked" };
+        const sizeCap = /tamanho máximo/i.test(e.message);
+        result = sizeCap
+          ? { healthy: true, status: null, reason: "body_truncated" }
+          : { healthy: false, status: null, reason: "ssrf_blocked" };
       } else {
         const msg = e instanceof Error ? e.message : "network";
         const aborted =

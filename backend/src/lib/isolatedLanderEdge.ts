@@ -2,24 +2,36 @@
  * DNS / edge do hosting isolado (fora do projecto Vercel partilhado).
  *
  * Preferência:
- * 1) ISOLATED_LANDER_CNAME (ex. landers.dclickora.com ou clickora-production.up.railway.app)
- * 2) Hostname público Railway do serviço API (mesmo IP/ASN ≠ Vercel)
- * 3) workers.dev do lander-worker (só útil com custom domain CF por hostname)
+ * 1) ISOLATED_LANDER_CNAME (excepto o hostname antigo já morto)
+ * 2) Hostname público Railway do serviço API
+ * 3) Hostname actual do serviço clickora
  */
 import { dnsRecordNameForHostname } from "./vercelProjectDomains";
 
+/** Hostname público actual do serviço clickora (conta Railway dclickoraoficial). */
+export const ISOLATED_LANDER_RAILWAY_HOST = "clickora-production-f24a0a3c.up.railway.app";
+
+/** Hostname antigo — Application not found após a troca de conta Railway. */
+export const ISOLATED_LANDER_DEAD_RAILWAY_HOST = "clickora-production.up.railway.app";
+
+function cleanHost(raw: string): string {
+  return raw.trim().toLowerCase().replace(/\.$/, "");
+}
+
 export function isolatedLanderCnameTarget(): string {
-  const raw = (process.env.ISOLATED_LANDER_CNAME || "").trim().toLowerCase().replace(/\.$/, "");
-  if (raw) return raw;
+  const raw = cleanHost(process.env.ISOLATED_LANDER_CNAME || "");
+  if (raw && raw !== ISOLATED_LANDER_DEAD_RAILWAY_HOST) return raw;
   const railway =
-    (process.env.RAILWAY_PUBLIC_DOMAIN || "").trim().toLowerCase().replace(/\.$/, "") ||
-    (process.env.RAILWAY_STATIC_URL || "")
-      .trim()
-      .toLowerCase()
-      .replace(/^https?:\/\//, "")
-      .replace(/\/.*$/, "");
-  if (railway) return railway;
-  return "clickora-production.up.railway.app";
+    cleanHost(process.env.RAILWAY_PUBLIC_DOMAIN || "") ||
+    cleanHost(
+      (process.env.RAILWAY_STATIC_URL || "")
+        .trim()
+        .toLowerCase()
+        .replace(/^https?:\/\//, "")
+        .replace(/\/.*$/, ""),
+    );
+  if (railway && railway !== ISOLATED_LANDER_DEAD_RAILWAY_HOST) return railway;
+  return ISOLATED_LANDER_RAILWAY_HOST;
 }
 
 export function isolatedLanderConfigured(): boolean {
@@ -35,7 +47,7 @@ export function isolatedHostingDnsHint(hostname: string): { host: string; target
       host: "@",
       target,
       note: isRailway
-        ? `Hosting isolado (Railway, fora do Vercel): no apex use CNAME flattening / ALIAS para ${target}. Depois adicione o mesmo hostname como Custom Domain no serviço clickora (Railway). TXT de posse obrigatório. Não use o A da Vercel 216.198.79.1.`
+        ? `Hosting isolado (Railway, fora do Vercel): no apex use CNAME flattening / ALIAS para ${target}. A Clickora regista o Custom Domain no Railway. TXT _dclickora-verify e TXT Railway obrigatórios. Não use o A da Vercel 216.198.79.1.`
         : `Hosting isolado: no apex use CNAME flattening / ALIAS para ${target} (não use o A da Vercel 216.198.79.1). TXT de posse continua obrigatório.`,
     };
   }
@@ -43,7 +55,7 @@ export function isolatedHostingDnsHint(hostname: string): { host: string; target
     host,
     target,
     note: isRailway
-      ? `Hosting isolado: CNAME «${host}» → ${target}. No Railway → clickora → Settings → Networking → Custom Domain, adicione ${hostname}. Não aponte para cname.vercel-dns.com.`
+      ? `Hosting isolado: CNAME «${host}» → ${target}. A Clickora adiciona ${hostname} como Custom Domain no Railway. Não aponte para cname.vercel-dns.com.`
       : `Hosting isolado: CNAME «${host}» → ${target}. SSL no edge isolado. Não aponte para cname.vercel-dns.com.`,
   };
 }

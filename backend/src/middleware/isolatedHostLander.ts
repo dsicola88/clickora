@@ -1,5 +1,6 @@
 import type { NextFunction, Request, Response } from "express";
 import { serveIsolatedLanderHtml } from "../lib/isolatedLanderService";
+import { liteTrackClickParams } from "../lib/buildLiteImpressionPixelUrl";
 
 function requestHostname(req: Request): string {
   const xf = req.headers["x-forwarded-host"];
@@ -42,7 +43,8 @@ export async function isolatedHostLanderMiddleware(
   }
 
   try {
-    const result = await serveIsolatedLanderHtml(host, path);
+    const attributionQuery = liteTrackClickParams(req).toString();
+    const result = await serveIsolatedLanderHtml(host, path, attributionQuery);
     if (!result.ok) {
       if (result.status === 404) {
         next();
@@ -52,7 +54,7 @@ export async function isolatedHostLanderMiddleware(
       return;
     }
     res.setHeader("Content-Type", "text/html; charset=utf-8");
-    res.setHeader("Cache-Control", "private, max-age=60");
+    res.setHeader("Cache-Control", attributionQuery ? "private, no-store" : "private, max-age=60");
     res.setHeader("X-Isolated-Lander", result.source);
     res.setHeader("X-Robots-Tag", "noindex, nofollow");
     if (req.method === "HEAD") {

@@ -5,12 +5,12 @@
  *   npx tsx scripts/e2e-superpresell-chain-audit.ts
  *
  * Live (API + DB):
- *   E2E_API_BASE=https://clickora-production.up.railway.app/api \
+ *   E2E_API_BASE=https://clickora-production-f24a0a3c.up.railway.app/api \
  *   DATABASE_URL=… JWT_SECRET=… \
  *   npx tsx scripts/e2e-superpresell-chain-audit.ts
  *
  * Live parcial (só health/publico):
- *   E2E_API_BASE=https://clickora-production.up.railway.app/api \
+ *   E2E_API_BASE=https://clickora-production-f24a0a3c.up.railway.app/api \
  *   npx tsx scripts/e2e-superpresell-chain-audit.ts
  */
 import assert from "node:assert/strict";
@@ -42,7 +42,7 @@ type Row = {
 const rows: Row[] = [];
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), "..");
 const REPO = join(ROOT, "..");
-const API = (process.env.E2E_API_BASE || "https://clickora-production.up.railway.app/api").replace(
+const API = (process.env.E2E_API_BASE || "https://clickora-production-f24a0a3c.up.railway.app/api").replace(
   /\/$/,
   "",
 );

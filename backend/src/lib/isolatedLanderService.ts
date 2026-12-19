@@ -1,16 +1,55 @@
 import prisma, { systemPrisma } from "./prisma";
 import { isR2Configured, putR2Object } from "./r2Storage";
 import type { LinkedOfferSnapshot } from "./offerValidation";
-import { buildIsolatedLanderHtml, hashIsolatedHtml } from "./isolatedLanderHtml";
+import {
+  applyIsolatedLandingAttribution,
+  buildIsolatedLanderHtml,
+  hashIsolatedHtml,
+} from "./isolatedLanderHtml";
 import { hostingCapablePurposeFilter } from "./customDomainPurpose";
+import { hostnameLookupVariants } from "./requestHost";
 
 const MAX_HTML_BYTES = 1_800_000;
+const PRESELL_UUID_RE =
+  /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
+export type IsolatedLanderLookup =
+  | { kind: "root" }
+  | { kind: "id"; id: string; pathKey: string }
+  | { kind: "slug"; slug: string; pathKey: string }
+  | { kind: "none"; pathKey: string };
+
+/** Path público da lander: `/`, `/{slug}`, `/p/:id`, `/l/:id`. */
+export function isolatedLanderLookupFromPathname(pathname: string): IsolatedLanderLookup {
+  const clean = pathname.split("?")[0]?.split("#")[0] || "/";
+  const segs = clean.split("/").filter(Boolean).map((s) => {
+    try {
+      return decodeURIComponent(s);
+    } catch {
+      return s;
+    }
+  });
+  if (segs.length === 0) return { kind: "root" };
+  const first = (segs[0] || "").trim().toLowerCase();
+  if ((first === "p" || first === "l") && segs[1]) {
+    const second = segs[1].trim();
+    if (PRESELL_UUID_RE.test(second)) {
+      const id = second.toLowerCase();
+      return { kind: "id", id, pathKey: id };
+    }
+    const slug = second.toLowerCase().slice(0, 160);
+    return slug ? { kind: "slug", slug, pathKey: slug } : { kind: "none", pathKey: first };
+  }
+  if (segs.length === 1 && first) {
+    return { kind: "slug", slug: first.slice(0, 160), pathKey: first.slice(0, 160) };
+  }
+  return { kind: "none", pathKey: first || "_none" };
+}
 
 export function isolatedPathKeyFromPathname(pathname: string): string {
-  const clean = pathname.split("?")[0]?.split("#")[0] || "/";
-  const segs = clean.split("/").filter(Boolean);
-  if (segs.length === 0) return "_root";
-  return segs[0]!.slice(0, 160).toLowerCase();
+  const lookup = isolatedLanderLookupFromPathname(pathname);
+  if (lookup.kind === "root") return "_root";
+  return lookup.pathKey;
 }
 
 function trackApiBaseForHost(hostname: string): string {
@@ -52,19 +91,45 @@ async function loadOfferSnapshot(offerId: string | null): Promise<LinkedOfferSna
   };
 }
 
-async function resolvePublishedPresellForHost(hostname: string, pathKey: string) {
-  const domain = await systemPrisma.customDomain.findFirst({
-    where: {
-      hostname: hostname.toLowerCase(),
-      status: "verified",
-      isActive: true,
-      hostingMode: "isolated_cf",
-      ...hostingCapablePurposeFilter,
-    },
+async function domainAllowsPresell(
+  domain: { id: string; isDefault: boolean; rootPresellId: string | null },
+  page: { id: string; customDomainId: string | null },
+): Promise<boolean> {
+  if (page.customDomainId === domain.id || domain.isDefault || domain.rootPresellId === page.id) {
+    return true;
+  }
+  const linked = await systemPrisma.presellDomainBinding.findFirst({
+    where: { presellId: page.id, customDomainId: domain.id, isActive: true },
+    select: { id: true },
   });
-  if (!domain) return null;
+  return Boolean(linked);
+}
 
-  if (pathKey === "_root") {
+async function resolvePublishedPresellForHost(hostname: string, lookup: IsolatedLanderLookup) {
+  const variants = hostnameLookupVariants(hostname);
+  const domain =
+    (await systemPrisma.customDomain.findFirst({
+      where: {
+        hostname: hostname.toLowerCase(),
+        status: "verified",
+        isActive: true,
+        hostingMode: "isolated_cf",
+        ...hostingCapablePurposeFilter,
+      },
+    })) ??
+    (await systemPrisma.customDomain.findFirst({
+      where: {
+        hostname: { in: variants },
+        status: "verified",
+        isActive: true,
+        hostingMode: "isolated_cf",
+        ...hostingCapablePurposeFilter,
+      },
+    }));
+  if (!domain) return null;
+  if (lookup.kind === "none") return null;
+
+  if (lookup.kind === "root") {
     if (domain.rootPresellId) {
       const root = await systemPrisma.presellPage.findFirst({
         where: { id: domain.rootPresellId, userId: domain.userId, status: "published" },
@@ -83,25 +148,15 @@ async function resolvePublishedPresellForHost(hostname: string, pathKey: string)
     return null;
   }
 
-  const bySlug = await systemPrisma.presellPage.findFirst({
-    where: {
-      userId: domain.userId,
-      status: "published",
-      slug: pathKey,
-    },
+  const page = await systemPrisma.presellPage.findFirst({
+    where:
+      lookup.kind === "id"
+        ? { id: lookup.id, userId: domain.userId, status: "published" }
+        : { userId: domain.userId, status: "published", slug: lookup.slug },
   });
-  if (!bySlug) return null;
-
-  if (bySlug.customDomainId === domain.id || domain.isDefault || domain.rootPresellId === bySlug.id) {
-    return { domain, page: bySlug };
-  }
-
-  const linked = await systemPrisma.presellDomainBinding.findFirst({
-    where: { presellId: bySlug.id, customDomainId: domain.id, isActive: true },
-    select: { id: true },
-  });
-  if (!linked) return null;
-  return { domain, page: bySlug };
+  if (!page) return null;
+  if (!(await domainAllowsPresell(domain, page))) return null;
+  return { domain, page };
 }
 
 async function readSnapshotHtml(domainId: string, pathKey: string): Promise<string | null> {
@@ -116,15 +171,29 @@ async function readSnapshotHtml(domainId: string, pathKey: string): Promise<stri
 export async function serveIsolatedLanderHtml(
   hostname: string,
   pathname: string,
+  attributionQuery?: string | null,
 ): Promise<{ ok: true; html: string; source: string } | { ok: false; status: number; error: string }> {
   const host = hostname.trim().toLowerCase().replace(/\.$/, "");
   if (!host) return { ok: false, status: 400, error: "host em falta" };
-  const pathKey = isolatedPathKeyFromPathname(pathname);
-  const resolved = await resolvePublishedPresellForHost(host, pathKey);
+  const lookup = isolatedLanderLookupFromPathname(pathname);
+  const resolved = await resolvePublishedPresellForHost(host, lookup);
   if (!resolved) return { ok: false, status: 404, error: "lander não encontrada" };
 
-  const fromSnap = await readSnapshotHtml(resolved.domain.id, pathKey);
-  if (fromSnap) return { ok: true, html: fromSnap, source: "snapshot" };
+  const snapshotKeys = [
+    lookup.kind === "root" ? "_root" : lookup.pathKey,
+    resolved.page.slug,
+    resolved.page.id,
+  ].filter((k, i, arr) => Boolean(k) && arr.indexOf(k) === i);
+  for (const key of snapshotKeys) {
+    const fromSnap = await readSnapshotHtml(resolved.domain.id, key);
+    if (fromSnap) {
+      return {
+        ok: true,
+        html: applyIsolatedLandingAttribution(fromSnap, attributionQuery),
+        source: "snapshot",
+      };
+    }
+  }
 
   const offer = await loadOfferSnapshot(resolved.page.offerId);
   const trackHref = buildTrackHref(host, resolved.page.id);
@@ -139,6 +208,7 @@ export async function serveIsolatedLanderHtml(
     trackApiBase: trackApiBaseForHost(host),
     trackHref,
     impressionPixelUrl: impressionPixel(host, resolved.page.id),
+    landingAttributionQuery: attributionQuery,
   });
   return { ok: true, html: built.html, source: built.source };
 }
@@ -252,7 +322,7 @@ export async function syncIsolatedSnapshotForPresell(
       impressionPixelUrl: impressionPixel(host, page.id),
     });
 
-    const pathKeys = new Set<string>([page.slug]);
+    const pathKeys = new Set<string>([page.slug, page.id]);
     if (domain.rootPresellId === page.id || domain.isDefault) pathKeys.add("_root");
 
     for (const pathKey of pathKeys) {

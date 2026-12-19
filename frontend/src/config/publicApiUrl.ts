@@ -16,7 +16,7 @@
 const LOCAL_DEFAULT = "http://localhost:3001/api";
 const PROD_SAME_ORIGIN = "/api";
 /** Mesmo destino que `vercel.json` rewrite — tracking directo para IP correcto. */
-const PROD_TRACK_API_FALLBACK = "https://clickora-production.up.railway.app/api";
+const PROD_TRACK_API_FALLBACK = "https://clickora-production-f24a0a3c.up.railway.app/api";
 
 /** Produção no site real (dclickora ou domínio do afiliado no mesmo projeto), não preview local nem `*.vercel.app`. */
 function shouldUseSameOriginApiInProd(): boolean {

@@ -54,6 +54,24 @@ describe("rotatorDestinationHealth", () => {
     assert.equal(timed.reason, "timeout");
   });
 
+  it("página pública maior que o tecto da sonda continua saudável (não é SSRF)", async () => {
+    const { clearRotatorDestinationHealthCache } = await import("./rotatorDestinationHealth");
+    clearRotatorDestinationHealthCache();
+    let r = await probeRotatorDestinationQuick("https://apexnexus.online/", {
+      timeoutMs: 12_000,
+      bypassCache: true,
+    });
+    if (r.reason === "timeout" || r.reason === "network") {
+      r = await probeRotatorDestinationQuick("https://apexnexus.online/", {
+        timeoutMs: 12_000,
+        bypassCache: true,
+      });
+    }
+    assert.equal(r.reason === "ssrf_blocked", false);
+    assert.equal(r.healthy, true);
+    assert.equal(r.status, 404);
+  });
+
   it("bloqueia destinos privados / metadata sem rede (SSRF)", async () => {
     const { clearRotatorDestinationHealthCache } = await import("./rotatorDestinationHealth");
     clearRotatorDestinationHealthCache();

@@ -22,6 +22,7 @@ function domain(partial: Partial<CustomDomainDto> & { hostname: string }): Custo
     hosting_legacy_vercel: partial.hosting_legacy_vercel,
     ssl_state: partial.ssl_state,
     https_ready: partial.https_ready,
+    health_status: partial.health_status,
   };
 }
 
@@ -97,5 +98,17 @@ describe("publicPresellOrigin ad-ready", () => {
       https_ready: true,
     });
     expect(isCustomDomainAdReady(d)).toBe(true);
+  });
+
+  it("isolado com HTTPS em cache mas saúde down não é ad-ready", () => {
+    const d = domain({
+      hostname: "lp.example.com",
+      vercel_domain_registered: false,
+      hosting_mode: "isolated_cf",
+      ssl_state: "https_ready",
+      https_ready: true,
+      health_status: "down",
+    });
+    expect(isCustomDomainAdReady(d)).toBe(false);
   });
 });

@@ -13,7 +13,7 @@ RUN cd backend && npx playwright install --with-deps chromium
 
 COPY backend ./backend
 
-RUN chmod +x /app/backend/scripts/start-production.sh
+RUN chmod +x /app/backend/scripts/start-production.sh /app/backend/scripts/start-compliance-worker.sh
 
 RUN cd backend && npm run build
 

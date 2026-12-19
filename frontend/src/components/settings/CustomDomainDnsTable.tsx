@@ -23,6 +23,8 @@ type Props = {
   rows: DnsTableRow[];
   copiedField: string | null;
   onCopy: (fieldId: string, text: string) => void;
+  /** isolated = hosting Railway; nunca instruções Vercel partilhadas. */
+  footnote?: "isolated" | "legacy";
 };
 
 export function CustomDomainDnsTable({
@@ -33,6 +35,7 @@ export function CustomDomainDnsTable({
   rows,
   copiedField,
   onCopy,
+  footnote = "isolated",
 }: Props) {
   const { t } = useAppLocale();
   return (
@@ -116,16 +119,22 @@ export function CustomDomainDnsTable({
         </table>
       </div>
       <p className="px-3 py-2 text-[10px] text-muted-foreground border-t border-border/40 bg-muted/10">
-        {t("pages.settings.dnsFootnote")}{" "}
-        <a
-          href="https://vercel.com/docs/projects/domains/working-with-domains"
-          target="_blank"
-          rel="noopener noreferrer"
-          className="text-primary underline underline-offset-2"
-        >
-          {t("pages.settings.vercelDocs")}
-        </a>{" "}
-        {t("pages.settings.dnsFootnoteTail")}
+        {footnote === "legacy" ? (
+          <>
+            {t("pages.settings.dnsFootnote")}{" "}
+            <a
+              href="https://vercel.com/docs/projects/domains/working-with-domains"
+              target="_blank"
+              rel="noopener noreferrer"
+              className="text-primary underline underline-offset-2"
+            >
+              {t("pages.settings.vercelDocs")}
+            </a>{" "}
+            {t("pages.settings.dnsFootnoteTail")}
+          </>
+        ) : (
+          t("pages.settings.dnsFootnoteIsolated")
+        )}
       </p>
     </div>
   );

@@ -1,7 +1,7 @@
 /**
  * Auditoria seed: login → presell publicada → split Final URL + sufixo → /track/r/ com UTMs.
  *
- *   E2E_API_BASE=https://clickora-production.up.railway.app/api \
+ *   E2E_API_BASE=https://clickora-production-f24a0a3c.up.railway.app/api \
  *   E2E_EMAIL=… E2E_PASSWORD=… \
  *   npx tsx scripts/e2e-google-ads-url-seed-audit.ts
  */
@@ -11,7 +11,7 @@ import {
   cleanPresellUrlForGoogleFinalBase,
 } from "../../frontend/src/lib/googleAdsPresellUrl";
 
-const API = (process.env.E2E_API_BASE || "https://clickora-production.up.railway.app/api").replace(/\/$/, "");
+const API = (process.env.E2E_API_BASE || "https://clickora-production-f24a0a3c.up.railway.app/api").replace(/\/$/, "");
 const EMAIL = process.env.E2E_EMAIL || "danielclickora@gmail.com";
 const PASS = process.env.E2E_PASSWORD || "";
 if (!PASS) throw new Error("Defina E2E_PASSWORD (sem password por defeito no script).");

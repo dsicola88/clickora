@@ -174,7 +174,7 @@ const cases: Case[] = [
 ];
 
 async function liveMaxWeb() {
-  const API = "https://clickora-production.up.railway.app/api";
+  const API = "https://clickora-production-f24a0a3c.up.railway.app/api";
   const PAGE = "c516c2c8-ff36-493e-ba07-dc747d8e4dea";
   const CHROME =
     "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0.0.0 Safari/537.36";

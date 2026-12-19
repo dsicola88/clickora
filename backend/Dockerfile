@@ -11,7 +11,7 @@ RUN npm ci --include=dev
 RUN npx playwright install --with-deps chromium
 
 COPY . .
-RUN chmod +x ./scripts/start-production.sh
+RUN chmod +x ./scripts/start-production.sh ./scripts/start-compliance-worker.sh
 RUN npm run build
 
 ENV NODE_ENV=production

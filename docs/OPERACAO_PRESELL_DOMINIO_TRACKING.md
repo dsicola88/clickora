@@ -11,8 +11,8 @@ O domínio `www.dclickora.com` é o site e o painel do SaaS. As páginas que o G
 Depois de Novembro, vários domínios no **mesmo projecto Vercel** partilhavam fingerprint (IP `216.198.79.1`, shell, headers). O hosting isolado (`hosting_mode=isolated_cf`, Railway) é o **único** modo para landers novas:
 
 1. Em Configurações → Domínios, **todos os domínios novos** usam só hosting isolado (Railway). O Vercel partilhado foi descontinuado.
-2. DNS: CNAME (ou ALIAS no apex) para `ISOLATED_LANDER_CNAME` (produção: `clickora-production.up.railway.app`) + TXT `_dclickora-verify`. **Não** use o A da Vercel.
-3. No Railway → serviço `clickora` → Custom Domain: adicione o mesmo hostname (SSL Railway).
+2. DNS: CNAME (ou ALIAS no apex) para `ISOLATED_LANDER_CNAME` (produção: `clickora-production-f24a0a3c.up.railway.app`) + TXT `_dclickora-verify` + TXT Railway (`_railway-verify`). **Não** use o A da Vercel.
+3. A Clickora regista o hostname como Custom Domain no serviço `clickora` (Railway) no criar/verificar/migrar. SSL Railway, um hostname de cada vez — nada no projecto Vercel partilhado.
 4. HTML: middleware no Railway + `GET /api/public/isolated-lander?host=&path=` — mesmo documento para pessoa e AdsBot. Snapshot ao publicar; fallback essentials/lite. Pixel: `/api/track/pixel/:id.gif`.
 5. Domínios legado no Vercel: banner «Migrar para isolado» → remove da Vercel, volta a `pending`, pede DNS Railway.
 
@@ -21,7 +21,7 @@ Depois de Novembro, vários domínios no **mesmo projecto Vercel** partilhavam f
 ## 1. Fluxo do dia a dia
 
 1. Na conta dclickora, o assinante liga um domínio próprio (Hostinger ou outro DNS).
-2. Cola no DNS o que a app mostra: apontamento para a Vercel (CNAME ou A) e o TXT de posse `_dclickora-verify`.
+2. Cola no DNS o que a app mostra: CNAME/ALIAS único do Railway (nunca o A da Vercel `216.198.79.1`), TXT `_dclickora-verify` e TXT Railway. Domínios legado na Vercel: «Migrar para isolado» primeiro.
 3. Clica em **Verificar**. O domínio fica `verified` e, quando o HTTPS está pronto, entra na URL de anúncio.
 4. Cria a presell (Black, Super Presell ou Espelho), publica, e copia a URL do domínio próprio.
 5. No Google Ads cola a **URL final** sem query. Os UTMs e `{keyword}` vão no **sufixo**. O `gclid` não se cola à mão: o auto-tagging do Google acrescenta-o no clique.
@@ -103,15 +103,15 @@ Código: `frontend/src/lib/googleAdsPresellUrl.ts`, `GoogleAdsPresellUrlBlock.ts
 
 ## 5. Domínio próprio (conta + DNS)
 
-A app regista o hostname no projecto Vercel e devolve `pending_dns`. O assinante só mexe em dois sítios: **Definições → domínio** na dclickora, e o painel DNS (Hostinger ou outro).
+A app regista o hostname no Railway (Custom Domain) e devolve `pending_dns`. O assinante só mexe em dois sítios: **Definições → domínio** na dclickora, e o painel DNS (Hostinger ou outro). O projecto Vercel partilhado deixou de hospedar landers.
 
-Com Vercel ligado, são obrigatórios:
+São obrigatórios:
 
-- **Apontamento:** subdomínio → CNAME `cname.vercel-dns.com`; apex → A `216.198.79.1` (o IP que a Vercel mostra em Domains).
-- **Posse dclickora:** TXT `_dclickora-verify.<hostname>` = `dclickora-verification=<token>`. Sem este TXT, um CNAME já apontado para a Vercel de outra conta não fica verificado.
-- **TXT que a Vercel pedir** (quando a API os devolver).
+- **Apontamento:** CNAME (subdomínio) ou ALIAS/CNAME flattening (apex) para o alvo Railway deste domínio — o CNAME único que a app mostra, ou `clickora-production-f24a0a3c.up.railway.app`. **Não** use o A `216.198.79.1` nem `cname.vercel-dns.com`.
+- **Posse dclickora:** TXT `_dclickora-verify.<hostname>` = `dclickora-verification=<token>`.
+- **Posse Railway:** TXT `_railway-verify` com o valor que a app mostrar depois de criar/verificar.
 
-Depois: **Verificar**. `status: verified` e `https_ready` (ou SSL próprio, fora da Vercel) é que tornam o domínio utilizável como URL final. Domínio só de tracking (`purpose=tracking`) não serve de lander.
+Depois: **Verificar**. `status: verified` e `https_ready` no edge isolado é que tornam o domínio utilizável como URL final. Domínio só de tracking (`purpose=tracking`) não serve de lander. Domínio legado na Vercel: **Migrar para isolado**, actualizar DNS, verificar de novo.
 
 Código: `customDomainDnsPayload.ts`, `customDomainDnsDisplay.ts`, `customDomain.controller.ts`.
 

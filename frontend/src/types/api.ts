@@ -25,6 +25,9 @@ export type CustomDomainPendingDns =
       cname: { host: string; target: string; note: string };
       txt_name: string;
       txt_value: string;
+      /** TXT Railway (`_railway-verify`) — obrigatório para SSL do Custom Domain. */
+      railway_txt_name?: string;
+      railway_txt_value?: string;
       edge_target: string;
       note: string;
     };

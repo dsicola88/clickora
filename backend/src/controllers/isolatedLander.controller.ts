@@ -5,6 +5,7 @@ import {
   syncIsolatedSnapshotForPresell,
   upsertIsolatedLanderSnapshot,
 } from "../lib/isolatedLanderService";
+import { liteTrackClickParams } from "../lib/buildLiteImpressionPixelUrl";
 
 export const isolatedLanderController = {
   /** Público — lander-worker Cloudflare (mesmo HTML para todos os UAs). */
@@ -20,12 +21,13 @@ export const isolatedLanderController = {
       (typeof req.query.pathname === "string" && req.query.pathname) ||
       "/";
 
-    const result = await serveIsolatedLanderHtml(host, path);
+    const attributionQuery = liteTrackClickParams(req).toString();
+    const result = await serveIsolatedLanderHtml(host, path, attributionQuery);
     if (!result.ok) {
       return res.status(result.status).type("text/plain").send(result.error);
     }
     res.setHeader("Content-Type", "text/html; charset=utf-8");
-    res.setHeader("Cache-Control", "private, max-age=60");
+    res.setHeader("Cache-Control", attributionQuery ? "private, no-store" : "private, max-age=60");
     res.setHeader("X-Isolated-Lander", result.source);
     res.setHeader("X-Robots-Tag", "noindex, nofollow");
     return res.status(200).send(result.html);

@@ -9,6 +9,12 @@ import { promises as dnsPromises } from "node:dns";
 import { systemPrisma } from "./prisma";
 import { probeCustomDomainLiveSsl } from "./customDomainLiveSsl";
 import { probeRotatorDestinationQuick } from "./rotatorDestinationHealth";
+import {
+  checkIsolatedDnsPointer,
+  isolatedDnsPointerError,
+  probeIsolatedHostnameHttps,
+} from "./isolatedDomainDnsCheck";
+import { railwayFindCustomDomain, isRailwayDomainApiConfigured } from "./railwayCustomDomains";
 import { refreshCustomDomainCache } from "./customDomainCache";
 import { invalidateTrackEdgeDest } from "./trackEdgeDestCache";
 import { appendWorkspaceAuditLog } from "./workspaceAudit";
@@ -478,14 +484,18 @@ export async function runDomainHealthProbeAndUpdate(args: {
     };
   }
 
+  const isolated = row.hostingMode === "isolated_cf";
   const [dnsProbe, sslLive, httpProbe] = await Promise.all([
-    probeDomainDns(row.hostname),
+    isolated ? probeIsolatedDomainDns(row.hostname) : probeDomainDns(row.hostname),
     probeCustomDomainLiveSsl({
       status: row.status,
       hostname: row.hostname,
       vercelDomainRegistered: row.vercelDomainRegistered,
+      hostingMode: row.hostingMode,
     }),
-    probeDomainHttpWithRetry(`https://${row.hostname}/`, domainHealthHttpTimeoutMsFromEnv()),
+    isolated
+      ? probeIsolatedDomainHttp(row.hostname, domainHealthHttpTimeoutMsFromEnv())
+      : probeDomainHttpWithRetry(`https://${row.hostname}/`, domainHealthHttpTimeoutMsFromEnv()),
   ]);
 
   const layers = summarizeDomainProbeLayers({
@@ -601,6 +611,33 @@ export function shouldRecordHealthEvent(input: {
 }
 
 const DNS_TIMEOUT_MS = 2_500;
+
+async function probeIsolatedDomainDns(
+  hostname: string,
+): Promise<{ ok: boolean; error: string | null }> {
+  const extra: string[] = [];
+  if (isRailwayDomainApiConfigured()) {
+    const railway = await railwayFindCustomDomain(hostname).catch(() => null);
+    for (const rec of railway?.dnsRecords ?? []) {
+      const v = rec.requiredValue?.trim();
+      if (v) extra.push(v);
+    }
+  }
+  const pointer = await checkIsolatedDnsPointer(hostname, undefined, undefined, extra);
+  if (pointer.ok) return { ok: true, error: null };
+  return { ok: false, error: isolatedDnsPointerError(pointer.reason) };
+}
+
+async function probeIsolatedDomainHttp(
+  hostname: string,
+  timeoutMs: number,
+): Promise<{ healthy: boolean; status: number | null; reason?: string }> {
+  const ready = await probeIsolatedHostnameHttps(hostname);
+  if (!ready) {
+    return { healthy: false, status: null, reason: "isolated_edge" };
+  }
+  return probeDomainHttpWithRetry(`https://${hostname}/`, timeoutMs);
+}
 
 /** Resolve A/AAAA/CNAME com timeout; qualquer registo válido conta como DNS OK. */
 export async function probeDomainDns(

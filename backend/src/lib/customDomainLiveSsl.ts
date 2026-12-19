@@ -5,11 +5,13 @@ import {
   vercelVerifyProjectDomain,
 } from "./vercelProjectDomains";
 import type { CustomDomainSslLive } from "./customDomainSslState";
+import { checkIsolatedDnsPointer, probeIsolatedHostnameHttps } from "./isolatedDomainDnsCheck";
 
 export type CustomDomainLiveSslInput = {
   status: string;
   hostname: string;
   vercelDomainRegistered: boolean;
+  hostingMode?: string | null;
 };
 
 /**
@@ -22,7 +24,16 @@ export async function probeCustomDomainLiveSsl(
 ): Promise<CustomDomainSslLive | null> {
   if (row.status !== "verified") return null;
 
-  let httpsReachable = await probeHostnameHttps(row.hostname);
+  const isolated = row.hostingMode === "isolated_cf" || !row.vercelDomainRegistered;
+  let httpsReachable = isolated
+    ? await probeIsolatedHostnameHttps(row.hostname)
+    : await probeHostnameHttps(row.hostname);
+
+  if (isolated) {
+    const pointer = await checkIsolatedDnsPointer(row.hostname);
+    if (!pointer.ok) httpsReachable = false;
+    return { httpsReachable, vercelVerified: null, vercelMisconfigured: pointer.ok ? null : true };
+  }
 
   if (!row.vercelDomainRegistered || !isVercelConfigured()) {
     return { httpsReachable, vercelVerified: null, vercelMisconfigured: null };

@@ -1,18 +1,49 @@
-import { describe, it } from "node:test";
+import { describe, it, beforeEach, afterEach } from "node:test";
 import assert from "node:assert/strict";
-import { isolatedHostingDnsHint, isolatedLanderCnameTarget } from "./isolatedLanderEdge";
+import {
+  isolatedHostingDnsHint,
+  isolatedLanderCnameTarget,
+  ISOLATED_LANDER_DEAD_RAILWAY_HOST,
+  ISOLATED_LANDER_RAILWAY_HOST,
+} from "./isolatedLanderEdge";
+
+const saved = {
+  cname: process.env.ISOLATED_LANDER_CNAME,
+  pub: process.env.RAILWAY_PUBLIC_DOMAIN,
+  stat: process.env.RAILWAY_STATIC_URL,
+};
 
 describe("isolatedLanderEdge", () => {
-  it("apex .online usa @ e alvo Cloudflare (não Vercel)", () => {
+  beforeEach(() => {
+    delete process.env.ISOLATED_LANDER_CNAME;
+    delete process.env.RAILWAY_PUBLIC_DOMAIN;
+    delete process.env.RAILWAY_STATIC_URL;
+  });
+  afterEach(() => {
+    if (saved.cname === undefined) delete process.env.ISOLATED_LANDER_CNAME;
+    else process.env.ISOLATED_LANDER_CNAME = saved.cname;
+    if (saved.pub === undefined) delete process.env.RAILWAY_PUBLIC_DOMAIN;
+    else process.env.RAILWAY_PUBLIC_DOMAIN = saved.pub;
+    if (saved.stat === undefined) delete process.env.RAILWAY_STATIC_URL;
+    else process.env.RAILWAY_STATIC_URL = saved.stat;
+  });
+
+  it("apex .online usa @ e alvo Railway actual (não Vercel)", () => {
     const h = isolatedHostingDnsHint("siteopenlist.online");
     assert.equal(h.host, "@");
     assert.equal(h.target, isolatedLanderCnameTarget());
     assert.ok(!h.target.includes("vercel"));
+    assert.notEqual(h.target, ISOLATED_LANDER_DEAD_RAILWAY_HOST);
     assert.match(h.note, /não use|Não use/i);
   });
 
   it("apex com.br e subdomínio resolvem host relativo correcto", () => {
     assert.equal(isolatedHostingDnsHint("loja.com.br").host, "@");
     assert.equal(isolatedHostingDnsHint("lp.loja.com.br").host, "lp");
+  });
+
+  it("ignora o hostname Railway antigo morto", () => {
+    process.env.ISOLATED_LANDER_CNAME = ISOLATED_LANDER_DEAD_RAILWAY_HOST;
+    assert.equal(isolatedLanderCnameTarget(), ISOLATED_LANDER_RAILWAY_HOST);
   });
 });

@@ -78,12 +78,41 @@ export function hashIsolatedHtml(html: string): string {
   return createHash("sha256").update(html).digest("hex");
 }
 
+/**
+ * Snapshots isolados são HTML estático (sem JS). A query da chegada Ads
+ * (gclid/wbraid/gbraid/gad_source/UTMs) tem de ir no CTA `/track/r/` e no pixel.
+ */
+export function applyIsolatedLandingAttribution(html: string, attributionQuery?: string | null): string {
+  const params = new URLSearchParams((attributionQuery || "").replace(/^\?/, "").trim());
+  if ([...params.keys()].length === 0) return html;
+  return html.replace(/\b(href|src)="([^"]+)"/gi, (full, attr: string, rawUrl: string) => {
+    const decoded = rawUrl.replace(/&amp;/g, "&");
+    if (!/\/track\/(?:r|pixel)\//i.test(decoded)) return full;
+    try {
+      const absolute = /^https?:\/\//i.test(decoded);
+      const parsed = new URL(absolute ? decoded : `https://clickora.invalid${decoded.startsWith("/") ? decoded : `/${decoded}`}`);
+      let changed = false;
+      for (const [k, v] of params) {
+        if (parsed.searchParams.has(k)) continue;
+        parsed.searchParams.set(k, v);
+        changed = true;
+      }
+      if (!changed) return full;
+      const next = absolute ? parsed.toString() : `${parsed.pathname}${parsed.search}`;
+      return `${attr}="${next.replace(/&/g, "&amp;")}"`;
+    } catch {
+      return full;
+    }
+  });
+}
+
 export function buildEssentialsIsolatedHtml(input: {
   title: string;
   content: unknown;
   trackHref: string;
   lang?: string | null;
   impressionPixelUrl?: string | null;
+  landingAttributionQuery?: string | null;
 }): string {
   const content = asRecord(input.content);
   const { headline, intro, cta } = articleBits(content, input.title);
@@ -92,7 +121,7 @@ export function buildEssentialsIsolatedHtml(input: {
   const pixel = input.impressionPixelUrl
     ? `<img src="${escapeHtml(input.impressionPixelUrl)}" width="1" height="1" alt="" style="position:absolute;width:1px;height:1px;opacity:0" />`
     : "";
-  return `<!doctype html>
+  const html = `<!doctype html>
 <html lang="${escapeHtml(lang)}">
 <head>
 <meta charset="utf-8"/>
@@ -118,6 +147,7 @@ ${img ? `<img class="hero" src="${escapeHtml(img)}" alt=""/>` : ""}
 ${pixel}
 </body>
 </html>`;
+  return applyIsolatedLandingAttribution(html, input.landingAttributionQuery);
 }
 
 export function buildIsolatedLanderHtml(input: PresellLiteHtmlInput & { trackHref: string }): {
@@ -126,7 +156,12 @@ export function buildIsolatedLanderHtml(input: PresellLiteHtmlInput & { trackHre
 } {
   if (isPresellLiteHtmlEligible(input.type)) {
     const lite = buildPresellLiteHtml(input);
-    if (lite.ok) return { html: lite.html, source: "lite" };
+    if (lite.ok) {
+      return {
+        html: applyIsolatedLandingAttribution(lite.html, input.landingAttributionQuery),
+        source: "lite",
+      };
+    }
   }
   return {
     html: buildEssentialsIsolatedHtml({
@@ -135,6 +170,7 @@ export function buildIsolatedLanderHtml(input: PresellLiteHtmlInput & { trackHre
       trackHref: input.trackHref,
       lang: input.language,
       impressionPixelUrl: input.impressionPixelUrl,
+      landingAttributionQuery: input.landingAttributionQuery,
     }),
     source: "essentials",
   };

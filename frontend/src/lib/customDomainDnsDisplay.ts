@@ -137,7 +137,7 @@ export function resolvePendingDnsForDisplay(d: CustomDomainDto): CustomDomainPen
     const edge =
       (api && api.mode === "isolated_cf" && api.cname?.target) ||
       d.hosting_dns_hint?.target ||
-      "clickora-production.up.railway.app";
+      "clickora-production-f24a0a3c.up.railway.app";
     const own = ownershipTxt(d.hostname, token);
     const cname =
       (api && api.mode === "isolated_cf" && api.cname?.host && api.cname?.target
@@ -183,8 +183,8 @@ export function resolveHostingDnsHint(d: CustomDomainDto): { host: string; targe
     return (
       d.hosting_dns_hint ?? {
         host: dnsRecordNameForHostname(d.hostname),
-        target: "clickora-production.up.railway.app",
-        note: "Hosting isolado: CNAME para clickora-production.up.railway.app (Custom Domain no Railway).",
+        target: "clickora-production-f24a0a3c.up.railway.app",
+        note: "Hosting isolado: CNAME para clickora-production-f24a0a3c.up.railway.app (Custom Domain no Railway).",
       }
     );
   }

@@ -1,7 +1,7 @@
 /**
  * Selos «E2E Production Verified» — SuperPresell ponta a ponta (só API, sem Prisma).
  *
- *   E2E_API_BASE=https://clickora-production.up.railway.app/api \
+ *   E2E_API_BASE=https://clickora-production-f24a0a3c.up.railway.app/api \
  *   npx tsx scripts/e2e-superpresell-production-verified.ts
  *
  * Regista utilizadores efémeros via /auth/register, corre a cadeia, apaga páginas/rotador.
@@ -14,7 +14,7 @@ import { setTimeout as sleep } from "node:timers/promises";
 
 /** Password descartável por execução (a conta de teste é criada neste mesmo run). */
 const E2E_LOCAL_PASSWORD = randomBytes(12).toString("base64url");
-const BASE = (process.env.E2E_API_BASE || "https://clickora-production.up.railway.app/api").replace(
+const BASE = (process.env.E2E_API_BASE || "https://clickora-production-f24a0a3c.up.railway.app/api").replace(
   /\/$/,
   "",
 );

@@ -48,6 +48,8 @@ export function nodeImportRequest(args: {
   addresses: string[];
   signal: AbortSignal;
   maxBytes: number;
+  /** Importações recusam páginas grandes; sondas de saúde truncam e classificam o status. */
+  overflow?: "reject" | "truncate";
 }): Promise<ImportExchange> {
   const address = args.addresses[0];
   if (!address || isBlockedIpAddress(address)) {
@@ -104,27 +106,52 @@ export function nodeImportRequest(args: {
           resolve({ status, headers: res.headers, remoteAddress, body: Buffer.alloc(0) });
           return;
         }
+        const truncate = args.overflow === "truncate";
         const declared = Number(headerValue(res.headers, "content-length"));
-        if (Number.isFinite(declared) && declared > args.maxBytes) {
+        if (!truncate && Number.isFinite(declared) && declared > args.maxBytes) {
           res.destroy();
           reject(new PresellImportBlockedError("A página excede o tamanho máximo permitido na importação."));
           return;
         }
         const chunks: Buffer[] = [];
         let total = 0;
+        let settled = false;
+        const finish = () => {
+          if (settled) return;
+          settled = true;
+          resolve({ status, headers: res.headers, remoteAddress, body: Buffer.concat(chunks) });
+        };
         res.on("data", (chunk: Buffer) => {
+          if (settled) return;
+          if (truncate) {
+            if (total >= args.maxBytes) return;
+            const room = args.maxBytes - total;
+            const slice = chunk.length > room ? chunk.subarray(0, room) : chunk;
+            chunks.push(slice);
+            total += slice.length;
+            if (total >= args.maxBytes) {
+              res.destroy();
+              finish();
+            }
+            return;
+          }
           total += chunk.length;
           if (total > args.maxBytes) {
             res.destroy();
-            reject(new PresellImportBlockedError("A página excede o tamanho máximo permitido na importação."));
+            if (!settled) {
+              settled = true;
+              reject(new PresellImportBlockedError("A página excede o tamanho máximo permitido na importação."));
+            }
             return;
           }
           chunks.push(chunk);
         });
-        res.on("end", () => {
-          resolve({ status, headers: res.headers, remoteAddress, body: Buffer.concat(chunks) });
+        res.on("end", finish);
+        res.on("error", (err) => {
+          if (settled) return;
+          settled = true;
+          reject(err);
         });
-        res.on("error", reject);
       },
     );
     req.on("error", reject);

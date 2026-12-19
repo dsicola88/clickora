@@ -8,7 +8,7 @@
  */
 import assert from "node:assert/strict";
 
-const BASE = (process.env.E2E_API_BASE || "https://clickora-production.up.railway.app/api").replace(/\/$/, "");
+const BASE = (process.env.E2E_API_BASE || "https://clickora-production-f24a0a3c.up.railway.app/api").replace(/\/$/, "");
 const EMAIL = (process.env.E2E_EMAIL || "").trim();
 const PASS = (process.env.E2E_PASSWORD || "").trim();
 const DOMAIN = (process.env.E2E_CUSTOM_DOMAIN || "").trim().toLowerCase();
