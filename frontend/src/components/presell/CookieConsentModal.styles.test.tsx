@@ -126,4 +126,13 @@ describe("CookieConsentModal — predefinições", () => {
     expect(document.body.style.paddingBottom).toBe("");
     rect.mockRestore();
   });
+
+  it("cartão central vira painel inferior em ecrã estreito", () => {
+    render(<CookieConsentModal language="en" policyUrl="" accepted={false} styleId="floatingCard" />);
+    const sheet = screen.getByTestId("presell-cookie-sheet");
+    const card = screen.getByTestId("presell-cookie-card");
+    expect(sheet.className).toContain("inset-x-0");
+    expect(card.className).toContain("rounded-t-2xl");
+    expect(card.className).toContain("sm:rounded-2xl");
+  });
 });

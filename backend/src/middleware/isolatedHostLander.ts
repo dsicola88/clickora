@@ -48,7 +48,7 @@ export async function isolatedHostLanderMiddleware(
 
   try {
     const attributionQuery = liteTrackClickParams(req).toString();
-    const result = await serveIsolatedLanderHtml(host, path, attributionQuery);
+    const result = await serveIsolatedLanderHtml(host, req.originalUrl || path, attributionQuery);
     if (!result.ok) {
       if (result.status === 404) {
         const isolated = await findVerifiedIsolatedHost(host);

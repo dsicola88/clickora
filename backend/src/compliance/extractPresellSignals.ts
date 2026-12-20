@@ -149,7 +149,12 @@ export function extractPresellSignals(input: ExtractPresellInput): PresellCompli
   const productName =
     asString(content.product_name || content.productName || content.title || input.title).trim() ||
     input.title.trim();
-  const builder = collectBuilderDocument(content.pageDocument || content.page_document);
+  const builder = collectBuilderDocument(
+    content.pageDocument ||
+      content.page_document ||
+      content.editorWorkingDocument ||
+      content.editor_working_document,
+  );
   const salesText = [asString(content.sales_text || content.salesText || content.body || "").trim(), builder.text]
     .filter(Boolean)
     .join("\n")

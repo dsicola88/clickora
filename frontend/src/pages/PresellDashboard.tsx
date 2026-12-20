@@ -925,7 +925,8 @@ export default function PresellDashboard() {
         if (essentialsOnly) {
           delete content.importMirrorSrcDoc;
           delete content.import_mirror_src_doc;
-          delete content.pageDocument;
+          // O documento do editor continua a contar para a conformidade e para o builder.
+          // Apagá-lo ao gravar estilo de cookies/página pausava a Final URL.
         } else if (mirrorToSave.length > 0) {
           content.importMirrorSrcDoc = mirrorToSave;
         } else if (prevMirror) {
@@ -1995,7 +1996,6 @@ export default function PresellDashboard() {
                       };
                       delete nextContent.importMirrorSrcDoc;
                       delete nextContent.import_mirror_src_doc;
-                      delete nextContent.pageDocument;
                       const lang = presellLanguageFromImport(
                         normalizePresellLocale(formData.language),
                         data.detected_language,

@@ -607,4 +607,46 @@ describe("presell compliance engine", () => {
     });
     assert.equal(result("CT-003", claimed).status, "FAIL");
   });
+
+  it("conta o documento de trabalho do editor quando o pageDocument publicado falta", () => {
+    const signals = extractPresellSignals({
+      title: "DentaVive",
+      type: "cookies",
+      language: "en",
+      content: {
+        productName: "DentaVive",
+        salesText:
+          "Eliminates chronic bad breath\n\n• Prevents expensive dental work\n• Reverses gum disease naturally\n• Rebuilds protective oral ecosystem\n• Bleeding gums every time you brush",
+        subtitle: "Product details, images and key information.",
+        productImages: ["https://denta-vive.com/images/mob-bnr-img.webp"],
+        affiliateLink: "https://mwzenith.com/11806/19298/15/",
+        importPresentation: "essentials",
+        editorWorkingDocument: {
+          sections: [
+            {
+              columns: [
+                {
+                  widgets: [
+                    { type: "heading", content: { text: "DentaVive" } },
+                    {
+                      type: "text",
+                      content: {
+                        html: "<p>Product details, images and key information.</p><p>Eliminates chronic bad breath</p><p>Check current price and availability at checkout.</p>",
+                      },
+                    },
+                    { type: "button", content: { text: "Add To Cart" } },
+                  ],
+                },
+              ],
+            },
+          ],
+        },
+      },
+    });
+    assert.equal(isThinBridgePage(signals), false);
+    const ev = evaluateCompliance({ signals, destination: destOk() });
+    assert.equal(result("OC-001", ev).status, "PASS");
+    assert.notEqual(result("OC-002", ev).status, "FAIL");
+    assert.notEqual(ev.gate, "blocked");
+  });
 });

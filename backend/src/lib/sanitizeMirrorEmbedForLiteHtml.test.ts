@@ -101,4 +101,19 @@ describe("sanitizeMirrorEmbedForLiteHtml", () => {
     assert.match(out, /href="https:\/\/vendor\.example\/privacy"/);
     assert.doesNotMatch(out, /href="#"/);
   });
+
+  it("não manda a política de cookies da lander para o domínio do vendedor", () => {
+    const raw = `<!DOCTYPE html><html><body>
+      <div id="ck-banner"><a href="/aviso-cookies">Cookie Policy</a></div>
+      <a href="/common/privacy.html">Privacy</a>
+      <a href="https://denta-vive.com/aviso-cookies" target="_blank" rel="noopener noreferrer">Cookie Policy</a>
+    </body></html>`;
+    const out = repairIsolatedPublishedHtml(raw, {
+      trackHref: "https://getvitalitydigest.online/api/track/r/11111111-1111-4111-8111-111111111111",
+      sourceUrl: "https://denta-vive.com/ecom246",
+    });
+    assert.match(out, /href="\/aviso-cookies"/);
+    assert.doesNotMatch(out, /denta-vive\.com\/aviso-cookies/);
+    assert.match(out, /href="https:\/\/denta-vive\.com\/common\/privacy\.html"/);
+  });
 });

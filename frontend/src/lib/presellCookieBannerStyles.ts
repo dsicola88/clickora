@@ -231,6 +231,7 @@ export function buildExportCookieStyleCss(styleId: unknown): string {
     parts.push(
       `${s}{display:flex;justify-content:center;padding:.75rem;}`,
       `${s} .pe-cookie-card{display:block;max-width:32rem;border:1px solid ${t.surfaceBorder};border-radius:1rem;padding:1rem 1.25rem;}`,
+      `@media(max-width:639px){${s}{padding:0;}${s} .pe-cookie-card{max-width:none;border-radius:1rem 1rem 0 0;border-bottom:0;padding:1rem 1.25rem max(1rem,env(safe-area-inset-bottom));}}`,
     );
   }
   return parts.join("\n");

@@ -126,6 +126,26 @@ function repairDeadLiteOfferCtas(root: HTMLElement, trackHref: string): void {
   });
 }
 
+/** Avisos legais da Clickora ficam no host da lander — nunca no domínio do vendedor. */
+const PLATFORM_LEGAL_PATHS = new Set(["/aviso-cookies", "/privacidade", "/termos", "/aviso-medico"]);
+
+function platformLegalPath(href: string): string | null {
+  const raw = href.trim();
+  if (!raw || raw.startsWith("//") || raw.startsWith("#") || /^(mailto|tel|javascript):/i.test(raw)) return null;
+  try {
+    const parsed = raw.startsWith("/")
+      ? new URL(raw, "https://clickora.invalid")
+      : /^https?:\/\//i.test(raw)
+        ? new URL(raw)
+        : null;
+    if (!parsed) return null;
+    const path = (parsed.pathname.replace(/\/+$/, "") || "/").toLowerCase();
+    return PLATFORM_LEGAL_PATHS.has(path) ? `${path}${parsed.search}` : null;
+  } catch {
+    return null;
+  }
+}
+
 /** Relativos da sales page (`/common/terms.html`) 404 no host isolado. */
 function absolutizeLiteVendorHrefs(root: HTMLElement, sourceUrl: string): void {
   let base: URL;
@@ -137,8 +157,22 @@ function absolutizeLiteVendorHrefs(root: HTMLElement, sourceUrl: string): void {
   root.querySelectorAll("a[href]").forEach((node) => {
     const el = node as HTMLElement;
     const href = (el.getAttribute("href") || "").trim();
-    if (!href.startsWith("/") || href.startsWith("//")) return;
     if (/\/track\/(?:r|pixel)\//i.test(href)) return;
+    const legal = platformLegalPath(href);
+    if (legal) {
+      // Relativo fica no host da lander. Absoluto só volta se o repair o tiver colado no vendedor.
+      if (href.startsWith("/")) return;
+      try {
+        if (new URL(href).origin === base.origin) {
+          el.setAttribute("href", legal);
+          if (el.getAttribute("target") === "_blank") el.removeAttribute("target");
+        }
+      } catch {
+        /* keep original */
+      }
+      return;
+    }
+    if (!href.startsWith("/") || href.startsWith("//")) return;
     try {
       el.setAttribute("href", new URL(href, base).href);
       if (!el.getAttribute("target")) el.setAttribute("target", "_blank");

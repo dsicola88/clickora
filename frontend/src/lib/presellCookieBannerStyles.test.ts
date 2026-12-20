@@ -121,6 +121,8 @@ describe("presellCookieBannerStyles", () => {
     expect(buildExportCookieStyleCss("classicBar")).not.toContain("backdrop-filter");
     expect(buildExportCookieStyleCss("cornerCard")).toContain("right:1rem");
     expect(buildExportCookieStyleCss("floatingCard")).toContain("justify-content:center");
+    expect(buildExportCookieStyleCss("floatingCard")).toContain("max-width:639px");
+    expect(buildExportCookieStyleCss("cornerCard")).toContain("max-width:639px");
   });
 
   it("reserva de espaço: barra sempre; canto só em ecrã estreito; cartão central com folga", () => {

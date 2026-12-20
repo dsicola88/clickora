@@ -5,6 +5,11 @@ import {
   buildEssentialsIsolatedHtml,
   buildIsolatedLanderHtml,
   hashIsolatedHtml,
+  upgradeIsolatedCookieBannerSpace,
+  applyIsolatedCookiePolicyLink,
+  isolatedCookiePolicyHref,
+  isolatedLegalKind,
+  buildIsolatedLegalHtml,
 } from "./isolatedLanderHtml";
 
 describe("isolatedLanderHtml", () => {
@@ -101,6 +106,57 @@ describe("isolatedLanderHtml", () => {
     assert.ok(bannerAt > mainClose, "banner deve ficar depois do conteúdo principal");
     assert.ok(bannerAt < outerBodyClose, "banner deve ficar no documento exterior");
     assert.match(html, /class="mirror fold"/);
+    assert.match(html, /padding-bottom:12rem!important/);
+    assert.match(html, /\.fold-cta\{bottom:12rem!important\}/);
+    assert.match(html, /padding-bottom:16rem!important/);
+    assert.match(html, /#ck-banner\[data-cookie-style="cornerCard"\]/);
+    assert.match(html, /#ck-banner\[data-cookie-style="floatingCard"\]/);
+    assert.match(html, /ck-banner-space/);
+    assert.match(html, /href="\/aviso-cookies\?lang=en"/);
+    assert.doesNotMatch(html, /denta-vive\.com\/aviso-cookies/);
+  });
+
+  it("snapshot antigo recupera o espaço do banner por cima do CSS do espelho", () => {
+    const stale = `<!DOCTYPE html><html><head><style id="ck-banner-space">body{padding-bottom:11rem}</style></head><body>
+<div class="fold-cta"><a class="cta" href="/api/track/r/x">Add To Cart</a></div>
+<div id="ck-banner"></div>
+<script>if (b) b.remove();</script>
+</body></html>`;
+    const out = upgradeIsolatedCookieBannerSpace(stale);
+    assert.match(out, /padding-bottom:12rem!important/);
+    assert.match(out, /\.fold-cta\{bottom:12rem!important\}/);
+    assert.match(out, /getElementById\("ck-banner-space"\)/);
+    assert.doesNotMatch(out, /body\{padding-bottom:11rem\}<\/style>/);
+  });
+
+  it("política de cookies fica na lander e respeita URL dedicada", () => {
+    assert.equal(isolatedCookiePolicyHref({}, "pt"), "/aviso-cookies?lang=pt");
+    assert.equal(isolatedCookiePolicyHref({ cookiePolicyUrl: "/privacidade" }, "en"), "/aviso-cookies?lang=en");
+    assert.equal(
+      isolatedCookiePolicyHref({ cookiePolicyUrl: "https://www.dclickora.com/privacy" }, "en"),
+      "/aviso-cookies?lang=en",
+    );
+    assert.equal(
+      isolatedCookiePolicyHref({ cookiePolicyUrl: "https://producer.example/cookie-policy" }, "en"),
+      "https://producer.example/cookie-policy",
+    );
+    const stale = `<div id="ck-banner"><p>Cookies <a href="https://denta-vive.com/aviso-cookies" style="color:#1d4ed8" target="_blank" rel="noopener noreferrer">Cookie Policy</a></p><div><a id="ck-accept" href="/api/track/r/x">Accept</a></div></div>`;
+    const local = applyIsolatedCookiePolicyLink(stale, {}, "en");
+    assert.match(local, /href="\/aviso-cookies\?lang=en"/);
+    assert.doesNotMatch(local, /denta-vive\.com\/aviso-cookies/);
+    assert.match(local, /id="ck-accept"/);
+    const custom = applyIsolatedCookiePolicyLink(stale, { cookiePolicyUrl: "https://producer.example/cookie-policy" }, "en");
+    assert.match(custom, /href="https:\/\/producer\.example\/cookie-policy"/);
+    assert.match(custom, /target="_blank"/);
+  });
+
+  it("aviso legal isolado usa o idioma do visitante e cobre o aviso médico", () => {
+    assert.equal(isolatedLegalKind("/aviso-cookies?lang=pt"), "cookies");
+    assert.equal(isolatedLegalKind("/aviso-medico"), "medical");
+    const html = buildIsolatedLegalHtml("cookies", "pt");
+    assert.match(html, /<html lang="pt">/);
+    assert.match(html, /Aviso de cookies/);
+    assert.match(buildIsolatedLegalHtml("medical", "en"), /Medical disclaimer/);
   });
 
   it("modelo foldHero corta o espelho mesmo sem importPresentation firstFold", () => {

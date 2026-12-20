@@ -106,7 +106,7 @@ for (const vpName of Object.keys(VIEWPORTS) as (keyof typeof VIEWPORTS)[]) {
         expect(box.x + box.width).toBeLessThanOrEqual(vp.width + 1);
         const layout = LAYOUT[style];
         if (layout === "bar" || vpName === "mobile") {
-          if (layout !== "floating") expect(box.width).toBeGreaterThanOrEqual(vp.width - 2);
+          expect(box.width).toBeGreaterThanOrEqual(vp.width - 2);
         }
         if (layout === "corner" && vpName === "desktop") {
           expect(box.width).toBeLessThanOrEqual(400);

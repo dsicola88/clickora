@@ -62,6 +62,7 @@ test.describe("wizard options on isolated Final URL", () => {
     await expect(banner).toHaveAttribute("data-cookie-style", "classicBar");
     await expect(banner).toHaveAttribute("data-cookie-redirect", "0");
     await expect(page.locator('img[src*="/track/pixel/"]')).toHaveCount(1);
+    await expect(page.locator('#ck-banner a[data-ck-policy="1"]')).toHaveAttribute("href", "/aviso-cookies?lang=en");
     await page.locator("#ck-accept").click();
     await expect(banner).toHaveCount(0);
     expect(page.url()).not.toMatch(/\/track\/r\//);
@@ -80,6 +81,11 @@ test.describe("wizard options on isolated Final URL", () => {
       );
       const banner = page.locator("#ck-banner");
       await expect(banner).toHaveAttribute("data-cookie-style", style);
+      if (style === "cornerCard" || style === "floatingCard") {
+        await page.setViewportSize({ width: 390, height: 844 });
+        const box = await banner.boundingBox();
+        expect(box?.width ?? 0).toBeGreaterThan(360);
+      }
       await page.locator("#ck-close").click();
       await expect(banner).toHaveCount(0);
       expect(page.url()).not.toMatch(/\/track\/r\//);

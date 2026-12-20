@@ -20,9 +20,12 @@ export const isolatedLanderController = {
       (typeof req.query.path === "string" && req.query.path) ||
       (typeof req.query.pathname === "string" && req.query.pathname) ||
       "/";
+    const lang = typeof req.query.lang === "string" ? req.query.lang.trim().slice(0, 16) : "";
+    const servePath =
+      lang && !/[?&]lang=/.test(path) ? `${path}${path.includes("?") ? "&" : "?"}lang=${encodeURIComponent(lang)}` : path;
 
     const attributionQuery = liteTrackClickParams(req).toString();
-    const result = await serveIsolatedLanderHtml(host, path, attributionQuery);
+    const result = await serveIsolatedLanderHtml(host, servePath, attributionQuery);
     if (!result.ok) {
       return res.status(result.status).type("text/plain").send(result.error);
     }

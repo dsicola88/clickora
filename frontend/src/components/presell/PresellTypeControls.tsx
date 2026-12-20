@@ -108,8 +108,8 @@ const COOKIE_LAYOUT_CLASSES: Record<
   },
   floating: {
     wrapper:
-      "pointer-events-none fixed inset-x-0 bottom-0 z-[520] flex justify-center p-3 pb-[max(0.75rem,env(safe-area-inset-bottom))]",
-    card: "pointer-events-auto relative z-10 w-full max-w-lg rounded-2xl border px-4 py-3.5 sm:px-5",
+      "pointer-events-none fixed inset-x-0 bottom-0 z-[520] flex justify-center sm:p-3 sm:pb-[max(0.75rem,env(safe-area-inset-bottom))]",
+    card: "pointer-events-auto relative z-10 w-full max-w-lg rounded-t-2xl border border-b-0 px-4 pt-4 pb-[max(1rem,env(safe-area-inset-bottom))] sm:rounded-2xl sm:border-b sm:px-5 sm:py-3.5",
     inner: "flex w-full flex-col gap-3",
     actions: "flex flex-col-reverse gap-2 sm:flex-row",
   },

@@ -7,7 +7,9 @@ import {
   buildIsolatedHostFallbackHtml,
   buildIsolatedLegalHtml,
   hashIsolatedHtml,
+  applyIsolatedCookiePolicyLink,
   isolatedLegalKind,
+  upgradeIsolatedCookieBannerSpace,
 } from "./isolatedLanderHtml";
 import { repairIsolatedPublishedHtml } from "./sanitizeMirrorEmbedForLiteHtml";
 import { isWeakPresellHeroUrl } from "./presellHeroImage";
@@ -221,7 +223,8 @@ export async function serveIsolatedLanderHtml(
   if (legal) {
     const domain = await findVerifiedIsolatedHost(host);
     if (!domain) return { ok: false, status: 404, error: "lander não encontrada" };
-    return { ok: true, html: buildIsolatedLegalHtml(legal), source: "legal" };
+    const lang = new URLSearchParams(pathname.includes("?") ? pathname.slice(pathname.indexOf("?") + 1) : "").get("lang");
+    return { ok: true, html: buildIsolatedLegalHtml(legal, lang), source: "legal" };
   }
   const lookup = isolatedLanderLookupFromPathname(pathname);
   const resolved = await resolvePublishedPresellForHost(host, lookup);
@@ -319,10 +322,16 @@ export async function serveIsolatedLanderHtml(
       continue;
     }
     const sourceUrl = String(content.sourceUrl ?? content.source_url ?? content.product_url ?? "").trim();
-    const repaired = repairIsolatedPublishedHtml(fromSnap, {
-      trackHref: `${buildTrackHref(host, resolved.page.id)}`,
-      sourceUrl: sourceUrl || undefined,
-    });
+    const repaired = applyIsolatedCookiePolicyLink(
+      upgradeIsolatedCookieBannerSpace(
+        repairIsolatedPublishedHtml(fromSnap, {
+          trackHref: `${buildTrackHref(host, resolved.page.id)}`,
+          sourceUrl: sourceUrl || undefined,
+        }),
+      ),
+      settings,
+      resolved.page.language,
+    );
     return {
       ok: true,
       html: applyIsolatedLandingAttribution(repaired, attributionQuery),
@@ -347,7 +356,11 @@ export async function serveIsolatedLanderHtml(
     impressionPixelUrl: impressionPixel(host, resolved.page.id),
     landingAttributionQuery: attributionQuery,
   });
-  return { ok: true, html: built.html, source: built.source };
+  return {
+    ok: true,
+    html: applyIsolatedCookiePolicyLink(built.html, resolved.page.settings, resolved.page.language),
+    source: built.source,
+  };
 }
 
 export async function upsertIsolatedLanderSnapshot(args: {

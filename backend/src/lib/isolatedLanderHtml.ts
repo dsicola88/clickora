@@ -97,6 +97,67 @@ function insertBeforeLast(html: string, needle: RegExp, snippet: string): string
   return `${html.slice(0, last)}${snippet}${html.slice(last)}`;
 }
 
+const COOKIE_BANNER_SPACE =
+  `<style id="ck-banner-space">body{padding-bottom:12rem!important}.fold-cta{bottom:12rem!important}@media (max-width:640px){body{padding-bottom:16rem!important}.fold-cta{bottom:16rem!important}#ck-banner[data-cookie-style="cornerCard"],#ck-banner[data-cookie-style="floatingCard"]{left:0!important;right:0!important;bottom:0!important;width:auto!important;max-width:none!important;transform:none!important;border-radius:16px 16px 0 0!important}}</style>`;
+
+function cookieNoticePath(lang?: string | null): string {
+  const loc = (lang || "").trim();
+  return loc ? `/aviso-cookies?lang=${encodeURIComponent(loc)}` : "/aviso-cookies";
+}
+
+function isClickoraAccountHost(hostname: string): boolean {
+  const host = hostname.replace(/^www\./i, "").toLowerCase();
+  return host === "dclickora.com" || host === "clickora.com";
+}
+
+/** Mesma regra da página pública: URL externa dedicada, senão o aviso da própria lander. */
+export function isolatedCookiePolicyHref(settings: unknown, lang?: string | null): string {
+  const fallback = cookieNoticePath(lang);
+  const rec = asRecord(settings);
+  const raw = str(rec.cookiePolicyUrl ?? rec.cookie_policy_url, 2000);
+  if (!raw || raw === "/privacidade" || raw === "/privacy" || raw === "/privacy-policy") return fallback;
+  if (raw === "/aviso-cookies" || raw.startsWith("/aviso-cookies?")) {
+    return raw.includes("lang=") || !lang ? raw : `${raw}${raw.includes("?") ? "&" : "?"}lang=${encodeURIComponent(lang)}`;
+  }
+  try {
+    const url = new URL(raw);
+    if (url.protocol !== "http:" && url.protocol !== "https:") return fallback;
+    const path = url.pathname.replace(/\/+$/, "") || "/";
+    if (isClickoraAccountHost(url.hostname) || path === "/privacidade") return fallback;
+    return url.toString();
+  } catch {
+    return fallback;
+  }
+}
+
+function cookiePolicyAnchor(href: string, color: string, label: string): string {
+  const external = /^https?:\/\//i.test(href);
+  const extra = external ? ` target="_blank" rel="noopener noreferrer"` : "";
+  return `<a href="${escapeHtml(href)}" data-ck-policy="1" style="color:${color}"${extra}>${escapeHtml(label)}</a>`;
+}
+
+function rewriteCookiePolicyAnchor(anchorAttrs: string, label: string, href: string): string {
+  const style = /style="([^"]*)"/i.exec(anchorAttrs)?.[1] || "";
+  const extra = /^https?:\/\//i.test(href) ? ` target="_blank" rel="noopener noreferrer"` : "";
+  return `<a href="${escapeHtml(href)}" data-ck-policy="1"${style ? ` style="${style}"` : ""}${extra}>${label}</a>`;
+}
+
+/** Snapshots antigos e HTML já publicado passam a usar a política actual da presell. */
+export function applyIsolatedCookiePolicyLink(html: string, settings: unknown, lang?: string | null): string {
+  if (!/id="ck-banner"/i.test(html)) return html;
+  const href = isolatedCookiePolicyHref(settings, lang);
+  if (/data-ck-policy="1"/i.test(html)) {
+    return html.replace(/<a\b([^>]*\bdata-ck-policy="1"[^>]*)>([^<]*)<\/a>/i, (_full, attrs: string, label: string) =>
+      rewriteCookiePolicyAnchor(attrs, label, href),
+    );
+  }
+  return html.replace(/<div id="ck-banner"[\s\S]*?<\/div>\s*<\/div>/i, (banner) =>
+    banner.replace(/<a\b(?![^>]*\bid=["']ck-accept["'])([^>]*)>([^<]*)<\/a>/i, (_full, attrs: string, label: string) =>
+      rewriteCookiePolicyAnchor(attrs, label, href),
+    ),
+  );
+}
+
 function cookieBannerBox(style: ReturnType<typeof isolatedCookieStyle>): string {
   const blur = style.blurPx > 0 ? `backdrop-filter:blur(${style.blurPx}px);-webkit-backdrop-filter:blur(${style.blurPx}px);` : "";
   if (style.layout === "corner") {
@@ -126,7 +187,7 @@ export function injectIsolatedCookieBanner(
   const banner = `
 <div id="ck-banner" role="dialog" aria-labelledby="ck-title" data-cookie-style="${style.id}" data-cookie-redirect="${redirect ? "1" : "0"}" style="${cookieBannerBox(style)}">
   <p id="ck-title" style="margin:0 0 8px;font-weight:700;color:${style.title}">${escapeHtml(copy.title)}</p>
-  <p style="margin:0 0 12px;font-size:14px;line-height:1.45;color:${style.body}">${escapeHtml(copy.body)} <a href="/aviso-cookies" style="color:${style.link}">${escapeHtml(copy.policy)}</a></p>
+  <p style="margin:0 0 12px;font-size:14px;line-height:1.45;color:${style.body}">${escapeHtml(copy.body)} ${cookiePolicyAnchor(isolatedCookiePolicyHref(settings, lang), style.link, copy.policy)}</p>
   <div style="display:flex;gap:8px;flex-wrap:wrap">
     ${accept}
     <button type="button" id="ck-close" style="${btn};background:${style.closeBg};color:${style.closeText}">${escapeHtml(copy.close)}</button>
@@ -134,17 +195,21 @@ export function injectIsolatedCookieBanner(
 </div>
 <script>
 (function(){
+  function dropBanner(){
+    var b=document.getElementById("ck-banner");
+    if (b) b.remove();
+    var s=document.getElementById("ck-banner-space");
+    if (s) s.remove();
+  }
   try {
     if (localStorage.getItem("ck_choice")) {
-      var b=document.getElementById("ck-banner");
-      if (b) b.remove();
+      dropBanner();
       return;
     }
   } catch (e) {}
   function hide(v){
     try { localStorage.setItem("ck_choice", v); } catch (e) {}
-    var b=document.getElementById("ck-banner");
-    if (b) b.remove();
+    dropBanner();
   }
   var a=document.getElementById("ck-accept");
   var c=document.getElementById("ck-close");
@@ -160,9 +225,26 @@ export function injectIsolatedCookieBanner(
 </script>`;
   const padded = insertBeforeLast(html, /<\/body>/i, `${banner}\n`);
   if (/id="ck-banner-space"/i.test(padded)) return padded;
-  const space = `<style id="ck-banner-space">body{padding-bottom:11rem}</style>`;
-  if (/<\/head>/i.test(padded)) return padded.replace(/<\/head>/i, `${space}\n</head>`);
-  return `${space}${padded}`;
+  if (/<\/head>/i.test(padded)) return padded.replace(/<\/head>/i, `${COOKIE_BANNER_SPACE}\n</head>`);
+  return `${COOKIE_BANNER_SPACE}${padded}`;
+}
+
+/** Snapshots antigos: o CSS do espelho zerava o espaço do banner e tapava o CTA da dobra. */
+export function upgradeIsolatedCookieBannerSpace(html: string): string {
+  if (!/id="ck-banner"/i.test(html)) return html;
+  let out = html;
+  if (/id="ck-banner-space"/i.test(out)) {
+    out = out.replace(/<style id="ck-banner-space">[\s\S]*?<\/style>/i, COOKIE_BANNER_SPACE);
+  } else if (/<\/head>/i.test(out)) {
+    out = out.replace(/<\/head>/i, `${COOKIE_BANNER_SPACE}\n</head>`);
+  }
+  if (!/getElementById\("ck-banner-space"\)/.test(out)) {
+    out = out.replace(
+      /if \(b\) b\.remove\(\);/g,
+      'if (b) b.remove(); var s=document.getElementById("ck-banner-space"); if (s) s.remove();',
+    );
+  }
+  return out;
 }
 
 function gateCopy(type: string, lang: string | null | undefined, minAge: string): { title: string; yes: string; no: string } {
@@ -290,15 +372,19 @@ export function injectIsolatedTypeChrome(
   return out;
 }
 
-export function isolatedLegalKind(pathname: string): "cookies" | "privacy" | "terms" | null {
+export function isolatedLegalKind(pathname: string): "cookies" | "privacy" | "terms" | "medical" | null {
   const p = (pathname.split("?")[0] || "/").replace(/\/+$/, "") || "/";
   if (p === "/aviso-cookies") return "cookies";
   if (p === "/privacidade") return "privacy";
   if (p === "/termos") return "terms";
+  if (p === "/aviso-medico") return "medical";
   return null;
 }
 
-export function buildIsolatedLegalHtml(kind: "cookies" | "privacy" | "terms", lang?: string | null): string {
+export function buildIsolatedLegalHtml(
+  kind: "cookies" | "privacy" | "terms" | "medical",
+  lang?: string | null,
+): string {
   const l = (lang || "en").toLowerCase();
   const pt = l.startsWith("pt");
   const title =
@@ -310,17 +396,25 @@ export function buildIsolatedLegalHtml(kind: "cookies" | "privacy" | "terms", la
         ? pt
           ? "Privacidade"
           : "Privacy"
-        : pt
-          ? "Termos"
-          : "Terms";
+        : kind === "terms"
+          ? pt
+            ? "Termos"
+            : "Terms"
+          : pt
+            ? "Aviso médico"
+            : "Medical disclaimer";
   const body =
     kind === "cookies"
       ? pt
         ? "Esta página pública pode usar armazenamento técnico para lembrar a escolha do aviso de cookies. A medição essencial de visitas e o salto /track/r/ não dependem de Aceitar. Ferramentas opcionais de anúncio, se existirem, só correm depois de Aceitar."
         : "This public page may use technical storage to remember the cookie notice choice. Essential visit measurement and the /track/r/ hop do not depend on Accept. Optional advertising tools, if enabled, run only after Accept."
-      : pt
-        ? "Esta página de oferta é operada pelo anunciante. O site do vendedor tem as suas próprias políticas depois do clique no botão da oferta."
-        : "This offer page is operated by the advertiser. The seller site has its own policies after you click through to the offer.";
+      : kind === "medical"
+        ? pt
+          ? "Esta página não substitui aconselhamento médico. Fale com um profissional de saúde antes de decidir sobre qualquer produto."
+          : "This page does not replace medical advice. Talk to a qualified health professional before deciding on any product."
+        : pt
+          ? "Esta página de oferta é operada pelo anunciante. O site do vendedor tem as suas próprias políticas depois do clique no botão da oferta."
+          : "This offer page is operated by the advertiser. The seller site has its own policies after you click through to the offer.";
   return `<!doctype html>
 <html lang="${escapeHtml((lang || "en").slice(0, 16))}">
 <head>
