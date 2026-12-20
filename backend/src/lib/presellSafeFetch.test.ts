@@ -414,11 +414,12 @@ describe("browser", () => {
   });
 
   it("sonda trunca corpo grande; importação continua a recusar", async () => {
-    const vetted = await vetImportUrl("https://apexnexus.online/");
+    // Página pública estável e maior que o tecto — não depende de um domínio de lander.
+    const vetted = await vetImportUrl("https://www.wikipedia.org/");
     const truncated = await nodeImportRequest({
       url: vetted.url,
       addresses: vetted.addresses,
-      signal: AbortSignal.timeout(8_000),
+      signal: AbortSignal.timeout(12_000),
       maxBytes: 2048,
       overflow: "truncate",
       headers: {
@@ -427,19 +428,18 @@ describe("browser", () => {
         Range: "bytes=0-2047",
       },
     });
-    assert.equal(truncated.status, 404);
+    assert.ok(truncated.status >= 200 && truncated.status < 500);
     assert.ok(truncated.body.length <= 2048);
     await assert.rejects(
       () =>
         nodeImportRequest({
           url: vetted.url,
           addresses: vetted.addresses,
-          signal: AbortSignal.timeout(8_000),
+          signal: AbortSignal.timeout(12_000),
           maxBytes: 2048,
           headers: {
             "User-Agent": "ClickoraRotatorHealth/1.0",
             Accept: "text/html,*/*;q=0.8",
-            Range: "bytes=0-2047",
           },
         }),
       /tamanho máximo/,
