@@ -209,7 +209,7 @@ export const ptBR = {
     },
     "presellPageStyle": {
       "title": "Estilo da página",
-      "hint": "Escolha um look profissional distinto para as campanhas não ficarem todas iguais. Grupos: clareza, editorial, autoridade, 1ª dobra. Não muda o hop nem o HTML da Final URL.",
+      "hint": "Escolha um look profissional distinto para as campanhas não ficarem todas iguais. Grupos: clareza, editorial, autoridade, 1ª dobra. O hop /track/r/ permanece o mesmo; o HTML da Final URL aplica o visual e o corte da 1ª dobra.",
       "recommended": "Default seguro",
       "forMarket": "Para o seu mercado",
       "groupClarity": "Clareza e confiança",

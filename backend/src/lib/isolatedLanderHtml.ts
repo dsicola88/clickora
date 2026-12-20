@@ -10,6 +10,18 @@ import {
   type PresellLiteHtmlInput,
 } from "./presellLiteHtml";
 import { pickPresellHeroImage } from "./presellHeroImage";
+import {
+  ISOLATED_GATE_TYPES,
+  isIsolatedCookieRedirectEnabled,
+  isolatedAffiliateLink,
+  isolatedCookieStyle,
+  isolatedDiscountPercent,
+  isolatedMinAge,
+  isolatedTrackHrefWithDest,
+  resolveIsolatedPageStyle,
+  resolveIsolatedSegmentation,
+  youtubeEmbedSrc,
+} from "./isolatedPresellChrome";
 
 function escapeHtml(s: string): string {
   return s
@@ -75,16 +87,49 @@ function cookieCopy(lang?: string | null): {
   };
 }
 
-export function injectIsolatedCookieBanner(html: string, lang?: string | null): string {
+/** Espelhos embutidos trazem `</body>` próprio — o chrome tem de ir no documento exterior. */
+function insertBeforeLast(html: string, needle: RegExp, snippet: string): string {
+  const re = new RegExp(needle.source, needle.flags.includes("g") ? needle.flags : `${needle.flags}g`);
+  let last = -1;
+  let match: RegExpExecArray | null;
+  while ((match = re.exec(html))) last = match.index;
+  if (last < 0) return `${html}${snippet}`;
+  return `${html.slice(0, last)}${snippet}${html.slice(last)}`;
+}
+
+function cookieBannerBox(style: ReturnType<typeof isolatedCookieStyle>): string {
+  const blur = style.blurPx > 0 ? `backdrop-filter:blur(${style.blurPx}px);-webkit-backdrop-filter:blur(${style.blurPx}px);` : "";
+  if (style.layout === "corner") {
+    return `position:fixed;right:16px;bottom:16px;left:auto;width:min(24rem,calc(100vw - 2rem));z-index:40;background:${style.surface};border:1px solid ${style.border};border-radius:16px;padding:16px 18px;font-family:system-ui,sans-serif;box-shadow:${style.shadow};${blur}`;
+  }
+  if (style.layout === "floating") {
+    return `position:fixed;left:50%;bottom:16px;transform:translateX(-50%);width:min(32rem,calc(100vw - 2rem));z-index:40;background:${style.surface};border:1px solid ${style.border};border-radius:16px;padding:16px 18px;font-family:system-ui,sans-serif;box-shadow:${style.shadow};${blur}`;
+  }
+  return `position:fixed;left:0;right:0;bottom:0;z-index:40;background:${style.surface};border-top:1px solid ${style.border};padding:16px 18px;font-family:system-ui,sans-serif;box-shadow:${style.shadow};${blur}`;
+}
+
+export function injectIsolatedCookieBanner(
+  html: string,
+  lang?: string | null,
+  settings?: unknown,
+  trackHref?: string,
+): string {
   if (/id="ck-banner"/i.test(html)) return html;
   const copy = cookieCopy(lang);
+  const style = isolatedCookieStyle(settings);
+  const redirect = isIsolatedCookieRedirectEnabled(settings) && Boolean(trackHref);
+  const btn =
+    `flex:1;min-width:120px;min-height:44px;padding:10px 14px;border:0;border-radius:8px;font-weight:600;text-align:center;text-decoration:none;display:inline-flex;align-items:center;justify-content:center;box-sizing:border-box`;
+  const accept = redirect
+    ? `<a id="ck-accept" href="${escapeHtml(trackHref || "")}" style="${btn};background:${style.allowBg};color:${style.allowText}">${escapeHtml(copy.accept)}</a>`
+    : `<button type="button" id="ck-accept" style="${btn};background:${style.allowBg};color:${style.allowText}">${escapeHtml(copy.accept)}</button>`;
   const banner = `
-<div id="ck-banner" role="dialog" aria-labelledby="ck-title" style="position:fixed;left:0;right:0;bottom:0;z-index:40;background:#fff;border-top:1px solid #e2e8f0;padding:16px 18px;font-family:system-ui,sans-serif;box-shadow:0 -8px 24px rgba(15,23,42,.08)">
-  <p id="ck-title" style="margin:0 0 8px;font-weight:700;color:#0f172a">${escapeHtml(copy.title)}</p>
-  <p style="margin:0 0 12px;font-size:14px;line-height:1.45;color:#334155">${escapeHtml(copy.body)} <a href="/aviso-cookies">${escapeHtml(copy.policy)}</a></p>
+<div id="ck-banner" role="dialog" aria-labelledby="ck-title" data-cookie-style="${style.id}" data-cookie-redirect="${redirect ? "1" : "0"}" style="${cookieBannerBox(style)}">
+  <p id="ck-title" style="margin:0 0 8px;font-weight:700;color:${style.title}">${escapeHtml(copy.title)}</p>
+  <p style="margin:0 0 12px;font-size:14px;line-height:1.45;color:${style.body}">${escapeHtml(copy.body)} <a href="/aviso-cookies" style="color:${style.link}">${escapeHtml(copy.policy)}</a></p>
   <div style="display:flex;gap:8px;flex-wrap:wrap">
-    <button type="button" id="ck-accept" style="flex:1;min-width:120px;padding:10px 14px;border:0;border-radius:8px;background:#0f766e;color:#fff;font-weight:600">${escapeHtml(copy.accept)}</button>
-    <button type="button" id="ck-close" style="flex:1;min-width:120px;padding:10px 14px;border:1px solid #cbd5e1;border-radius:8px;background:#fff;color:#0f172a;font-weight:600">${escapeHtml(copy.close)}</button>
+    ${accept}
+    <button type="button" id="ck-close" style="${btn};background:${style.closeBg};color:${style.closeText}">${escapeHtml(copy.close)}</button>
   </div>
 </div>
 <script>
@@ -103,12 +148,146 @@ export function injectIsolatedCookieBanner(html: string, lang?: string | null): 
   }
   var a=document.getElementById("ck-accept");
   var c=document.getElementById("ck-close");
-  if (a) a.addEventListener("click", function(){ hide("accept"); });
+  if (a) a.addEventListener("click", function(){
+    if (a.tagName === "A") {
+      try { localStorage.setItem("ck_choice", "accept"); } catch (e) {}
+      return;
+    }
+    hide("accept");
+  });
   if (c) c.addEventListener("click", function(){ hide("close"); });
 })();
 </script>`;
-  if (/<\/body>/i.test(html)) return html.replace(/<\/body>/i, `${banner}\n</body>`);
-  return `${html}${banner}`;
+  const padded = insertBeforeLast(html, /<\/body>/i, `${banner}\n`);
+  if (/id="ck-banner-space"/i.test(padded)) return padded;
+  const space = `<style id="ck-banner-space">body{padding-bottom:11rem}</style>`;
+  if (/<\/head>/i.test(padded)) return padded.replace(/<\/head>/i, `${space}\n</head>`);
+  return `${space}${padded}`;
+}
+
+function gateCopy(type: string, lang: string | null | undefined, minAge: string): { title: string; yes: string; no: string } {
+  const pt = (lang || "en").toLowerCase().startsWith("pt");
+  if (type === "idade" || type === "idade_sexo" || type === "idade_pais") {
+    return pt
+      ? { title: `Confirme que tem ${minAge} anos ou mais para continuar.`, yes: "Sim, continuar", no: "Não" }
+      : { title: `Confirm you are ${minAge} or older to continue.`, yes: "Yes, continue", no: "No" };
+  }
+  if (type === "captcha") {
+    return pt
+      ? { title: "Confirme que é uma pessoa para continuar.", yes: "Continuar", no: "Sair" }
+      : { title: "Confirm you are a person to continue.", yes: "Continue", no: "Leave" };
+  }
+  if (type === "sexo" || type === "sexo_pais" || type === "idade_sexo") {
+    return pt
+      ? { title: "Seleccione o perfil para continuar.", yes: "Homem", no: "Mulher" }
+      : { title: "Select a profile to continue.", yes: "Male", no: "Female" };
+  }
+  if (type === "pais" || type === "idade_pais") {
+    return pt
+      ? { title: "Confirme o país para continuar.", yes: "Continuar", no: "Sair" }
+      : { title: "Confirm your country to continue.", yes: "Continue", no: "Leave" };
+  }
+  return pt
+    ? { title: "Escolha uma opção para continuar para a oferta.", yes: "Continuar", no: "Ver oferta" }
+    : { title: "Choose an option to continue to the offer.", yes: "Continue", no: "See offer" };
+}
+
+export function injectIsolatedTypeChrome(
+  html: string,
+  input: {
+    type: string;
+    language?: string | null;
+    settings?: unknown;
+    trackHref: string;
+    videoUrl?: string | null;
+    affiliateLink?: string | null;
+  },
+): string {
+  const type = (input.type || "").trim().toLowerCase();
+  let out = html;
+  if (!/data-presell-type=/i.test(out)) {
+    out = out.replace(/<html\b/i, `<html data-presell-type="${escapeHtml(type || "review")}"`);
+  } else {
+    out = out.replace(/data-presell-type="[^"]*"/i, `data-presell-type="${escapeHtml(type || "review")}"`);
+  }
+  const pageStyle = resolveIsolatedPageStyle(input.settings);
+  if (!/data-page-style=/i.test(out)) {
+    out = out.replace(/<html\b/i, `<html data-page-style="${escapeHtml(pageStyle.id)}"`);
+  }
+
+  if ((type === "vsl" || type === "vsl_tsl") && !/data-presell-vsl=/i.test(out)) {
+    const embed = youtubeEmbedSrc(input.videoUrl);
+    if (embed) {
+      const block = `<div data-presell-vsl="1" style="max-width:960px;margin:16px auto;padding:0 16px"><iframe src="${escapeHtml(embed)}" title="Video" width="100%" height="420" style="border:0;border-radius:12px;background:#000" allow="accelerometer; clipboard-write; encrypted-media; gyroscope; picture-in-picture" allowfullscreen></iframe></div>`;
+      out = /<main\b[^>]*>/i.test(out) ? out.replace(/<main\b[^>]*>/i, (m) => `${m}\n${block}`) : `${block}${out}`;
+    }
+  }
+
+  if (type === "desconto" && !/data-presell-discount=/i.test(out)) {
+    const pct = isolatedDiscountPercent(input.settings);
+    if (pct != null) {
+      const bar = `<p data-presell-discount="1" style="margin:0;padding:10px 16px;text-align:center;background:#0f172a;color:#fff;font:600 14px system-ui,sans-serif">${escapeHtml(String(pct))}% off</p>`;
+      out = /<body\b[^>]*>/i.test(out) ? out.replace(/<body\b[^>]*>/i, (m) => `${m}\n${bar}`) : `${bar}${out}`;
+    }
+  }
+
+  if (ISOLATED_GATE_TYPES.has(type) && !/data-presell-gate=/i.test(out)) {
+    const fallback = (input.affiliateLink || "").trim();
+    const seg = type === "segmentacao" ? resolveIsolatedSegmentation(input.settings, input.language) : null;
+    const copy = seg
+      ? { title: seg.title, yes: seg.reviewLabel, no: seg.officialLabel }
+      : gateCopy(type, input.language, isolatedMinAge(input.settings));
+    const reviewHref = seg
+      ? isolatedTrackHrefWithDest(input.trackHref, seg.reviewUrl || fallback, "review")
+      : input.trackHref;
+    const officialHref = seg
+      ? isolatedTrackHrefWithDest(input.trackHref, seg.officialUrl || fallback, "official")
+      : input.trackHref;
+    const closeBtn =
+      seg?.allowClose
+        ? `<button type="button" id="ck-seg-close" style="display:block;margin:0 0 10px auto;background:none;border:0;color:#0284c7;font-size:13px;font-weight:500;cursor:pointer;text-decoration:underline">${escapeHtml(seg.closeLabel)}</button>`
+        : "";
+    const gate = `
+<div id="ck-gate" data-presell-gate="${escapeHtml(type)}" style="position:fixed;inset:0;z-index:50;background:rgba(15,23,42,.55);display:flex;align-items:flex-end;justify-content:center;padding:16px">
+  <div style="width:min(28rem,100%);background:#fff;border-radius:16px;padding:18px;font-family:system-ui,sans-serif;color:#0f172a">
+    ${closeBtn}
+    <p style="margin:0 0 12px;font-weight:700">${escapeHtml(copy.title)}</p>
+    <div style="display:flex;gap:8px;flex-wrap:wrap">
+      ${
+        seg
+          ? `<a id="ck-gate-yes" href="${escapeHtml(reviewHref)}" style="flex:1;min-height:44px;display:inline-flex;align-items:center;justify-content:center;border-radius:8px;background:#0f172a;color:#fff;text-decoration:none;font-weight:600">${escapeHtml(copy.yes)}</a>
+      <a id="ck-gate-no" href="${escapeHtml(officialHref)}" style="flex:1;min-height:44px;display:inline-flex;align-items:center;justify-content:center;border-radius:8px;background:#475569;color:#fff;text-decoration:none;font-weight:600">${escapeHtml(copy.no)}</a>`
+          : `<button type="button" id="ck-gate-yes" style="flex:1;min-height:44px;border:0;border-radius:8px;background:#0f172a;color:#fff;font-weight:600">${escapeHtml(copy.yes)}</button>
+      <button type="button" id="ck-gate-no" style="flex:1;min-height:44px;border:1px solid #cbd5e1;border-radius:8px;background:#fff;color:#0f172a;font-weight:600">${escapeHtml(copy.no)}</button>`
+      }
+    </div>
+  </div>
+</div>
+<script>
+(function(){
+  var g=document.getElementById("ck-gate");
+  if(!g) return;
+  function unlock(){ if(g) g.remove(); }
+  var y=document.getElementById("ck-gate-yes");
+  var n=document.getElementById("ck-gate-no");
+  var c=document.getElementById("ck-seg-close");
+  if (y && y.tagName === "BUTTON") y.addEventListener("click", unlock);
+  if (n && n.tagName === "BUTTON") n.addEventListener("click", function(){
+    var kind = g.getAttribute("data-presell-gate") || "";
+    if (kind === "sexo" || kind === "sexo_pais" || kind === "grupo_homem" || kind === "grupo_mulher" || kind === "modelos") unlock();
+  });
+  if (c) c.addEventListener("click", unlock);
+  document.addEventListener("click", function(ev){
+    var t=ev.target;
+    if(!g || !g.isConnected) return;
+    var a=t && t.closest ? t.closest('a[href*="/track/r/"]') : null;
+    if(a && !g.contains(a)){ ev.preventDefault(); }
+  }, true);
+})();
+</script>`;
+    out = insertBeforeLast(out, /<\/body>/i, `${gate}\n`);
+  }
+  return out;
 }
 
 export function isolatedLegalKind(pathname: string): "cookies" | "privacy" | "terms" | null {
@@ -296,33 +475,41 @@ ${pixel}
   return applyIsolatedLandingAttribution(html, input.landingAttributionQuery);
 }
 
-export function buildIsolatedLanderHtml(input: PresellLiteHtmlInput & { trackHref: string }): {
+export function buildIsolatedLanderHtml(
+  input: PresellLiteHtmlInput & { trackHref: string; videoUrl?: string | null },
+): {
   html: string;
   source: "lite" | "essentials";
 } {
+  const originalType = (input.type || "").trim().toLowerCase();
   const liteType = isPresellLiteHtmlEligible(input.type) ? input.type : "review";
   const lite = buildPresellLiteHtml({
     ...input,
     type: liteType,
     includeSpaFallback: false,
   });
-  if (lite.ok) {
-    let html = applyIsolatedLandingAttribution(lite.html, input.landingAttributionQuery);
-    if ((input.type || "").trim().toLowerCase() === "cookies") {
-      html = injectIsolatedCookieBanner(html, input.language);
+  const finish = (html: string, source: "lite" | "essentials") => {
+    let next = injectIsolatedTypeChrome(html, {
+      type: originalType || liteType,
+      language: input.language,
+      settings: input.settings,
+      trackHref: input.trackHref,
+      videoUrl: input.videoUrl,
+      affiliateLink: isolatedAffiliateLink(input.content),
+    });
+    if (originalType === "cookies") {
+      next = injectIsolatedCookieBanner(next, input.language, input.settings, input.trackHref);
     }
-    return { html, source: "lite" };
-  }
-  let html = buildEssentialsIsolatedHtml({
+    next = applyIsolatedLandingAttribution(next, input.landingAttributionQuery);
+    return { html: next, source };
+  };
+  if (lite.ok) return finish(lite.html, "lite");
+  const html = buildEssentialsIsolatedHtml({
     title: input.title,
     content: input.content,
     trackHref: input.trackHref,
     lang: input.language,
     impressionPixelUrl: input.impressionPixelUrl,
-    landingAttributionQuery: input.landingAttributionQuery,
   });
-  if ((input.type || "").trim().toLowerCase() === "cookies") {
-    html = injectIsolatedCookieBanner(html, input.language);
-  }
-  return { html, source: "essentials" };
+  return finish(html, "essentials");
 }

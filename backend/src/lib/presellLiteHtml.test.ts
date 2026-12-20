@@ -390,4 +390,38 @@ describe("presellLiteHtml", () => {
     assert.match(built.html, /href="\/privacy"/);
     assert.match(built.html, /href="\/terms"/);
   });
+
+  it("review ignora estrela de rating e não repete o título no corpo", () => {
+    const built = buildPresellLiteHtml({
+      id: "11111111-1111-4111-8111-111111111111",
+      title: "DentaVive",
+      type: "review",
+      language: "en",
+      content: {
+        generationNiche: "black",
+        affiliateLink: "https://offer.example/hop",
+        productImages: [
+          "https://denta-vive.com/images/bnr-revw-star.webp",
+          "https://denta-vive.com/dtc/images/sixbottles.png",
+        ],
+        salesText:
+          "DentaVive: what to check before you order\n\nThis page is independent information about DentaVive.\n\nWhat to confirm with the seller\n\nSeller identity",
+        article: {
+          headline: "DentaVive: what to check before you order",
+          intro: "This page is independent information about DentaVive.",
+          cta_label: "Continue to the seller’s offer page",
+        },
+      },
+      tracking: {},
+      trackApiBase: "https://go.example.com/api",
+    });
+    assert.equal(built.ok, true);
+    if (!built.ok) return;
+    assert.match(built.html, /sixbottles\.png/);
+    assert.doesNotMatch(built.html, /bnr-revw-star/);
+    assert.equal((built.html.match(/<h1>DentaVive: what to check before you order<\/h1>/g) || []).length, 1);
+    assert.doesNotMatch(built.html, /<p class="intro">DentaVive: what to check before you order/);
+    assert.match(built.html, /What to confirm with the seller/);
+    assert.match(built.html, /track\/r\/11111111-1111-4111-8111-111111111111/);
+  });
 });

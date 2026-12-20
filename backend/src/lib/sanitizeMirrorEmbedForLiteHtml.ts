@@ -82,7 +82,7 @@ function sanitizeLiteIframes(root: HTMLElement): void {
 }
 
 const LITE_OFFER_CTA_LABEL =
-  /order\s*now|buy\s*now|add to cart|comprar agora|shop now|checkout|get started|go directly|official site|official shop|get\s+[\w\s]{0,48}official|get\s+(?:[\w.'’-]+\s+){0,6}now\b|claim\s+offer|secure\s+order|ver oferta|continuar|try\s+it|risk[\s-]?free|rush\s+my\s+order|order\s+today|buy\s+today/i;
+  /order\s*now|buy\s*now|add to cart|comprar agora|shop now|checkout|get started|go directly|official site|official shop|get\s+[\w\s]{0,48}official|get\s+(?:[\w.'’-]+\s+){0,6}now\b|claim\s+offer|secure\s+order|ver oferta|continuar|try\s+it|risk[\s-]?free|rush\s+my\s+order|order\s+today|buy\s+today|yes!?\s*i\s+want|i\s+want\s+\w+/i;
 
 const LITE_BUTTONISH_CLASS =
   /\b(?:btn[\w-]*|[\w-]*button|cta[\w-]*|elementor-button|anchor_to_product)\b/i;
@@ -99,21 +99,26 @@ function isLiteOfferCta(label: string, className: string): boolean {
 
 function isDeadLiteHref(href: string): boolean {
   const h = (href || "").trim();
-  return !h || /^(javascript|void|vbscript|data):/i.test(h);
+  return !h || h === "#" || /^(javascript|void|vbscript|data):/i.test(h);
+}
+
+function isTrackedLiteHref(href: string): boolean {
+  return /\/track\/r\//i.test(href) || /clickora\.invalid\/__TRACK_OFFER__/i.test(href);
 }
 
 /**
- * Sales pages usam `javascript:void(0)` nos botões. Sem JS o href some e o clique não chega a `/track/r/`.
- * Repara no HTML servido para páginas já publicadas também ganharem o hop.
+ * Sales pages usam `javascript:void(0)` ou o checkout do vendedor nos botões.
+ * O clique da Final URL tem de passar sempre por `/track/r/` — senão o gclid some e a Clickora não vê o hop.
  */
 function repairDeadLiteOfferCtas(root: HTMLElement, trackHref: string): void {
   if (!trackHref) return;
   root.querySelectorAll("a").forEach((node) => {
     const el = node as HTMLElement;
     const href = (el.getAttribute("href") || "").trim();
-    if (!isDeadLiteHref(href)) return;
+    if (isTrackedLiteHref(href)) return;
     const label = `${el.textContent || ""} ${el.getAttribute("aria-label") || ""}`;
     if (!isLiteOfferCta(label, el.getAttribute("class") || "")) return;
+    if (!isDeadLiteHref(href) && /^(mailto|tel):/i.test(href)) return;
     el.setAttribute("href", trackHref);
     el.setAttribute("target", "_top");
     el.setAttribute("rel", "noopener noreferrer");

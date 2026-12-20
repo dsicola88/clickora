@@ -53,6 +53,35 @@ describe("sanitizeMirrorEmbedForLiteHtml", () => {
     assert.doesNotMatch(out, /javascript:/i);
   });
 
+  it("CTA de oferta com checkout https também passa por /track/r/; políticas ficam", () => {
+    const raw = `<html><body>
+      <a href="https://checkout.vendor.example/buy">Buy now</a>
+      <a href="https://vendor.example/privacy">Privacy Policy</a>
+    </body></html>`;
+    const out = sanitizeMirrorEmbedForLiteHtml(raw, {
+      trackHref: "https://go.example.com/api/track/r/11111111-1111-4111-8111-111111111111",
+    });
+    assert.match(out, /Buy now/);
+    assert.match(out, /href="https:\/\/go\.example\.com\/api\/track\/r\/11111111-1111-4111-8111-111111111111"/);
+    assert.match(out, /href="https:\/\/vendor\.example\/privacy"/);
+    assert.doesNotMatch(out, /checkout\.vendor\.example/);
+  });
+
+  it("CTA Yes! I Want com href # passa por /track/r/", () => {
+    const raw = `<html><body>
+      <a href="#" class="pkgbtn dtcs2btn">Yes! I Want DentaVive</a>
+      <a href="#packages">See packages</a>
+      <a href="https://vendor.example/privacy">Privacy Policy</a>
+    </body></html>`;
+    const out = sanitizeMirrorEmbedForLiteHtml(raw, {
+      trackHref: "https://go.example.com/api/track/r/11111111-1111-4111-8111-111111111111",
+    });
+    assert.match(out, /Yes! I Want DentaVive/);
+    assert.match(out, /href="https:\/\/go\.example\.com\/api\/track\/r\/11111111-1111-4111-8111-111111111111"/);
+    assert.match(out, /href="#packages"/);
+    assert.match(out, /href="https:\/\/vendor\.example\/privacy"/);
+  });
+
   it("snapshot publicado repara CTA morto sem remover o HTML à volta", () => {
     const raw = `<!DOCTYPE html><html><body><div class="mirror"><a class="btn_package_scorall">Rush My Order</a></div></body></html>`;
     const out = repairIsolatedPublishedHtml(raw, {
@@ -60,5 +89,16 @@ describe("sanitizeMirrorEmbedForLiteHtml", () => {
     });
     assert.match(out, /href="https:\/\/getvitalitydigest\.online\/api\/track\/r\/11111111-1111-4111-8111-111111111111"/);
     assert.match(out, /Rush My Order/);
+  });
+
+  it("snapshot publicado repara Yes! I Want com href #", () => {
+    const raw = `<!DOCTYPE html><html><body><div class="mirror"><a href="#" class="pkgbtn dtcs2btn">Yes! I Want DentaVive</a><a href="https://vendor.example/privacy">Privacy Policy</a></div></body></html>`;
+    const out = repairIsolatedPublishedHtml(raw, {
+      trackHref: "https://getvitalitydigest.online/api/track/r/1db10893-27b3-48f7-b23d-18a487ce0cf5",
+    });
+    assert.match(out, /Yes! I Want DentaVive/);
+    assert.match(out, /href="https:\/\/getvitalitydigest\.online\/api\/track\/r\/1db10893-27b3-48f7-b23d-18a487ce0cf5"/);
+    assert.match(out, /href="https:\/\/vendor\.example\/privacy"/);
+    assert.doesNotMatch(out, /href="#"/);
   });
 });

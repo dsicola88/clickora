@@ -14,6 +14,13 @@ describe("imagens da presell", () => {
     expect(ranked).toEqual(["https://cdn.example.com/visivra-bottle.png"]);
     expect(isPresellDecorImage("https://cdn.example.com/visa-mastercard.png")).toBe(true);
     expect(isPresellDecorImage("https://cdn.example.com/assets/payment-badges-1200x180.webp")).toBe(true);
+    expect(isPresellDecorImage("https://denta-vive.com/images/bnr-revw-star.webp")).toBe(true);
+    expect(
+      rankPresellProductImages([
+        "https://denta-vive.com/images/bnr-revw-star.webp",
+        "https://denta-vive.com/dtc/images/sixbottles.png",
+      ])[0],
+    ).toBe("https://denta-vive.com/dtc/images/sixbottles.png");
   });
 });
 

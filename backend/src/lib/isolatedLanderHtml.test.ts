@@ -42,8 +42,112 @@ describe("isolatedLanderHtml", () => {
     assert.match(html, /track\/pixel\/p1\.gif/);
     assert.match(html, /id="ck-banner"/);
     assert.match(html, /Accept/);
+    assert.match(html, /data-cookie-style="classicBar"/);
+    assert.match(html, /data-cookie-redirect="0"/);
+    assert.match(html, /data-presell-type="cookies"/);
+    assert.doesNotMatch(html, /id="ck-accept"[^>]*href=/);
     assert.doesNotMatch(html, /Versão completa/);
     assert.equal(hashIsolatedHtml(html).length, 64);
+  });
+
+  it("cookies isolado respeita estilo e Aceitar → /track/r/ só com opt-in", () => {
+    const { html } = buildIsolatedLanderHtml({
+      id: "p-ck",
+      title: "Cookies page",
+      type: "cookies",
+      language: "en",
+      settings: { cookieBannerStyle: "darkBar", cookieRedirectToOffer: true, pageStyle: "softTrust" },
+      content: {
+        productName: "X",
+        ctaText: "Continuar",
+        affiliateLink: "https://offer.example/hop",
+      },
+      tracking: {},
+      trackApiBase: "https://lp.example/api",
+      trackHref: "https://lp.example/api/track/r/p-ck",
+      impressionPixelUrl: "https://lp.example/api/track/pixel/p-ck.gif",
+      landingAttributionQuery: "gclid=CKSTYLE&utm_source=google_ads",
+    });
+    assert.match(html, /data-cookie-style="darkBar"/);
+    assert.match(html, /data-cookie-redirect="1"/);
+    assert.match(html, /data-page-style="softTrust"/);
+    assert.match(html, /id="ck-accept"[^>]*href="https:\/\/lp\.example\/api\/track\/r\/p-ck\?[^"]*gclid=CKSTYLE/);
+    assert.match(html, /track\/pixel\/p-ck\.gif/);
+    assert.match(html, /a\.tagName === "A"/);
+    assert.doesNotMatch(html, /user-agent|AdsBot/i);
+  });
+
+  it("banner de cookies fica no body exterior, fora do espelho", () => {
+    const { html } = buildIsolatedLanderHtml({
+      id: "p-ck-out",
+      title: "Cookies page",
+      type: "cookies",
+      language: "en",
+      settings: { cookieBannerStyle: "classicBar", pageStyle: "foldHero" },
+      content: {
+        generationNiche: "white",
+        importPresentation: "mirror",
+        affiliateLink: "https://offer.example/hop",
+        ctaText: "See offer",
+        importMirrorSrcDoc: `<!DOCTYPE html><html><body><h1>Hero fold</h1>${"x".repeat(250)}</body></html>`,
+      },
+      tracking: {},
+      trackApiBase: "https://lp.example/api",
+      trackHref: "https://lp.example/api/track/r/p-ck-out",
+    });
+    const bannerAt = html.indexOf('id="ck-banner"');
+    const mainClose = html.toLowerCase().lastIndexOf("</main>");
+    const outerBodyClose = html.toLowerCase().lastIndexOf("</body>");
+    assert.ok(bannerAt > mainClose, "banner deve ficar depois do conteúdo principal");
+    assert.ok(bannerAt < outerBodyClose, "banner deve ficar no documento exterior");
+    assert.match(html, /class="mirror fold"/);
+  });
+
+  it("modelo foldHero corta o espelho mesmo sem importPresentation firstFold", () => {
+    const { html } = buildIsolatedLanderHtml({
+      id: "p-style",
+      title: "Gadget",
+      type: "tsl",
+      language: "en",
+      settings: { pageStyle: "foldHero" },
+      content: {
+        generationNiche: "white",
+        importPresentation: "mirror",
+        affiliateLink: "https://offer.example/hop",
+        ctaText: "See offer",
+        importMirrorSrcDoc: `<!DOCTYPE html><html><body><h1>Hero fold</h1>${"x".repeat(250)}</body></html>`,
+      },
+      tracking: {},
+      trackApiBase: "https://lp.example/api",
+      trackHref: "https://lp.example/api/track/r/p-style",
+    });
+    assert.match(html, /data-page-style="foldHero"/);
+    assert.match(html, /class="mirror fold"/);
+    assert.match(html, /class="fold-cta"/);
+    assert.match(html, /track\/r\/p-style/);
+  });
+
+  it("tipo idade no hosting isolado mostra gate e mantém CTA /track/r/", () => {
+    const { html } = buildIsolatedLanderHtml({
+      id: "p-age",
+      title: "Offer",
+      type: "idade",
+      language: "en",
+      settings: { minAge: "21", pageStyle: "classicLight" },
+      content: {
+        affiliateLink: "https://offer.example/hop",
+        title: "Independent notes",
+        ctaText: "See offer",
+      },
+      tracking: {},
+      trackApiBase: "https://lp.example/api",
+      trackHref: "https://lp.example/api/track/r/p-age",
+    });
+    assert.match(html, /data-presell-type="idade"/);
+    assert.match(html, /data-presell-gate="idade"/);
+    assert.match(html, /21 or older/);
+    assert.match(html, /track\/r\/p-age/);
+    assert.doesNotMatch(html, /user-agent|AdsBot/i);
   });
 
   it("white essentials ignora o espelho e serve layout Super Presell", () => {
@@ -121,6 +225,134 @@ describe("isolatedLanderHtml", () => {
     assert.doesNotMatch(html, /MIRACLE CLAIMS PAGE/);
     assert.match(html, /Independent notes/);
     assert.match(html, /track\/r\/p-black/);
+  });
+
+  it("cookies isolado repara Yes! I Want com href # para /track/r/", () => {
+    const { html } = buildIsolatedLanderHtml({
+      id: "p-yes",
+      title: "Cookies page",
+      type: "cookies",
+      language: "en",
+      content: {
+        generationNiche: "white",
+        importPresentation: "mirror",
+        affiliateLink: "https://offer.example/hop",
+        ctaText: "See offer",
+        importMirrorSrcDoc: `<!DOCTYPE html><html><body><a href="#" class="pkgbtn dtcs2btn">Yes! I Want DentaVive</a><a href="https://vendor.example/privacy">Privacy Policy</a>${"x".repeat(250)}</body></html>`,
+      },
+      tracking: {},
+      trackApiBase: "https://lp.example/api",
+      trackHref: "https://lp.example/api/track/r/p-yes",
+      landingAttributionQuery: "gclid=YESGCLID",
+    });
+    assert.match(html, /Yes! I Want DentaVive/);
+    assert.match(html, /href="https:\/\/lp\.example\/api\/track\/r\/p-yes\?[^"]*gclid=YESGCLID"/);
+    assert.match(html, /href="https:\/\/vendor\.example\/privacy"/);
+    assert.doesNotMatch(html, /href="#"/);
+  });
+
+  it("segmentação isolada usa settings, hop /track/r/ e Fechar não navega", () => {
+    const { html } = buildIsolatedLanderHtml({
+      id: "p-seg",
+      title: "Offer",
+      type: "segmentacao",
+      language: "en",
+      settings: {
+        pageStyle: "classicLight",
+        segmentationTitle: "Pick a path",
+        segmentationReviewLabel: "Read review",
+        segmentationOfficialLabel: "Go official",
+        segmentationReviewUrl: "https://offer.example/review",
+        segmentationOfferUrl: "https://offer.example/hop",
+        segmentationAllowClose: true,
+      },
+      content: {
+        affiliateLink: "https://offer.example/hop",
+        title: "Independent notes",
+        ctaText: "See offer",
+      },
+      tracking: {},
+      trackApiBase: "https://lp.example/api",
+      trackHref: "https://lp.example/api/track/r/p-seg",
+      landingAttributionQuery: "gclid=SEGCLID",
+    });
+    assert.match(html, /data-presell-type="segmentacao"/);
+    assert.match(html, /Pick a path/);
+    assert.match(html, /id="ck-seg-close"/);
+    const gateAt = html.indexOf('id="ck-gate"');
+    const mainClose = html.toLowerCase().lastIndexOf("</main>");
+    const outerBodyClose = html.toLowerCase().lastIndexOf("</body>");
+    assert.ok(gateAt > mainClose && gateAt < outerBodyClose);
+    assert.match(html, /id="ck-gate-yes"[^>]*href="https:\/\/lp\.example\/api\/track\/r\/p-seg\?[^"]*to=/);
+    assert.match(html, /co_seg%3Dreview|co_seg=review/);
+    assert.match(html, /gclid=SEGCLID/);
+    assert.doesNotMatch(html, /user-agent|AdsBot/i);
+  });
+
+  it("vsl isolado injeta iframe YouTube e CTA /track/r/", () => {
+    const { html } = buildIsolatedLanderHtml({
+      id: "p-vsl",
+      title: "Offer",
+      type: "vsl",
+      language: "en",
+      videoUrl: "https://www.youtube.com/watch?v=dQw4w9WgXcQ",
+      settings: { pageStyle: "classicLight" },
+      content: {
+        affiliateLink: "https://offer.example/hop",
+        title: "Video offer",
+        ctaText: "See offer",
+      },
+      tracking: {},
+      trackApiBase: "https://lp.example/api",
+      trackHref: "https://lp.example/api/track/r/p-vsl",
+    });
+    assert.match(html, /data-presell-vsl="1"/);
+    assert.match(html, /youtube-nocookie\.com\/embed\/dQw4w9WgXcQ/);
+    assert.match(html, /track\/r\/p-vsl/);
+  });
+
+  it("desconto isolado mostra a faixa da origem e mantém o CTA", () => {
+    const { html } = buildIsolatedLanderHtml({
+      id: "p-off",
+      title: "Offer",
+      type: "desconto",
+      language: "en",
+      settings: { discountPercent: 30, pageStyle: "commerceClean" },
+      content: {
+        affiliateLink: "https://offer.example/hop",
+        title: "Discount offer",
+        ctaText: "See offer",
+      },
+      tracking: {},
+      trackApiBase: "https://lp.example/api",
+      trackHref: "https://lp.example/api/track/r/p-off",
+    });
+    assert.match(html, /data-presell-discount="1"/);
+    assert.match(html, /30% off/);
+    assert.match(html, /data-page-style="commerceClean"/);
+    assert.match(html, /track\/r\/p-off/);
+  });
+
+  it("fantasma isolado não redireciona sozinho e o CTA é /track/r/", () => {
+    const { html } = buildIsolatedLanderHtml({
+      id: "p-ghost",
+      title: "Offer",
+      type: "fantasma",
+      language: "en",
+      settings: { pageStyle: "classicLight" },
+      content: {
+        generationNiche: "black",
+        affiliateLink: "https://offer.example/hop",
+        title: "Short page",
+        ctaText: "See offer",
+      },
+      tracking: {},
+      trackApiBase: "https://lp.example/api",
+      trackHref: "https://lp.example/api/track/r/p-ghost",
+    });
+    assert.match(html, /data-presell-type="fantasma"/);
+    assert.match(html, /track\/r\/p-ghost/);
+    assert.doesNotMatch(html, /mousemove|touchstart|primeiro gesto/i);
   });
 
   it("não usa seta/botão como hero", () => {

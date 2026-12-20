@@ -10,8 +10,18 @@ import {
   isolatedLegalKind,
 } from "./isolatedLanderHtml";
 import { repairIsolatedPublishedHtml } from "./sanitizeMirrorEmbedForLiteHtml";
+import { isWeakPresellHeroUrl } from "./presellHeroImage";
 import { hostingCapablePurposeFilter } from "./customDomainPurpose";
 import { hostnameLookupVariants } from "./requestHost";
+import {
+  ISOLATED_GATE_TYPES,
+  isIsolatedCookieRedirectEnabled,
+  isolatedDiscountPercent,
+  resolveIsolatedCookieStyleId,
+  resolveIsolatedPageStyle,
+  resolveIsolatedSegmentation,
+  youtubeEmbedSrc,
+} from "./isolatedPresellChrome";
 
 const MAX_HTML_BYTES = 1_800_000;
 const PRESELL_UUID_RE =
@@ -239,16 +249,75 @@ export async function serveIsolatedLanderHtml(
     const presentation = String(content.importPresentation ?? content.import_presentation ?? "")
       .trim()
       .toLowerCase();
+    const settings = resolved.page.settings;
     const staleCookies = type === "cookies" && !/id="ck-banner"/i.test(fromSnap);
+    const staleCookieChrome =
+      type === "cookies" &&
+      (!new RegExp(`data-cookie-style="${resolveIsolatedCookieStyleId(settings)}"`).test(fromSnap) ||
+        (isIsolatedCookieRedirectEnabled(settings)
+          ? !/data-cookie-redirect="1"/i.test(fromSnap)
+          : /data-cookie-redirect="1"/i.test(fromSnap)));
+    const staleCookieNest =
+      type === "cookies" &&
+      /id="ck-banner"/i.test(fromSnap) &&
+      fromSnap.toLowerCase().lastIndexOf("</main>") > fromSnap.indexOf('id="ck-banner"');
+    const staleCookieAcceptHop =
+      type === "cookies" &&
+      isIsolatedCookieRedirectEnabled(settings) &&
+      /id="ck-accept"/i.test(fromSnap) &&
+      !/tagName === "A"/.test(fromSnap);
+    const stalePageStyle = !new RegExp(`data-page-style="${resolveIsolatedPageStyle(settings).id}"`).test(fromSnap);
+    const staleType = !new RegExp(`data-presell-type="${type}"`).test(fromSnap);
+    const staleGate = ISOLATED_GATE_TYPES.has(type) && !/data-presell-gate=/i.test(fromSnap);
+    const staleSegClose =
+      type === "segmentacao" &&
+      resolveIsolatedSegmentation(settings, resolved.page.language).allowClose &&
+      !/id="ck-seg-close"/i.test(fromSnap);
+    const staleVsl =
+      (type === "vsl" || type === "vsl_tsl") &&
+      Boolean(youtubeEmbedSrc(resolved.page.videoUrl)) &&
+      !/data-presell-vsl=/i.test(fromSnap);
+    const staleDiscount =
+      type === "desconto" && isolatedDiscountPercent(settings) != null && !/data-presell-discount=/i.test(fromSnap);
     const staleStub =
       fromSnap.length < 1800 && /Product details, images and key information/i.test(fromSnap);
     const staleMirrorCrop =
       /class="mirror"/i.test(fromSnap) && /max-width:\s*720px/i.test(fromSnap);
     const staleFirstFold =
-      (presentation === "firstfold" || presentation === "first_fold") &&
+      (presentation === "firstfold" ||
+        presentation === "first_fold" ||
+        resolveIsolatedPageStyle(settings).mirrorClip === "firstFold") &&
       /class="mirror"/i.test(fromSnap) &&
       !/class="fold-cta"/i.test(fromSnap);
-    if (staleCookies || staleStub || staleMirrorCrop || staleFirstFold) continue;
+    const articleHero = /class="mirror"/i.test(fromSnap)
+      ? ""
+      : (fromSnap.match(/<article>[\s\S]*?<img\b[^>]*\bsrc="([^"]+)"/i)?.[1] || "").replace(/&amp;/g, "&");
+    const staleWeakHero = Boolean(articleHero) && isWeakPresellHeroUrl(articleHero);
+    const headline = (fromSnap.match(/<h1\b[^>]*>([\s\S]*?)<\/h1>/i)?.[1] || "").replace(/<[^>]+>/g, "").trim();
+    const introBlocks = [...fromSnap.matchAll(/<p class="intro">([\s\S]*?)<\/p>/gi)].map((match) =>
+      (match[1] || "").replace(/<[^>]+>/g, "").trim(),
+    );
+    const staleDupHeadline =
+      Boolean(headline) && introBlocks.length >= 2 && introBlocks.slice(1).some((block) => block.startsWith(headline));
+    if (
+      staleCookies ||
+      staleCookieChrome ||
+      staleCookieNest ||
+      staleCookieAcceptHop ||
+      stalePageStyle ||
+      staleType ||
+      staleGate ||
+      staleSegClose ||
+      staleVsl ||
+      staleDiscount ||
+      staleStub ||
+      staleMirrorCrop ||
+      staleFirstFold ||
+      staleWeakHero ||
+      staleDupHeadline
+    ) {
+      continue;
+    }
     const sourceUrl = String(content.sourceUrl ?? content.source_url ?? content.product_url ?? "").trim();
     const repaired = repairIsolatedPublishedHtml(fromSnap, {
       trackHref: `${buildTrackHref(host, resolved.page.id)}`,
@@ -270,6 +339,8 @@ export async function serveIsolatedLanderHtml(
     language: resolved.page.language,
     content: resolved.page.content,
     tracking: resolved.page.tracking,
+    settings: resolved.page.settings,
+    videoUrl: resolved.page.videoUrl,
     offer,
     trackApiBase: trackApiBaseForHost(host),
     trackHref,
@@ -382,6 +453,8 @@ export async function syncIsolatedSnapshotForPresell(
       language: page.language,
       content: page.content,
       tracking: page.tracking,
+      settings: page.settings,
+      videoUrl: page.videoUrl,
       offer,
       trackApiBase: trackApiBaseForHost(host),
       trackHref,

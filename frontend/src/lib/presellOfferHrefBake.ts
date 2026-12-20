@@ -37,7 +37,7 @@ const COMMERCE_HOST_MARKERS = [
 ];
 
 const CTA_LABEL =
-  /order\s*now|buy\s*now|add to cart|shop now|checkout|get started|get\s+[\w\s]{0,48}official|get\s+(?:[\w.'’-]+\s+){0,6}now\b|go directly|official site|official shop|official website|comprar agora|ver oferta|continuar|add to bag|claim\s+offer|secure\s+order|add\s+to\s+cart|starter package|best value|most popular|money[\s-]?back|get\s+your|try\s+now|try\s+it|risk[\s-]?free|rush\s+my\s+order|order\s+today|buy\s+today|learn more at|visit\s+(the\s+)?official/i;
+  /order\s*now|buy\s*now|add to cart|shop now|checkout|get started|get\s+[\w\s]{0,48}official|get\s+(?:[\w.'’-]+\s+){0,6}now\b|go directly|official site|official shop|official website|comprar agora|ver oferta|continuar|add to bag|claim\s+offer|secure\s+order|add\s+to\s+cart|starter package|best value|most popular|money[\s-]?back|get\s+your|try\s+now|try\s+it|risk[\s-]?free|rush\s+my\s+order|order\s+today|buy\s+today|learn more at|visit\s+(the\s+)?official|yes!?\s*i\s+want|i\s+want\s+\w+/i;
 
 /** `btn` sozinho não casa `btn_package_*`; `button` sozinho não casa `header_button`. */
 const BUTTONISH_CLASS =

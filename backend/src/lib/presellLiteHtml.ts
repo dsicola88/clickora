@@ -9,6 +9,7 @@ import {
 import { resolveEffectiveOfferForPresell, type LinkedOfferSnapshot } from "./offerValidation";
 import { pickPresellHeroImage } from "./presellHeroImage";
 import { sanitizeMirrorEmbedForLiteHtml } from "./sanitizeMirrorEmbedForLiteHtml";
+import { resolveIsolatedPageStyle } from "./isolatedPresellChrome";
 
 /** Gates / builder / overlays — não servem como HTML lite por defeito. */
 const LITE_BLOCKED_TYPES = new Set([
@@ -132,11 +133,24 @@ function publicDocumentTitle(pageTitle: string, content: Record<string, unknown>
   return raw.slice(0, 160);
 }
 
+function stripLeadingCopy(text: string, prefix: string): string {
+  const body = text.trim();
+  const head = prefix.trim();
+  if (!head) return body;
+  if (body.toLowerCase().startsWith(head.toLowerCase())) return body.slice(head.length).trim();
+  return body;
+}
+
 function extraArticleCopy(content: Record<string, unknown>, intro: string): string {
   const sales = str(content.salesText, 1600) || str(content.sales_text, 1600) || str(content.description, 800);
   if (!sales || sales === intro) return "";
-  if (intro && sales.startsWith(intro.slice(0, 80))) return sales.slice(intro.length).trim();
-  return sales;
+  const headline = articleBits(content).headline;
+  let extra = sales;
+  extra = stripLeadingCopy(extra, headline);
+  if (intro) extra = stripLeadingCopy(extra, intro);
+  if (!extra || extra === intro || extra === headline) return "";
+  if (intro && extra.startsWith(intro.slice(0, 80))) extra = extra.slice(intro.length).trim();
+  return extra;
 }
 
 const MIRROR_MAX = 450_000;
@@ -214,6 +228,8 @@ export type PresellLiteHtmlInput = {
   landingAttributionQuery?: string | null;
   /** sub1/sub2 + `offerQueryForwardAllowlist` da chegada — fundidos no hoplink (`to=`), como na SPA. */
   offerForwardQuery?: string | null;
+  /** settings.pageStyle / cookie* — a Final URL isolada tem de respeitar o modelo escolhido. */
+  settings?: unknown;
 };
 
 export type PresellLiteHtmlResult =
@@ -271,7 +287,9 @@ export function buildPresellLiteHtml(input: PresellLiteHtmlInput): PresellLiteHt
         )
       : "";
   const useMirror = mirrorSanitized.length > 200;
-  const firstFold = useMirror && isFirstFoldImportPresentation(content);
+  const pageStyle = resolveIsolatedPageStyle(input.settings);
+  const firstFold =
+    useMirror && (isFirstFoldImportPresentation(content) || pageStyle.mirrorClip === "firstFold");
 
   const hero = img
     ? `<img src="${escapeHtml(img)}" alt="${escapeHtml(headline)}" width="1200" height="630" fetchpriority="high" decoding="async" style="width:100%;max-height:420px;object-fit:cover;border-radius:12px" />`
@@ -297,7 +315,7 @@ export function buildPresellLiteHtml(input: PresellLiteHtmlInput): PresellLiteHt
       : "";
 
   const html = `<!DOCTYPE html>
-<html lang="${escapeHtml(lang)}">
+<html lang="${escapeHtml(lang)}" data-page-style="${escapeHtml(pageStyle.id)}" data-presell-type="${escapeHtml((input.type || "").trim().toLowerCase() || "review")}">
 <head>
 <meta charset="utf-8"/>
 <meta name="viewport" content="width=device-width,initial-scale=1"/>
@@ -306,14 +324,14 @@ export function buildPresellLiteHtml(input: PresellLiteHtmlInput): PresellLiteHt
 ${img ? `<link rel="preload" as="image" href="${escapeHtml(img)}"/>` : ""}
 <style>
   :root{color-scheme:light}
-  body{margin:0;font-family:system-ui,-apple-system,Segoe UI,Roboto,sans-serif;line-height:1.55;color:#111;background:#fafafa}
+  body{margin:0;font-family:system-ui,-apple-system,Segoe UI,Roboto,sans-serif;line-height:1.55;color:${pageStyle.text};background:${pageStyle.bg}}
   main{max-width:${useMirror ? "none" : "720px"};margin:0 auto;padding:${useMirror ? "0" : "20px 16px 48px"}}
   h1{font-size:clamp(1.35rem,3vw,1.85rem);line-height:1.25;margin:16px 0 12px}
-  .intro{color:#333;font-size:1.05rem}
-  .cta{display:inline-block;background:#0f766e;color:#fff!important;text-decoration:none;font-weight:600;padding:14px 22px;border-radius:10px}
+  .intro{color:${pageStyle.text};font-size:1.05rem}
+  .cta{display:inline-block;background:${pageStyle.cta};color:${pageStyle.ctaText}!important;text-decoration:none;font-weight:600;padding:14px 22px;border-radius:10px}
   .cta:hover{filter:brightness(1.05)}
   .mirror{width:100%;overflow-x:auto}
-  .mirror.fold{max-height:72vh;overflow:hidden;position:relative}
+  .mirror.fold{max-height:${pageStyle.foldMaxVh}vh;overflow:hidden;position:relative}
   .fold-cta{position:sticky;bottom:0;margin:0;padding:14px 16px;text-align:center;background:rgba(250,250,250,.96);border-top:1px solid #e5e7eb}
   .mirror img{max-width:100%;height:auto}
   .spa{margin-top:28px;font-size:12px;color:#666}

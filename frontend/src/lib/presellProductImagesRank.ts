@@ -42,6 +42,7 @@ export function scorePresellProductImageUrl(url: string): number {
   penal(/\b(quote|verified[_-]?buyer|five[_-]?star|rating[_-]?star)\b/i, 25);
   penal(/\b(logo|logos|brandmark|favicon|sprite|payment[_-]?icon|trust[_-]?badge|badge[_-]?icon)\b/i, 50);
   penal(/\b(visa|mastercard|american[\s_-]?express|discover|amex|paypal|cards?\.webp|payment|social-default|placeholder|blank|spacer|seal|badge)\b/i, 80);
+  penal(/bnr-revw|revw-star|review-star|rating-star|five-star/i, 90);
   penal(/\b(icon|ico|glyph|spacer|pixel\.gif|1x1)\b/i, 35);
   penal(/(32x32|40x40|48x48|56x56|64x64|96x96|100x100|128x128)/, 40);
   penal(/(?:[?&/_-])(?:w|width|h|height)=?(?:16|20|24|32|40|48|56|64|80|96|100|120)(?:[^0-9]|$)/, 30);
@@ -69,8 +70,10 @@ export function isPresellDecorImage(url: string): boolean {
     const h = Number(dimPair[2]);
     if (w > 0 && h > 0 && w / h >= 3.2 && h <= 280) return true;
   }
-  return /\b(visa|mastercard|american[\s_-]?express|discover|amex|paypal|cards?\.webp|payment[_-]?(?:icon|badge|method|logo|strip|banner)|social-default|placeholder|blank|spacer|1x1|favicon|trust[_-]?badge|guarantee|logo)\b/i.test(
-    u,
+  return (
+    /\b(visa|mastercard|american[\s_-]?express|discover|amex|paypal|cards?\.webp|payment[_-]?(?:icon|badge|method|logo|strip|banner)|social-default|placeholder|blank|spacer|1x1|favicon|trust[_-]?badge|guarantee|logo)\b/i.test(
+      u,
+    ) || /bnr-revw|revw-star|review-star|rating-star|five-star/i.test(u)
   );
 }
 

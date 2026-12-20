@@ -20,7 +20,7 @@ export function isWeakPresellHeroUrl(url: string): boolean {
   if (path.endsWith(".svg") || path.endsWith(".gif") || path.endsWith(".ico")) return true;
   return /(?:^|\/)(?:btn|button|icon|logo|sprite|pixel|favicon|arrow|arw|badge|star|check|spinner|loader)[-._]/i.test(
     path,
-  ) || /btn-arw|arrow|sprite|favicon|1x1|pixel\.|spacer/i.test(path);
+  ) || /btn-arw|arrow|sprite|favicon|1x1|pixel\.|spacer|bnr-revw|revw-star|review-star|rating-star|five-star/i.test(path);
 }
 
 function collectImageUrls(content: Record<string, unknown>): string[] {

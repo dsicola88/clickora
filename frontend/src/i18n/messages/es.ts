@@ -209,7 +209,7 @@ export const es = {
     },
     "presellPageStyle": {
       "title": "Estilo de la página",
-      "hint": "Elige un look profesional distinto para que las campañas no se vean iguales. Grupos: claridad, editorial, autoridad, 1er pliegue. No cambia el hop ni el HTML de la Final URL.",
+      "hint": "Elige un look profesional distinto para que las campañas no se vean iguales. Grupos: claridad, editorial, autoridad, 1er pliegue. El hop /track/r/ se mantiene; el HTML de la Final URL aplica el look y el corte del 1er pliegue.",
       "recommended": "Default seguro",
       "forMarket": "Para tu mercado",
       "groupClarity": "Claridad y confianza",

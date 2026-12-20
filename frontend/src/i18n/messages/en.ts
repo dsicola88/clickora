@@ -209,7 +209,7 @@ export const en = {
     },
     presellPageStyle: {
       title: "Page style",
-      hint: "Pick a distinct professional look so campaigns don’t all look the same. Groups: clarity, editorial, authority, first fold. Does not change tracking hop or Final URL HTML.",
+      hint: "Pick a distinct professional look so campaigns don’t all look the same. Groups: clarity, editorial, authority, first fold. Tracking hop stays the same; Final URL HTML applies the look and first-fold clip.",
       recommended: "Safe default",
       forMarket: "For your market",
       groupClarity: "Clarity & trust",
