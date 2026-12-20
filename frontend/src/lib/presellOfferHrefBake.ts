@@ -37,10 +37,16 @@ const COMMERCE_HOST_MARKERS = [
 ];
 
 const CTA_LABEL =
-  /order\s*now|buy\s*now|add to cart|shop now|checkout|get started|get\s+[\w\s]{0,48}official|get\s+(?:[\w.'’-]+\s+){0,6}now\b|go directly|official site|official shop|official website|comprar agora|ver oferta|continuar|add to bag|claim\s+offer|secure\s+order|add\s+to\s+cart|starter package|best value|most popular|money[\s-]?back|get\s+your|try\s+now|learn more at|visit\s+(the\s+)?official/i;
+  /order\s*now|buy\s*now|add to cart|shop now|checkout|get started|get\s+[\w\s]{0,48}official|get\s+(?:[\w.'’-]+\s+){0,6}now\b|go directly|official site|official shop|official website|comprar agora|ver oferta|continuar|add to bag|claim\s+offer|secure\s+order|add\s+to\s+cart|starter package|best value|most popular|money[\s-]?back|get\s+your|try\s+now|try\s+it|risk[\s-]?free|rush\s+my\s+order|order\s+today|buy\s+today|learn more at|visit\s+(the\s+)?official/i;
 
+/** `btn` sozinho não casa `btn_package_*`; `button` sozinho não casa `header_button`. */
 const BUTTONISH_CLASS =
-  /\b(btn|button|cta|elementor-button|wp-block-button|shop-button|buy-button|offer-button|add-to-cart|anchor_to_product)\b/i;
+  /\b(?:btn[\w-]*|[\w-]*button|cta[\w-]*|elementor-button|wp-block-button|shop-button|buy-button|offer-button|add-to-cart|anchor_to_product)\b/i;
+
+function isDeadOfferHref(href: string): boolean {
+  const h = (href || "").trim();
+  return !h || /^(javascript|void|vbscript|data):/i.test(h);
+}
 
 const SOFT_NAV =
   /privacy|terms|cookie|contacto|contact|about|faq|login|signin|sign-in|account|policy|disclaimer|shipping|returns|refund|support|suporte|references|#(top|content|main|inicio|topo|footer|nav)\b/i;
@@ -232,10 +238,12 @@ export function bakeHtmlOfferHrefs(code: string, trackHref: string, affiliateHre
     const href = (hrefMatch?.[2] || "").trim();
     const labelHit = isCtaLabel(inner);
     const softLabel = isSoftNavLabel(inner);
+    const deadHref = isDeadOfferHref(href);
     const offerHit = offerHitOf(href);
     const hashOrder = isCommerceHashHref(href);
     const buttonish = hasButtonishClass(attrs);
-    const soft = isSoftNavHref(href);
+    /** `javascript:void(0)` / href vazio não são navegação suave: o sanitizer apaga-os e o CTA fica morto. */
+    const soft = !deadHref && isSoftNavHref(href);
     if (innerLooksLikeNetworkBadge(inner) && !labelHit) return "";
 
     /** FAQ/acordeão nunca é CTA (mesmo que a pergunta mencione "money back"). */

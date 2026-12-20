@@ -201,6 +201,63 @@ describe("presellLiteHtml", () => {
     assert.match(built.html, /VISIVRA REVIEW PAGE/);
     assert.match(built.html, /class="mirror"/);
     assert.match(built.html, /go\.example\.com\/api\/track\/r\/11111111/);
+    assert.match(built.html, /max-width:none/);
+    assert.doesNotMatch(built.html, /max-width:720px/);
+  });
+
+  it("espelho lite repara CTA morto da sales page e não recorta a 720px", () => {
+    const built = buildPresellLiteHtml({
+      id: "11111111-1111-4111-8111-111111111111",
+      title: "DentaVive",
+      type: "tsl",
+      language: "en",
+      content: {
+        generationNiche: "white",
+        affiliateLink: "https://mwzenith.com/11806/19298/15/",
+        sourceUrl: "https://denta-vive.com/ecom246",
+        importMirrorSrcDoc: `<!DOCTYPE html><html><body>
+          <a class="header_button btn_package_scorall">Try It Risk-Free</a>
+          <a href="javascript:void(0)">Rush My Order</a>
+          <a href="https://clickora.invalid/__TRACK_OFFER__">Add To Cart</a>
+          <a href="/common/terms.html">Terms</a>
+          ${"x".repeat(250)}</body></html>`,
+      },
+      tracking: {},
+      trackApiBase: "https://go.example.com/api",
+    });
+    assert.equal(built.ok, true);
+    if (!built.ok) return;
+    assert.match(built.html, /Try It Risk-Free/);
+    assert.match(built.html, /Rush My Order/);
+    assert.ok((built.html.match(/track\/r\/11111111-1111-4111-8111-111111111111/g) || []).length >= 3);
+    assert.match(built.html, /https:\/\/denta-vive\.com\/common\/terms\.html/);
+    assert.match(built.html, /max-width:none/);
+    assert.doesNotMatch(built.html, /class="fold-cta"/);
+  });
+
+  it("firstFold: corta o espelho e mantém CTA sticky /track/r/", () => {
+    const built = buildPresellLiteHtml({
+      id: "11111111-1111-4111-8111-111111111111",
+      title: "DentaVive",
+      type: "tsl",
+      language: "en",
+      content: {
+        generationNiche: "white",
+        importPresentation: "firstFold",
+        affiliateLink: "https://offer.example/buy",
+        importMirrorSrcDoc: `<!DOCTYPE html><html><body><h1>Official hero</h1><p>${"sales letter ".repeat(40)}</p><a href="https://clickora.invalid/__TRACK_OFFER__">Buy now</a></body></html>`,
+        article: { headline: "Hero", intro: "Intro longa " + "x".repeat(50), cta_label: "See offer" },
+      },
+      tracking: {},
+      trackApiBase: "https://go.example.com/api",
+    });
+    assert.equal(built.ok, true);
+    if (!built.ok) return;
+    assert.match(built.html, /class="mirror fold"/);
+    assert.match(built.html, /class="fold-cta"/);
+    assert.match(built.html, /Official hero/);
+    assert.match(built.html, /href="https:\/\/go\.example\.com\/api\/track\/r\/11111111-1111-4111-8111-111111111111"/);
+    assert.match(built.html, /See offer/);
   });
 
   it("essentials: HTML lite ignora espelho mesmo com importMirrorSrcDoc", () => {

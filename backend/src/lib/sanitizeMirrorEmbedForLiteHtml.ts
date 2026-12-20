@@ -81,10 +81,78 @@ function sanitizeLiteIframes(root: HTMLElement): void {
   });
 }
 
+const LITE_OFFER_CTA_LABEL =
+  /order\s*now|buy\s*now|add to cart|comprar agora|shop now|checkout|get started|go directly|official site|official shop|get\s+[\w\s]{0,48}official|get\s+(?:[\w.'’-]+\s+){0,6}now\b|claim\s+offer|secure\s+order|ver oferta|continuar|try\s+it|risk[\s-]?free|rush\s+my\s+order|order\s+today|buy\s+today/i;
+
+const LITE_BUTTONISH_CLASS =
+  /\b(?:btn[\w-]*|[\w-]*button|cta[\w-]*|elementor-button|anchor_to_product)\b/i;
+
+const LITE_SOFT_NAV_LABEL =
+  /^(contact|contacto|terms(\s+of\s+(service|use))?|privacy(\s+policy)?|return(\s+policy)?|returns|refund(\s+policy)?|disclaimer|shipping(\s+policy)?|cookie(\s+policy)?|about(\s+us)?|faq|support|references)$/i;
+
+function isLiteOfferCta(label: string, className: string): boolean {
+  const text = (label || "").replace(/\s+/g, " ").trim();
+  if (text && LITE_SOFT_NAV_LABEL.test(text)) return false;
+  if (LITE_OFFER_CTA_LABEL.test(text)) return true;
+  return Boolean(className && LITE_BUTTONISH_CLASS.test(className));
+}
+
+function isDeadLiteHref(href: string): boolean {
+  const h = (href || "").trim();
+  return !h || /^(javascript|void|vbscript|data):/i.test(h);
+}
+
+/**
+ * Sales pages usam `javascript:void(0)` nos botões. Sem JS o href some e o clique não chega a `/track/r/`.
+ * Repara no HTML servido para páginas já publicadas também ganharem o hop.
+ */
+function repairDeadLiteOfferCtas(root: HTMLElement, trackHref: string): void {
+  if (!trackHref) return;
+  root.querySelectorAll("a").forEach((node) => {
+    const el = node as HTMLElement;
+    const href = (el.getAttribute("href") || "").trim();
+    if (!isDeadLiteHref(href)) return;
+    const label = `${el.textContent || ""} ${el.getAttribute("aria-label") || ""}`;
+    if (!isLiteOfferCta(label, el.getAttribute("class") || "")) return;
+    el.setAttribute("href", trackHref);
+    el.setAttribute("target", "_top");
+    el.setAttribute("rel", "noopener noreferrer");
+    el.setAttribute("data-clickora-offer", "1");
+  });
+}
+
+/** Relativos da sales page (`/common/terms.html`) 404 no host isolado. */
+function absolutizeLiteVendorHrefs(root: HTMLElement, sourceUrl: string): void {
+  let base: URL;
+  try {
+    base = new URL(sourceUrl);
+  } catch {
+    return;
+  }
+  root.querySelectorAll("a[href]").forEach((node) => {
+    const el = node as HTMLElement;
+    const href = (el.getAttribute("href") || "").trim();
+    if (!href.startsWith("/") || href.startsWith("//")) return;
+    if (/\/track\/(?:r|pixel)\//i.test(href)) return;
+    try {
+      el.setAttribute("href", new URL(href, base).href);
+      if (!el.getAttribute("target")) el.setAttribute("target", "_blank");
+      el.setAttribute("rel", "noopener noreferrer");
+    } catch {
+      /* keep original */
+    }
+  });
+}
+
+export type SanitizeMirrorEmbedOptions = {
+  trackHref?: string;
+  sourceUrl?: string;
+};
+
 /**
  * Remove executáveis, redirects e embeds de risco antes de injetar o espelho no lite HTML.
  */
-export function sanitizeMirrorEmbedForLiteHtml(html: string): string {
+export function sanitizeMirrorEmbedForLiteHtml(html: string, opts: SanitizeMirrorEmbedOptions = {}): string {
   if (!html || html.length < 1) return html;
 
   let out = stripHtmlMarketingExecutors(html);
@@ -100,12 +168,33 @@ export function sanitizeMirrorEmbedForLiteHtml(html: string): string {
     sanitizeLiteIframes(root);
     stripInlineEventHandlers(root);
     sanitizeMirrorUntrustedAnchors(root, { stripUnknownExternal: false });
+    repairDeadLiteOfferCtas(root, (opts.trackHref || "").trim());
+    if (opts.sourceUrl) absolutizeLiteVendorHrefs(root, opts.sourceUrl);
     out = root.toString();
   } catch {
     /* regex fallback acima */
   }
 
   return stripHtmlMarketingExecutors(out);
+}
+
+/**
+ * Snapshots isolados já publicados: repara CTAs mortos e políticas relativas
+ * sem voltar a sanitizar o documento inteiro (o banner de cookies precisa do script).
+ */
+export function repairIsolatedPublishedHtml(
+  html: string,
+  opts: SanitizeMirrorEmbedOptions = {},
+): string {
+  if (!html || html.length < 1) return html;
+  try {
+    const root = parse(html, { comment: true });
+    repairDeadLiteOfferCtas(root, (opts.trackHref || "").trim());
+    if (opts.sourceUrl) absolutizeLiteVendorHrefs(root, opts.sourceUrl);
+    return root.toString();
+  } catch {
+    return html;
+  }
 }
 
 /** Mesma política na SPA pública (`/p/`) — manter alinhado com o lite. */

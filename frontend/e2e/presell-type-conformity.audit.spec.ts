@@ -3,6 +3,7 @@
  * Ordem: WHITE primeiro, depois BLACK.
  */
 import { expect, test, type Page, type Route } from "@playwright/test";
+import { mockTrackHop } from "./mockTrackHop";
 import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
@@ -39,10 +40,13 @@ const BLACK_TYPES = [
 type Niche = "white" | "black";
 
 function mirrorSrcDoc() {
+  // SPA só trata o clone como espelho acima de 800 caracteres (igual ao import real).
+  const filler =
+    " The unit sits between the outlet and the appliance so the visitor can confirm specs, price and shipping on the official checkout. ";
   return `<!doctype html><html><head><style>body{font-family:system-ui;margin:0;padding:24px}h1{font-size:28px}</style></head><body>
   <h1>Official StopWatt storefront</h1>
   <img src="${PNG}" alt="StopWatt" width="400" height="400">
-  <p>Clean power for appliances. Confirm price and shipping on checkout.</p>
+  <p>Clean power for appliances. Confirm price and shipping on checkout.${filler.repeat(8)}</p>
   <a href="https://offer.example/buy">Buy now</a>
   </body></html>`;
 }
@@ -100,13 +104,7 @@ async function install(page: Page, body: ReturnType<typeof buildPresell>) {
     route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify(body) });
   await page.route("**/public/presells/**", fulfill);
   await page.route("**/api/public/presells/**", fulfill);
-  await page.route("**/track/**", (route) =>
-    route.fulfill({
-      status: 200,
-      contentType: "text/html",
-      body: "<!doctype html><title>tracked</title><h1>Tracked offer</h1>",
-    }),
-  );
+  await mockTrackHop(page);
 }
 
 async function open(page: Page, type: string, niche: Niche) {
@@ -133,6 +131,26 @@ function assertNoPageErrors(errors: string[]) {
     (e) => !/ResizeObserver|Non-Error promise rejection/i.test(e),
   );
   expect(serious, serious.join("\n")).toEqual([]);
+}
+
+/** O espelho white vive no iframe sandboxed; o locator da página pai não o vê. */
+async function expectVisibleCopy(page: Page, re: RegExp) {
+  await expect
+    .poll(
+      async () => {
+        if ((await page.locator("[data-mirror-clip]").count()) > 0) {
+          return page
+            .frameLocator("[data-mirror-clip] iframe")
+            .getByText(re)
+            .first()
+            .isVisible()
+            .catch(() => false);
+        }
+        return page.getByText(re).first().isVisible().catch(() => false);
+      },
+      { timeout: 15_000 },
+    )
+    .toBe(true);
 }
 
 test.describe("auditoria WHITE — todos os tipos", () => {
@@ -174,8 +192,13 @@ test.describe("auditoria WHITE — todos os tipos", () => {
       }
 
       if (type === "tsl" || type === "dtc" || type === "review" || type === "vsl" || type === "vsl_tsl") {
-        // Espelho white: conteúdo oficial visível
-        await expect(page.getByText(/StopWatt|Official|storefront|oferta/i).first()).toBeVisible();
+        // Espelho white: conteúdo oficial visível (iframe)
+        await expectVisibleCopy(page, /StopWatt|Official|storefront|oferta/i);
+        if ((await page.locator("[data-mirror-clip]").count()) > 0) {
+          const buy = page.frameLocator("[data-mirror-clip] iframe").getByRole("link", { name: /buy now/i });
+          await expect(buy).toHaveAttribute("href", /\/track\/r\//);
+          expect(await buy.getAttribute("href")).toContain("audit-gclid");
+        }
       }
 
       // Sem desalinhamento óbvio: sem overflow horizontal grave
@@ -268,4 +291,71 @@ test.describe("auditoria BLACK — todos os tipos", () => {
       expect(overflow.scrollWidth).toBeLessThanOrEqual(overflow.clientWidth + 24);
     });
   }
+});
+
+test.describe("auditoria WHITE — modos de apresentação", () => {
+  const presentations = [
+    { id: "essentials", expectMirror: false, expectFold: false },
+    { id: "firstFold", expectMirror: true, expectFold: true },
+    { id: "mirror", expectMirror: true, expectFold: false },
+  ] as const;
+
+  for (const mode of presentations) {
+    test(`white / tsl / ${mode.id}`, async ({ page }) => {
+      const body = buildPresell("tsl", "white");
+      body.content = {
+        ...body.content,
+        importPresentation: mode.id,
+        ...(!mode.expectMirror
+          ? { salesText: "Resumo essencial da oferta para o visitante confirmar preco e envio." }
+          : {}),
+      };
+      await install(page, body);
+      await page.goto(`/p/${PAGE_ID}?gclid=audit-gclid&utm_source=google_ads`, {
+        waitUntil: "domcontentloaded",
+      });
+      await page.waitForTimeout(600);
+
+      if (mode.expectMirror) {
+        await expectVisibleCopy(page, /Official StopWatt storefront/i);
+        const clip = page.locator("[data-mirror-clip]");
+        await expect(clip).toHaveAttribute("data-mirror-clip", mode.expectFold ? "firstFold" : "full");
+        const buy = page.frameLocator("[data-mirror-clip] iframe").getByRole("link", { name: /buy now/i });
+        await expect(buy).toHaveAttribute("href", /\/track\/r\//);
+        if (mode.expectFold) {
+          await expect(page.getByRole("link", { name: /ver oferta oficial/i })).toBeVisible();
+        }
+      } else {
+        await expect(page.locator("[data-mirror-clip]")).toHaveCount(0);
+        await expect(page.getByText(/Official StopWatt storefront/i)).toHaveCount(0);
+        await expect(page.getByText(/StopWatt|Resumo essencial/i).first()).toBeVisible();
+      }
+
+      const offer = page.locator('a[href*="/track/r/"]').first();
+      if (mode.expectMirror && !mode.expectFold) {
+        await expect(
+          page.frameLocator("[data-mirror-clip] iframe").locator('a[href*="/track/r/"]').first(),
+        ).toBeVisible();
+      } else {
+        await expect(offer).toBeVisible();
+      }
+    });
+  }
+
+  test("black / tsl / informativa nao clona a sales page", async ({ page }) => {
+    const body = buildPresell("tsl", "black");
+    body.content = {
+      ...body.content,
+      importMirrorSrcDoc: mirrorSrcDoc(),
+    };
+    await install(page, body);
+    await page.goto(`/p/${PAGE_ID}?gclid=audit-gclid&utm_source=google_ads`, {
+      waitUntil: "domcontentloaded",
+    });
+    await page.waitForTimeout(600);
+    await expect(page.locator("[data-mirror-clip]")).toHaveCount(0);
+    await expect(page.getByText(/Official StopWatt storefront/i)).toHaveCount(0);
+    await expect(page.getByText(/cura milagrosa/i)).toHaveCount(0);
+    await expect(page.locator('a[href*="/track/r/"]').first()).toBeVisible();
+  });
 });

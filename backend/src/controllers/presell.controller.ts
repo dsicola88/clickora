@@ -976,6 +976,13 @@ export const presellController = {
       };
       recordCreateStage("10_serialize_response", Date.now() - tSer);
       recordCreateStage("00_total", Date.now() - tAll);
+      if (page.status === "published") {
+        void import("../lib/isolatedLanderService")
+          .then(({ syncIsolatedSnapshotForPresell }) =>
+            syncIsolatedSnapshotForPresell(userId, page.id),
+          )
+          .catch(() => undefined);
+      }
       res.status(201).json(body);
     } finally {
       endCreate();
@@ -1221,6 +1228,13 @@ export const presellController = {
     }
 
     void invalidateTrackEdgeDest(updated.id);
+    if (updated.status === "published") {
+      void import("../lib/isolatedLanderService")
+        .then(({ syncIsolatedSnapshotForPresell }) =>
+          syncIsolatedSnapshotForPresell(billingUserId(req), updated.id),
+        )
+        .catch(() => undefined);
+    }
 
     const mapped = mapPresell(updated) as Record<string, unknown>;
     if (cleanedPlaceholdersOnUpdate.length > 0) {

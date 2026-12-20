@@ -18,6 +18,7 @@ import { normalizePresellLocaleKey, resolveImportLanguage } from "./presellSourc
 import {
   affiliateHopResolveFailedMessage,
   brandFromSalesHostname,
+  cleanImportedSalesPageUrl,
   looksLikeAffiliateHopOnlyUrl,
   looksLikeNonProductImportBody,
   peekAffiliateHopRedirectUrl,
@@ -1986,7 +1987,7 @@ export async function importPresellFromProductUrl(input: ImportPresellInput): Pr
     sales_text,
     cta_text,
     images,
-    source_url: finalUrl,
+    source_url: cleanImportedSalesPageUrl(finalUrl) || finalUrl,
     affiliate_link: preservedAffiliate || input.affiliateLink || finalUrl,
     storefront_theme,
     storefront_hero_tint: tintedLightBgHits >= 1 && storefront_theme === "default",

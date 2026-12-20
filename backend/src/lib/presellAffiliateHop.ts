@@ -111,6 +111,30 @@ export function brandFromSalesHostname(hostname: string): string {
   return base.charAt(0).toUpperCase() + base.slice(1);
 }
 
+/** Remove IDs de sessão do hop na sales page; mantém aff_id / subid estáveis. */
+export function cleanImportedSalesPageUrl(raw: string): string {
+  const trimmed = raw.trim();
+  if (!trimmed) return "";
+  try {
+    const u = new URL(trimmed);
+    const drop: string[] = [];
+    u.searchParams.forEach((value, key) => {
+      const k = key.toLowerCase();
+      const v = value.toLowerCase();
+      if (
+        /sessid|session_?id|click_?id|transaction_id|hop_?id|everflow/.test(k) ||
+        /sessid/.test(v)
+      ) {
+        drop.push(key);
+      }
+    });
+    for (const key of drop) u.searchParams.delete(key);
+    return u.toString();
+  } catch {
+    return trimmed;
+  }
+}
+
 /** Origem limpa da sales page (sem query Everflow). */
 export function salesOriginFromHopDestination(destUrl: string): string | null {
   try {

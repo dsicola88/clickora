@@ -41,6 +41,7 @@ import { Switch } from "@/components/ui/switch";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { PRESELL_CREATION_LANGUAGES, normalizePresellLocale } from "@/lib/presellUiStrings";
 import { presellLanguageFromImport } from "@/lib/presellCampaignLanguage";
+import { cleanImportedSalesPageUrl } from "@/lib/presellAffiliateHop";
 import { toast } from "sonner";
 import { useAuth } from "@/contexts/AuthContext";
 import { presellService } from "@/services/presellService";
@@ -621,7 +622,7 @@ export default function PresellDashboard() {
     const content = (page.content || {}) as Record<string, unknown>;
     const settings = (page.settings || {}) as Record<string, unknown>;
     const affiliate = resolvePresellAffiliateLink(page);
-    const source = String(content.sourceUrl ?? "");
+    const source = cleanImportedSalesPageUrl(String(content.sourceUrl ?? ""));
     const rawNiche = String(content.generationNiche ?? content.generation_niche ?? "").trim();
     const mirrorLen = String(content.importMirrorSrcDoc ?? content.import_mirror_src_doc ?? "").length;
     const niche: PresellGenerationNiche =
@@ -825,7 +826,7 @@ export default function PresellDashboard() {
     setFormErrors({});
 
     const slug = sanitizeSlug(formData.pageSlug || formData.pageName);
-    const importUrl = formData.productLink.trim();
+    const importUrl = formData.productLink.trim() || formData.affiliateLink.trim();
     const ctaAffiliate = formData.affiliateLink.trim();
     if (!ctaAffiliate) {
       toast.error(t("pages.presells.toastOfferLinkRequired"));
@@ -1017,7 +1018,7 @@ export default function PresellDashboard() {
           affiliateLink: formData.affiliateLink.trim() || data.affiliate_link,
           productName: data.product_name,
           productImages: data.images,
-          sourceUrl: data.source_url,
+          sourceUrl: cleanImportedSalesPageUrl(String(data.source_url || "")) || data.source_url,
           generationNiche: data.generation_niche,
           ...(normalizedOfferMarket || data.offer_market
             ? { offerMarket: normalizedOfferMarket || data.offer_market }
@@ -2267,29 +2268,28 @@ export default function PresellDashboard() {
         })}
       </p>
 
-      <div className="bg-card rounded-xl shadow-card border border-border/50 overflow-hidden">
-        <div className="overflow-x-auto">
-          <table className="w-full text-sm">
-            <thead>
-              <tr className="border-b border-border bg-muted/30">
-                <th className="text-left py-3 px-4 font-medium text-muted-foreground">{t("pages.presells.colName")}</th>
-                <th className="text-left py-3 px-4 font-medium text-muted-foreground">{t("pages.presells.colType")}</th>
-                <th className="text-left py-3 px-4 font-medium text-muted-foreground">{t("pages.presells.colPublicLink")}</th>
-                <th className="text-left py-3 px-4 font-medium text-muted-foreground">{t("pages.presells.colStatus")}</th>
-                <th className="text-right py-3 px-4 font-medium text-muted-foreground">
-                  <Settings className="h-4 w-4 inline" />
-                </th>
-              </tr>
-            </thead>
-            <tbody>
+      <div className="bg-card rounded-xl shadow-card border border-border/50 overflow-x-auto">
+        <div className="hidden lg:grid grid-cols-[minmax(9rem,1.1fr)_minmax(8rem,0.8fr)_minmax(16rem,1.6fr)_7rem_auto] gap-3 border-b border-border bg-muted/30 px-4 py-3 text-sm font-medium text-muted-foreground">
+          <span>{t("pages.presells.colName")}</span>
+          <span>{t("pages.presells.colType")}</span>
+          <span>{t("pages.presells.colPublicLink")}</span>
+          <span>{t("pages.presells.colStatus")}</span>
+          <span className="justify-self-end">
+            <Settings className="h-4 w-4 inline" />
+          </span>
+        </div>
+        <div className="divide-y divide-border/50">
               {filteredPages.map((page) => (
-                <tr key={page.id} className="border-b border-border/50 hover:bg-muted/20 transition-colors">
-                  <td className="py-3 px-4">
-                    <span className="inline-flex items-center px-3 py-1 rounded-md bg-primary text-primary-foreground text-xs font-medium">
+                <div
+                  key={page.id}
+                  className="grid gap-3 px-4 py-3 hover:bg-muted/20 transition-colors lg:grid-cols-[minmax(9rem,1.1fr)_minmax(8rem,0.8fr)_minmax(16rem,1.6fr)_7rem_auto] lg:items-start"
+                >
+                  <div className="min-w-0">
+                    <span className="inline-flex max-w-full items-center px-3 py-1 rounded-md bg-primary text-primary-foreground text-xs font-medium break-words">
                       {page.title}
                     </span>
-                  </td>
-                  <td className="py-3 px-4 text-muted-foreground">
+                  </div>
+                  <div className="text-muted-foreground text-sm">
                     {canWritePresells ? (
                       <button
                         type="button"
@@ -2302,13 +2302,13 @@ export default function PresellDashboard() {
                     ) : (
                       getPresellTypeLabel(page.type)
                     )}
-                  </td>
-                  <td className="py-3 px-4 max-w-[min(100vw,22rem)]">
+                  </div>
+                  <div className="min-w-0">
                     <div className="flex flex-col gap-1">
                       {(() => {
                         const lander = getPublicPresellFullUrl(customDomains, page.custom_domain_id, page);
                         return lander ? (
-                          <code className="text-[11px] sm:text-xs text-primary break-all leading-snug">{lander}</code>
+                          <code className="text-[11px] sm:text-xs text-primary break-words leading-snug">{lander}</code>
                         ) : (
                           <span className="text-[11px] sm:text-xs text-amber-600 dark:text-amber-400 leading-snug">
                             {PUBLIC_DOMAIN_REQUIRED_MESSAGE}
@@ -2347,8 +2347,8 @@ export default function PresellDashboard() {
                         </button>
                       </div>
                     </div>
-                  </td>
-                  <td className="py-3 px-4">
+                  </div>
+                  <div>
                     {canWritePresells ? (
                       <button
                         type="button"
@@ -2364,9 +2364,9 @@ export default function PresellDashboard() {
                         {page.status === "published" ? t("pages.presells.statusPublished") : page.status === "draft" ? t("pages.presells.statusDraft") : t("pages.presells.statusPaused")}
                       </span>
                     )}
-                  </td>
-                  <td className="py-3 px-4">
-                    <div className="flex items-center justify-end gap-1">
+                  </div>
+                  <div>
+                    <div className="flex items-center justify-start lg:justify-end gap-1 flex-wrap">
                       {canWritePresells ? (
                         <button
                           type="button"
@@ -2478,18 +2478,14 @@ export default function PresellDashboard() {
                         </DropdownMenuContent>
                       </DropdownMenu>
                     </div>
-                  </td>
-                </tr>
+                  </div>
+                </div>
               ))}
               {filteredPages.length === 0 && (
-                <tr>
-                  <td colSpan={5} className="text-center text-muted-foreground py-8">
-                    {fill(t("pages.presells.searchNone"), { q: searchTerm })}
-                  </td>
-                </tr>
+                <p className="text-center text-muted-foreground py-8">
+                  {fill(t("pages.presells.searchNone"), { q: searchTerm })}
+                </p>
               )}
-            </tbody>
-          </table>
         </div>
       </div>
 

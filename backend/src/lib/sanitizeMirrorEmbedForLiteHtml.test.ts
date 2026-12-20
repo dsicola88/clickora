@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
-import { sanitizeMirrorEmbedForLiteHtml } from "./sanitizeMirrorEmbedForLiteHtml";
+import { repairIsolatedPublishedHtml, sanitizeMirrorEmbedForLiteHtml } from "./sanitizeMirrorEmbedForLiteHtml";
 
 describe("sanitizeMirrorEmbedForLiteHtml", () => {
   it("mantém YouTube iframe e remove tracker", () => {
@@ -32,5 +32,33 @@ describe("sanitizeMirrorEmbedForLiteHtml", () => {
     assert.match(out, /Terms/);
     assert.match(out, /Privacy/);
     assert.match(out, /Support/);
+  });
+
+  it("repara CTAs sem href e absolutiza políticas relativas da sales page", () => {
+    const raw = `<html><body>
+      <a class="header_button btn_package_scorall">Try It Risk-Free</a>
+      <a href="javascript:void(0)">Rush My Order</a>
+      <a href="/common/privacy.html">Privacy</a>
+      <a href="/api/track/r/11111111-1111-4111-8111-111111111111">Add To Cart</a>
+    </body></html>`;
+    const out = sanitizeMirrorEmbedForLiteHtml(raw, {
+      trackHref: "https://go.example.com/api/track/r/11111111-1111-4111-8111-111111111111",
+      sourceUrl: "https://denta-vive.com/ecom246",
+    });
+    assert.match(out, /Try It Risk-Free/);
+    assert.match(out, /Rush My Order/);
+    assert.match(out, /href="https:\/\/go\.example\.com\/api\/track\/r\/11111111-1111-4111-8111-111111111111"/);
+    assert.match(out, /href="https:\/\/denta-vive\.com\/common\/privacy\.html"/);
+    assert.match(out, /href="\/api\/track\/r\/11111111-1111-4111-8111-111111111111"/);
+    assert.doesNotMatch(out, /javascript:/i);
+  });
+
+  it("snapshot publicado repara CTA morto sem remover o HTML à volta", () => {
+    const raw = `<!DOCTYPE html><html><body><div class="mirror"><a class="btn_package_scorall">Rush My Order</a></div></body></html>`;
+    const out = repairIsolatedPublishedHtml(raw, {
+      trackHref: "https://getvitalitydigest.online/api/track/r/11111111-1111-4111-8111-111111111111",
+    });
+    assert.match(out, /href="https:\/\/getvitalitydigest\.online\/api\/track\/r\/11111111-1111-4111-8111-111111111111"/);
+    assert.match(out, /Rush My Order/);
   });
 });

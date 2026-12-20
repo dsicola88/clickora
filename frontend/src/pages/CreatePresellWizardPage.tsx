@@ -65,7 +65,7 @@ import {
   type PublishReadinessItem,
 } from "@/components/PresellPublishReadiness";
 import { buildEliteQualityBar } from "@/lib/presellEliteQuality";
-import { looksLikeAffiliateHopOnlyUrl } from "@/lib/presellAffiliateHop";
+import { cleanImportedSalesPageUrl, looksLikeAffiliateHopOnlyUrl } from "@/lib/presellAffiliateHop";
 import { OFFER_MARKET_OPTIONS, type OfferMarketCode } from "@/lib/offerMarket";
 import {
   PRESELL_EN_MARKET_PACKS,
@@ -261,7 +261,6 @@ export default function CreatePresellWizardPage() {
     mutationFn: async () => {
       const type = presellType;
       const titleSeed = campaignName.trim() || t("pages.createPresell.defaultTitle");
-      const slug = `${slugFromTitle(titleSeed)}-${Date.now().toString(36).slice(-4)}`;
       const offer = offerUrl.trim();
       /** Knownwalk/SmartAdv: se não houver sales page, o backend resolve o hop no browser (como BuyGoods). */
       const productPage = productPageUrl.trim() || offer;
@@ -296,7 +295,7 @@ export default function CreatePresellWizardPage() {
       }
 
       /** Hop afiliado → sales page: preenche o 2.º campo para white/espelho nas próximas criações. */
-      const resolvedSource = String(imported.data.source_url || "").trim();
+      const resolvedSource = cleanImportedSalesPageUrl(String(imported.data.source_url || "").trim());
       if (
         !productPageUrl.trim() &&
         resolvedSource &&
@@ -309,7 +308,7 @@ export default function CreatePresellWizardPage() {
         let content: Record<string, unknown>;
         let video_url: string | null = null;
         let mirrorOk = false;
-        const pageTitle = titleSeed.slice(0, 200);
+        let pageTitle = titleSeed.slice(0, 200);
 
         if (imported.data) {
           const data = imported.data;
@@ -323,6 +322,7 @@ export default function CreatePresellWizardPage() {
             importedTitle.length < 3 ||
             /^(home|welcome|example domain|document|nova presell|new page)$/i.test(importedTitle);
           const resolvedTitle = titleLooksWeak ? pageTitle : importedTitle || pageTitle;
+          pageTitle = resolvedTitle.slice(0, 200);
           content = {
             title: resolvedTitle,
             subtitle: data.subtitle,
@@ -332,7 +332,7 @@ export default function CreatePresellWizardPage() {
             affiliateLink: offer || data.affiliate_link,
             productName: titleLooksWeak ? pageTitle : data.product_name || resolvedTitle,
             productImages: data.images,
-            sourceUrl: data.source_url || productPage,
+            sourceUrl: cleanImportedSalesPageUrl(data.source_url || productPage) || productPage,
             generationNiche: data.generation_niche ?? generationNiche,
             ...(offerMarket || data.offer_market ? { offerMarket: offerMarket || data.offer_market } : {}),
             policyUrls: sanitizeImportedPolicyUrls(data.policy_urls) ?? undefined,
@@ -514,6 +514,24 @@ export default function CreatePresellWizardPage() {
       }
 
       const a = buildContent(type);
+      const slug = `${slugFromTitle(a.pageTitle || titleSeed)}-${Date.now().toString(36).slice(-4)}`;
+      const autoCampaign =
+        (() => {
+          try {
+            const host = new URL(productPageUrl.trim() || offer).hostname.replace(/^www\./, "");
+            return `${host} — ${trafficSource}`;
+          } catch {
+            return "";
+          }
+        })();
+      if (
+        campaignId &&
+        a.pageTitle &&
+        (campaignName.trim() === autoCampaign || /^.+\s—\s(Google Ads|Meta Ads|TikTok Ads|Native|Email|Outra)$/i.test(campaignName.trim()))
+      ) {
+        setCampaignName(a.pageTitle);
+        void campaignsService.update(campaignId, { name: a.pageTitle }).catch(() => undefined);
+      }
       setGenPhase("publish");
       /** Cria em draft → bake CTAs com id real → publica se readiness OK. */
       const { data: pageA, error: errA } = await presellService.create({
@@ -659,7 +677,7 @@ export default function CreatePresellWizardPage() {
               );
               return { destination_url: url, label, order_index: order, weight };
             };
-            const rotSlug = `pack-${slugFromTitle(titleSeed)}-${Date.now().toString(36).slice(-5)}`;
+            const rotSlug = `pack-${slugFromTitle(a.pageTitle || titleSeed)}-${Date.now().toString(36).slice(-5)}`;
             const { data: rotator, error: rotErr } = await trafficRotatorsService.create({
               name: `3 variantes · ${titleSeed}`.slice(0, 120),
               slug: rotSlug,
@@ -686,7 +704,7 @@ export default function CreatePresellWizardPage() {
         setGenPhase("ab");
         const typeB = abTypeB === type ? defaultAbPresellTypeB(type, generationNiche) : abTypeB;
         const b = buildContent(typeB);
-        const slugB = `${slugFromTitle(titleSeed)}-b-${Date.now().toString(36).slice(-4)}`;
+        const slugB = `${slugFromTitle(a.pageTitle || titleSeed)}-b-${Date.now().toString(36).slice(-4)}`;
         const settingsB: Record<string, unknown> = {
           ...settings,
           ...(typeB === "cookies" ? { cookieRedirectToOffer, cookieBannerStyle } : {}),
@@ -730,7 +748,7 @@ export default function CreatePresellWizardPage() {
           setGenPhase("rotator");
           const urlA = getPublicPresellFullUrl(customDomains, pageALive.custom_domain_id ?? null, pageALive);
           const urlB = getPublicPresellFullUrl(customDomains, pageB.custom_domain_id ?? null, pageB);
-          const rotSlug = `ab-${slugFromTitle(titleSeed)}-${Date.now().toString(36).slice(-5)}`;
+          const rotSlug = `ab-${slugFromTitle(a.pageTitle || titleSeed)}-${Date.now().toString(36).slice(-5)}`;
           const { data: rotator, error: rotErr } = await trafficRotatorsService.create({
             name: `A/B · ${titleSeed}`.slice(0, 120),
             slug: rotSlug,
@@ -1313,6 +1331,7 @@ export default function CreatePresellWizardPage() {
                     setAbTypeB(defaultAbPresellTypeB(presellType, generationNiche));
                   }
                 }}
+                aria-label={t("pages.createPresell.abTitle")}
               />
             </div>
             {enableAbTest ? (

@@ -139,6 +139,8 @@ export default function CampaignsPage() {
                   </Link>
                   {c.presell ? (
                     <p className="text-[10px] text-muted-foreground truncate max-w-[220px]">{c.presell.title}</p>
+                  ) : c.presell_id ? (
+                    <p className="text-[10px] text-muted-foreground truncate max-w-[220px]">{t("pages.campaigns.linkedPresell")}</p>
                   ) : (
                     <p className="text-[10px] text-amber-600">{t("pages.campaigns.noPresell")}</p>
                   )}

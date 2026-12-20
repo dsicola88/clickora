@@ -19,6 +19,23 @@ function hostnameNoWww(url: string): string {
   }
 }
 
+const MIRROR_OFFER_CTA_LABEL =
+  /order\s*now|buy\s*now|add to cart|comprar agora|shop now|checkout|get started|go directly|official site|official shop|get\s+[\w\s]{0,48}official|get\s+(?:[\w.'’-]+\s+){0,6}now\b|claim\s+offer|secure\s+order|ver oferta|continuar|try\s+it|risk[\s-]?free|rush\s+my\s+order|order\s+today|buy\s+today/i;
+
+const MIRROR_BUTTONISH_CLASS =
+  /\b(?:btn[\w-]*|[\w-]*button|cta[\w-]*|elementor-button|anchor_to_product)\b/i;
+
+const MIRROR_SOFT_NAV_LABEL =
+  /^(contact|contacto|terms(\s+of\s+(service|use))?|privacy(\s+policy)?|return(\s+policy)?|returns|refund(\s+policy)?|disclaimer|shipping(\s+policy)?|cookie(\s+policy)?|about(\s+us)?|faq|support|references)$/i;
+
+/** CTA comercial no espelho: texto de compra ou classe de botão, nunca rodapé legal. */
+export function isMirrorOfferCtaLabel(label: string, className = ""): boolean {
+  const text = (label || "").replace(/\s+/g, " ").trim();
+  if (text && MIRROR_SOFT_NAV_LABEL.test(text)) return false;
+  if (MIRROR_OFFER_CTA_LABEL.test(text)) return true;
+  return Boolean(className && MIRROR_BUTTONISH_CLASS.test(className));
+}
+
 /** Hostnames típicos de checkout / plataformas de afiliados (Hoplink pode ser outro domínio que o carrinho). */
 const COMMERCE_HOST_MARKERS = [
   "buygoods",
@@ -859,11 +876,8 @@ export function finalizeMirrorSrcDocForImport(
       a.remove();
       return;
     }
-    const offerCta =
-      /order\s*now|buy\s*now|add to cart|comprar agora|shop now|checkout|get started|go directly|official site|official shop|get\s+[\w\s]{0,48}official|get\s+(?:[\w.'’-]+\s+){0,6}now\b|claim\s+offer|secure\s+order|ver oferta|continuar/i.test(
-        label,
-      );
-    if (!href || href.trim().toLowerCase().startsWith("javascript:")) {
+    const offerCta = isMirrorOfferCtaLabel(label, a.getAttribute("class") || "");
+    if (!href || href.trim().toLowerCase().startsWith("javascript:") || href.trim().toLowerCase().startsWith("void:")) {
       if (offerCta) {
         a.setAttribute("href", CLICKORA_MIRROR_TRACK_MARKER);
         a.setAttribute("target", "_top");
@@ -889,14 +903,10 @@ export function finalizeMirrorSrcDocForImport(
     const isLegalOrSupport =
       !offerCta && isAuthorizedLegalOrSupportAnchor({ abs, label, trustedHosts: hosts });
     if (isLegalOrSupport) {
-      if (href.startsWith("/") && !href.startsWith("//")) {
-        a.setAttribute("href", href);
-      } else {
-        a.setAttribute("href", abs.href);
-        // Políticas/contacto do vendedor: novo separador, a presell fica aberta.
-        a.setAttribute("target", "_blank");
-        a.setAttribute("rel", "noopener noreferrer");
-      }
+      // Relativos `/common/terms.html` 404 no host isolado — absolutizar na origem da sales page.
+      a.setAttribute("href", abs.href);
+      a.setAttribute("target", "_blank");
+      a.setAttribute("rel", "noopener noreferrer");
       return;
     }
     a.setAttribute("target", "_top");

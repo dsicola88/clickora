@@ -63,6 +63,8 @@ export async function bakeAndMaybePublishPresell(args: {
   }
 
   const trackingHtml = collectOfferTrackingHtmlFromContent(content);
+  const settings = (args.page.settings ?? {}) as Record<string, unknown>;
+  const contentSettings = content;
   const readinessPreview = buildPublishReadinessFromPresell({
     status: "draft",
     affiliateLink: affiliate,
@@ -71,6 +73,11 @@ export async function bakeAndMaybePublishPresell(args: {
     customDomainId: args.page.custom_domain_id || null,
     publicUrl: args.publicUrl || null,
     customDomainHttpsPending: args.customDomainHttpsPending,
+    importPresentation:
+      typeof contentSettings.importPresentation === "string" ? contentSettings.importPresentation : null,
+    affiliateDisclosure:
+      typeof settings.affiliateDisclosure === "string" ? settings.affiliateDisclosure : null,
+    marketCountry: typeof settings.marketCountry === "string" ? settings.marketCountry : null,
   });
   const block = publishBlockedByReadiness(readinessPreview);
   const tryPublish = args.wantPublished && !block;
@@ -84,6 +91,7 @@ export async function bakeAndMaybePublishPresell(args: {
   const live = (updated ?? args.page) as Presell & { compliance_blocked?: boolean };
   const complianceBlocked = Boolean(live.compliance_blocked);
   const readinessBlocked = Boolean(tryPublish && !complianceBlocked && live.status !== "published");
+  const liveSettings = ((live.settings ?? args.page.settings) ?? {}) as Record<string, unknown>;
   const readiness = buildPublishReadinessFromPresell({
     status: live.status,
     affiliateLink: affiliate,
@@ -92,6 +100,11 @@ export async function bakeAndMaybePublishPresell(args: {
     customDomainId: live.custom_domain_id || null,
     publicUrl: args.publicUrl || null,
     customDomainHttpsPending: args.customDomainHttpsPending,
+    importPresentation:
+      typeof content.importPresentation === "string" ? content.importPresentation : null,
+    affiliateDisclosure:
+      typeof liveSettings.affiliateDisclosure === "string" ? liveSettings.affiliateDisclosure : null,
+    marketCountry: typeof liveSettings.marketCountry === "string" ? liveSettings.marketCountry : null,
   });
 
   return {

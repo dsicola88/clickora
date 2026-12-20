@@ -1,4 +1,5 @@
 import { expect, test, type Page, type Route } from "@playwright/test";
+import { mockTrackHop } from "./mockTrackHop";
 
 const PAGE_ID = "11111111-1111-4111-8111-111111111111";
 const PARENT_CLICK = "22222222-2222-4222-8222-222222222222";
@@ -43,7 +44,7 @@ async function installPresell(page: Page, body: ReturnType<typeof presell>, imag
     route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify(body) });
   await page.route("**/public/presells/**", fulfillPresell);
   await page.route("**/api/public/presells/**", fulfillPresell);
-  await page.route("**/track/**", (route) => route.fulfill({ status: 204, body: "" }));
+  await mockTrackHop(page);
   const pngBody = Buffer.from(PNG.split(",")[1], "base64");
   const serveImage = (route: Route) => {
     if (images === "fail") return route.abort();
@@ -110,13 +111,7 @@ test.describe("presell — produto visível com cookies", () => {
       .getByRole("button", { name: /^(accept|allow|accept all|permitir|aceitar tudo|aceitar)$/i })
       .click();
     await expect(page.getByTestId("presell-cookie-card")).not.toBeVisible();
-    await page.route("**/track/**", (route) =>
-      route.fulfill({
-        status: 200,
-        contentType: "text/html",
-        body: "<!doctype html><title>tracked</title>",
-      }),
-    );
+    await mockTrackHop(page, "<!doctype html><title>tracked</title>");
     const offerCta = page.getByRole("link", { name: "Order Now" });
     await expect(offerCta).toHaveCount(1);
     const href = await offerCta.getAttribute("href");
@@ -186,13 +181,7 @@ test.describe("presell — produto visível com cookies", () => {
     await page.goto(
       `/p/${PAGE_ID}?gclid=test-gclid&sub1=kw-1&utm_source=google_ads&utm_medium=cpc&parent_click_id=${PARENT_CLICK}`,
     );
-    await page.route("**/track/**", (route) =>
-      route.fulfill({
-        status: 200,
-        contentType: "text/html",
-        body: "<!doctype html><title>tracked</title><h1>Tracked offer</h1>",
-      }),
-    );
+    await mockTrackHop(page);
     await expect(page.getByTestId("presell-cookie-card")).toBeVisible();
     await page
       .getByTestId("presell-cookie-card")
@@ -216,41 +205,39 @@ test.describe("presell — produto visível com cookies", () => {
   });
 
   test("o espelho importado permanece visível com o modal de cookies", async ({ page }) => {
-    const mirror = `<!doctype html><html><body><h1>StopWatt official page</h1><img src="${PNG}" alt="StopWatt unit" width="800" height="800"><p>${"The unit sits between the outlet and the appliance. ".repeat(12)}</p></body></html>`;
+    const mirror = `<!doctype html><html><body><h1>StopWatt official page</h1><img src="${PNG}" alt="StopWatt unit" width="800" height="800"><p>${"The unit sits between the outlet and the appliance. ".repeat(12)}</p><a href="https://offer.example/buy">Order Now</a></body></html>`;
     await installPresell(
       page,
       presell("cookies", { content: { generationNiche: "white", importMirrorSrcDoc: mirror } }),
       "ok",
     );
     await page.goto(`/p/${PAGE_ID}?gclid=test-gclid&sub1=kw-1&parent_click_id=${PARENT_CLICK}`);
-    await expect(page.getByRole("heading", { name: "StopWatt official page" })).toBeVisible();
+    const mirrorFrame = page.frameLocator("[data-mirror-clip] iframe");
+    await expect(mirrorFrame.getByRole("heading", { name: "StopWatt official page" })).toBeVisible();
     await expect(page.getByTestId("presell-cookie-card")).toBeVisible();
-    await expect(page.locator("iframe")).toHaveCount(0);
-    await page.route("**/track/**", (route) =>
-      route.fulfill({
-        status: 200,
-        contentType: "text/html",
-        body: "<!doctype html><title>tracked</title><h1>Tracked offer</h1>",
-      }),
-    );
+    await expect(page.locator("[data-mirror-clip] iframe")).toHaveCount(1);
+    await mockTrackHop(page);
     await page
       .getByTestId("presell-cookie-card")
       .getByRole("button", { name: /^(accept|allow|accept all|permitir|aceitar tudo|aceitar)$/i })
       .click();
     await expect(page.getByTestId("presell-cookie-card")).not.toBeVisible();
-    await page.getByRole("link", { name: /order now/i }).click();
-    await expect(page).toHaveURL(/\/track\//);
+    // Aceitar reconstrói o srcDoc do iframe (consentimento de marketing); esperar o clone estável.
+    await expect(mirrorFrame.getByRole("heading", { name: "StopWatt official page" })).toBeVisible();
+    const order = mirrorFrame.getByRole("link", { name: /order now/i });
+    await expect(order).toBeVisible();
+    await expect(order).toHaveAttribute("href", /\/track\/r\//);
+    await expect(async () => {
+      if (!/\/track\//.test(page.url())) {
+        await mirrorFrame.getByRole("link", { name: /order now/i }).click();
+      }
+      await expect(page).toHaveURL(/\/track\//);
+    }).toPass({ timeout: 15_000 });
   });
 
   test("fechar o desconto (X) só fecha o aviso e fica na página; a oferta abre pelo CTA", async ({ page }) => {
     await openPresell(page, "desconto");
-    await page.route("**/track/**", (route) =>
-      route.fulfill({
-        status: 200,
-        contentType: "text/html",
-        body: "<!doctype html><title>tracked</title><h1>Tracked offer</h1>",
-      }),
-    );
+    await mockTrackHop(page);
     const sheet = page.getByTestId("presell-discount-sheet");
     await expect(sheet).toBeVisible();
     await page.getByTestId("presell-discount-close").click();
@@ -281,7 +268,11 @@ test.describe("presell — produto visível com cookies", () => {
       }),
     );
     await page.goto(`/p/${PAGE_ID}`);
-    await expect(page.getByText(/ainda não está publicada/)).toBeVisible({ timeout: 20_000 });
+    // Visitante vê mensagem neutra; o detalhe «ainda não está publicada» fica no painel.
+    await expect(page.getByText(/não está disponível|not available|no está disponible/i)).toBeVisible({
+      timeout: 20_000,
+    });
+    await expect(page.getByText(/ainda não está publicada/)).toHaveCount(0);
     await expect(page.locator("[data-presell-hero='product']")).toHaveCount(0);
   });
 

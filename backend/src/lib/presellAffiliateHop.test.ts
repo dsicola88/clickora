@@ -5,6 +5,7 @@ import {
   brandFromSalesHostname,
   looksLikeAffiliateHopOnlyUrl,
   looksLikeNonProductImportBody,
+  cleanImportedSalesPageUrl,
   salesOriginFromHopDestination,
   stubHtmlForHopResolvedBrand,
 } from "./presellAffiliateHop";
@@ -21,6 +22,16 @@ describe("presellAffiliateHop", () => {
     assert.equal(looksLikeAffiliateHopOnlyUrl("https://mwzenith.com/12271/11202/7/"), true);
     assert.equal(looksLikeAffiliateHopOnlyUrl("https://tryvisivra.com/pv-v2?src=1"), false);
     assert.equal(looksLikeAffiliateHopOnlyUrl("https://mwzenith.com/"), false);
+    assert.equal(looksLikeAffiliateHopOnlyUrl("https://mwzenith.com/11806/19298/15/?"), true);
+  });
+
+  it("limpa sessão do hop na sales page sem perder aff_id", () => {
+    assert.equal(
+      cleanImportedSalesPageUrl(
+        "https://denta-vive.com/ecom246?aff_id=63&subid2=11806_sessid20261220082713383&subid=19298",
+      ),
+      "https://denta-vive.com/ecom246?aff_id=63&subid=19298",
+    );
   });
 
   it("não classifica sales pages reais como hop", () => {

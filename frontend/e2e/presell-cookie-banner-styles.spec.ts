@@ -7,6 +7,7 @@
  * COOKIE_SHOTS=/dir grava capturas desktop/mobile de cada estilo (revisão visual manual).
  */
 import { expect, test, type Page, type Route } from "@playwright/test";
+import { mockTrackHop } from "./mockTrackHop";
 
 const HOP = "https://example.com/offer-cookie-styles";
 const STYLES = ["classicBar", "minimalGreen", "darkBar", "glassBar", "cornerCard", "floatingCard"] as const;
@@ -72,13 +73,7 @@ async function mock(page: Page, body: ReturnType<typeof pageBody>) {
     route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify(body) });
   await page.route("**/public/presells/**", fulfill);
   await page.route("**/api/public/presells/**", fulfill);
-  await page.route("**/track/**", (route) =>
-    route.fulfill({
-      status: 200,
-      contentType: "text/html",
-      body: "<!doctype html><title>tracked</title><h1>Tracked offer</h1>",
-    }),
-  );
+  await mockTrackHop(page);
 }
 
 let seq = 0;

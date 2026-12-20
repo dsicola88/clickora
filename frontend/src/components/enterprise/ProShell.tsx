@@ -137,7 +137,7 @@ export function ProTh({
   return (
     <th
       className={cn(
-        "sticky top-0 z-10 border-b border-border/70 bg-muted/50 px-3 py-2 text-[10px] font-semibold uppercase tracking-[0.05em] text-muted-foreground backdrop-blur",
+        "border-b border-border/70 bg-muted/50 px-3 py-2 text-[10px] font-semibold uppercase tracking-[0.05em] text-muted-foreground",
         align === "right" && "text-right",
         align === "left" && "text-left",
         className,

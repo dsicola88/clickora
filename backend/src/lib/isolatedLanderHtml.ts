@@ -9,6 +9,7 @@ import {
   isPresellLiteHtmlEligible,
   type PresellLiteHtmlInput,
 } from "./presellLiteHtml";
+import { pickPresellHeroImage } from "./presellHeroImage";
 
 function escapeHtml(s: string): string {
   return s
@@ -27,23 +28,159 @@ function str(v: unknown, max = 400): string {
 }
 
 function firstImage(content: Record<string, unknown>): string {
-  const direct =
-    str(content.product_image_url, 2000) ||
-    str(content.productImageUrl, 2000) ||
-    str(content.image_url, 2000) ||
-    str(content.hero_image, 2000);
-  if (direct && /^https?:\/\//i.test(direct)) return direct;
-  const imgs = content.product_images ?? content.productImages ?? content.images;
-  if (Array.isArray(imgs)) {
-    for (const item of imgs) {
-      if (typeof item === "string" && /^https?:\/\//i.test(item.trim())) return item.trim().slice(0, 2000);
-      if (item && typeof item === "object") {
-        const u = str((item as Record<string, unknown>).url, 2000);
-        if (u && /^https?:\/\//i.test(u)) return u;
-      }
-    }
+  return pickPresellHeroImage(content);
+}
+
+function cookieCopy(lang?: string | null): {
+  title: string;
+  body: string;
+  accept: string;
+  close: string;
+  policy: string;
+} {
+  const l = (lang || "en").toLowerCase();
+  if (l.startsWith("pt")) {
+    return {
+      title: "A sua privacidade importa",
+      body: "Usamos cookies para fazer esta página funcionar, medir visitas e, quando activo, apoiar publicidade. Aceitar autoriza esse uso. Fechar mantém só cookies essenciais. A medição essencial da visita não depende de Aceitar.",
+      accept: "Aceitar",
+      close: "Fechar",
+      policy: "Política de cookies",
+    };
   }
-  return "";
+  if (l.startsWith("es")) {
+    return {
+      title: "Su privacidad importa",
+      body: "Usamos cookies para que esta página funcione, medir visitas y, si está activo, apoyar publicidad. Aceptar autoriza ese uso. Cerrar mantiene solo cookies esenciales. La medición esencial de la visita no depende de Aceptar.",
+      accept: "Aceptar",
+      close: "Cerrar",
+      policy: "Política de cookies",
+    };
+  }
+  if (l.startsWith("de")) {
+    return {
+      title: "Ihre Privatsphäre ist uns wichtig",
+      body: "Wir verwenden Cookies, damit diese Seite funktioniert, Besuche zu messen und, falls aktiviert, Werbung zu unterstützen. Akzeptieren erlaubt diese Nutzung. Schließen behält nur notwendige Cookies. Die notwendige Besuchsmessung hängt nicht von Akzeptieren ab.",
+      accept: "Akzeptieren",
+      close: "Schließen",
+      policy: "Cookie-Richtlinie",
+    };
+  }
+  return {
+    title: "Your privacy matters",
+    body: "We use cookies to run this page, measure visits and, where enabled, support advertising. Accept agrees to this use. Close keeps essential cookies only. Essential visit measurement does not depend on Accept.",
+    accept: "Accept",
+    close: "Close",
+    policy: "Cookie Policy",
+  };
+}
+
+export function injectIsolatedCookieBanner(html: string, lang?: string | null): string {
+  if (/id="ck-banner"/i.test(html)) return html;
+  const copy = cookieCopy(lang);
+  const banner = `
+<div id="ck-banner" role="dialog" aria-labelledby="ck-title" style="position:fixed;left:0;right:0;bottom:0;z-index:40;background:#fff;border-top:1px solid #e2e8f0;padding:16px 18px;font-family:system-ui,sans-serif;box-shadow:0 -8px 24px rgba(15,23,42,.08)">
+  <p id="ck-title" style="margin:0 0 8px;font-weight:700;color:#0f172a">${escapeHtml(copy.title)}</p>
+  <p style="margin:0 0 12px;font-size:14px;line-height:1.45;color:#334155">${escapeHtml(copy.body)} <a href="/aviso-cookies">${escapeHtml(copy.policy)}</a></p>
+  <div style="display:flex;gap:8px;flex-wrap:wrap">
+    <button type="button" id="ck-accept" style="flex:1;min-width:120px;padding:10px 14px;border:0;border-radius:8px;background:#0f766e;color:#fff;font-weight:600">${escapeHtml(copy.accept)}</button>
+    <button type="button" id="ck-close" style="flex:1;min-width:120px;padding:10px 14px;border:1px solid #cbd5e1;border-radius:8px;background:#fff;color:#0f172a;font-weight:600">${escapeHtml(copy.close)}</button>
+  </div>
+</div>
+<script>
+(function(){
+  try {
+    if (localStorage.getItem("ck_choice")) {
+      var b=document.getElementById("ck-banner");
+      if (b) b.remove();
+      return;
+    }
+  } catch (e) {}
+  function hide(v){
+    try { localStorage.setItem("ck_choice", v); } catch (e) {}
+    var b=document.getElementById("ck-banner");
+    if (b) b.remove();
+  }
+  var a=document.getElementById("ck-accept");
+  var c=document.getElementById("ck-close");
+  if (a) a.addEventListener("click", function(){ hide("accept"); });
+  if (c) c.addEventListener("click", function(){ hide("close"); });
+})();
+</script>`;
+  if (/<\/body>/i.test(html)) return html.replace(/<\/body>/i, `${banner}\n</body>`);
+  return `${html}${banner}`;
+}
+
+export function isolatedLegalKind(pathname: string): "cookies" | "privacy" | "terms" | null {
+  const p = (pathname.split("?")[0] || "/").replace(/\/+$/, "") || "/";
+  if (p === "/aviso-cookies") return "cookies";
+  if (p === "/privacidade") return "privacy";
+  if (p === "/termos") return "terms";
+  return null;
+}
+
+export function buildIsolatedLegalHtml(kind: "cookies" | "privacy" | "terms", lang?: string | null): string {
+  const l = (lang || "en").toLowerCase();
+  const pt = l.startsWith("pt");
+  const title =
+    kind === "cookies"
+      ? pt
+        ? "Aviso de cookies"
+        : "Cookie notice"
+      : kind === "privacy"
+        ? pt
+          ? "Privacidade"
+          : "Privacy"
+        : pt
+          ? "Termos"
+          : "Terms";
+  const body =
+    kind === "cookies"
+      ? pt
+        ? "Esta página pública pode usar armazenamento técnico para lembrar a escolha do aviso de cookies. A medição essencial de visitas e o salto /track/r/ não dependem de Aceitar. Ferramentas opcionais de anúncio, se existirem, só correm depois de Aceitar."
+        : "This public page may use technical storage to remember the cookie notice choice. Essential visit measurement and the /track/r/ hop do not depend on Accept. Optional advertising tools, if enabled, run only after Accept."
+      : pt
+        ? "Esta página de oferta é operada pelo anunciante. O site do vendedor tem as suas próprias políticas depois do clique no botão da oferta."
+        : "This offer page is operated by the advertiser. The seller site has its own policies after you click through to the offer.";
+  return `<!doctype html>
+<html lang="${escapeHtml((lang || "en").slice(0, 16))}">
+<head>
+<meta charset="utf-8"/>
+<meta name="viewport" content="width=device-width,initial-scale=1"/>
+<meta name="robots" content="noindex,nofollow"/>
+<title>${escapeHtml(title)}</title>
+</head>
+<body style="margin:0;font-family:Georgia,serif;background:#f8fafc;color:#0f172a">
+<main style="max-width:42rem;margin:0 auto;padding:2rem 1.25rem 4rem">
+<h1>${escapeHtml(title)}</h1>
+<p>${escapeHtml(body)}</p>
+<p><a href="/">${pt ? "Voltar" : "Back"}</a></p>
+</main>
+</body>
+</html>`;
+}
+
+export function buildIsolatedHostFallbackHtml(kind: "construction" | "missing"): string {
+  const title = kind === "construction" ? "Em construção" : "Página não encontrada";
+  const body =
+    kind === "construction"
+      ? "Este domínio está ligado. Publique uma presell e escolha-a como página inicial, ou abra o slug público da página."
+      : "Não há uma presell publicada neste caminho.";
+  return `<!doctype html>
+<html lang="pt">
+<head>
+<meta charset="utf-8"/>
+<meta name="viewport" content="width=device-width,initial-scale=1"/>
+<meta name="robots" content="noindex,nofollow"/>
+<title>${title}</title>
+</head>
+<body style="margin:0;font-family:Georgia,serif;background:#f8fafc;color:#0f172a">
+<main style="max-width:42rem;margin:0 auto;padding:2rem 1.25rem 4rem">
+<h1>${title}</h1>
+<p>${body}</p>
+</main>
+</body>
+</html>`;
 }
 
 function articleBits(content: Record<string, unknown>, title: string): {
@@ -115,7 +252,16 @@ export function buildEssentialsIsolatedHtml(input: {
   landingAttributionQuery?: string | null;
 }): string {
   const content = asRecord(input.content);
-  const { headline, intro, cta } = articleBits(content, input.title);
+  const bits = articleBits(content, input.title);
+  const headline = bits.headline;
+  const intro = bits.intro;
+  const cta = bits.cta;
+  const pageTitle =
+    str(content.title, 160) ||
+    str(content.productName, 120) ||
+    str(content.product_name, 120) ||
+    input.title ||
+    headline;
   const img = firstImage(content);
   const lang = (input.lang || "pt-BR").slice(0, 16);
   const pixel = input.impressionPixelUrl
@@ -127,7 +273,7 @@ export function buildEssentialsIsolatedHtml(input: {
 <meta charset="utf-8"/>
 <meta name="viewport" content="width=device-width,initial-scale=1"/>
 <meta name="robots" content="noindex,nofollow"/>
-<title>${escapeHtml(input.title || headline)}</title>
+<title>${escapeHtml(pageTitle)}</title>
 <style>
 body{margin:0;font-family:Georgia,serif;background:#f8fafc;color:#0f172a}
 main{max-width:42rem;margin:0 auto;padding:2rem 1.25rem 4rem}
@@ -154,24 +300,29 @@ export function buildIsolatedLanderHtml(input: PresellLiteHtmlInput & { trackHre
   html: string;
   source: "lite" | "essentials";
 } {
-  if (isPresellLiteHtmlEligible(input.type)) {
-    const lite = buildPresellLiteHtml(input);
-    if (lite.ok) {
-      return {
-        html: applyIsolatedLandingAttribution(lite.html, input.landingAttributionQuery),
-        source: "lite",
-      };
+  const liteType = isPresellLiteHtmlEligible(input.type) ? input.type : "review";
+  const lite = buildPresellLiteHtml({
+    ...input,
+    type: liteType,
+    includeSpaFallback: false,
+  });
+  if (lite.ok) {
+    let html = applyIsolatedLandingAttribution(lite.html, input.landingAttributionQuery);
+    if ((input.type || "").trim().toLowerCase() === "cookies") {
+      html = injectIsolatedCookieBanner(html, input.language);
     }
+    return { html, source: "lite" };
   }
-  return {
-    html: buildEssentialsIsolatedHtml({
-      title: input.title,
-      content: input.content,
-      trackHref: input.trackHref,
-      lang: input.language,
-      impressionPixelUrl: input.impressionPixelUrl,
-      landingAttributionQuery: input.landingAttributionQuery,
-    }),
-    source: "essentials",
-  };
+  let html = buildEssentialsIsolatedHtml({
+    title: input.title,
+    content: input.content,
+    trackHref: input.trackHref,
+    lang: input.language,
+    impressionPixelUrl: input.impressionPixelUrl,
+    landingAttributionQuery: input.landingAttributionQuery,
+  });
+  if ((input.type || "").trim().toLowerCase() === "cookies") {
+    html = injectIsolatedCookieBanner(html, input.language);
+  }
+  return { html, source: "essentials" };
 }

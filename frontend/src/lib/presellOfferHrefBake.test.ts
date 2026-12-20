@@ -179,6 +179,22 @@ describe("bakeHtmlOfferHrefs", () => {
       expect(bakeHtmlOfferHrefs(html, TRACK)).toBe(html);
     });
 
+    it("CTA javascript:void / sem href (Try It Risk-Free, Rush My Order) vai a /track/r/", () => {
+      const html = `
+        <a href="javascript:void(0)" class="header_button btn_package_scorall">Try It Risk-Free</a>
+        <a class="btn_package_scorall">Rush My Order</a>
+        <a href="javascript:void(0)">Learn More</a>
+        <a href="/privacy">Privacy</a>
+      `;
+      const out = bakeHtmlOfferHrefs(html, TRACK, "https://mwzenith.com/11806/19298/15/");
+      expect(out.match(/\/api\/track\/r\/abc/g)?.length).toBe(2);
+      expect(out).toMatch(/Try It Risk-Free/);
+      expect(out).toMatch(/Rush My Order/);
+      expect(out).toContain('href="/privacy"');
+      expect(out).toMatch(/href="javascript:void\(0\)"[^>]*>Learn More</);
+      expect(out).not.toMatch(/javascript:[^"]*"[^>]*>Try It Risk-Free/);
+    });
+
     it("remove Unsubscribe / opt-out de mailer mas preserva checkout, termos, privacidade e suporte", () => {
       const html = `
         <a href="${CLICKORA_MIRROR_TRACK_MARKER}">buy now</a>

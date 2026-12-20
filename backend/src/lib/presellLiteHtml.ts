@@ -2,8 +2,12 @@
  * HTML estático mínimo para landers Ads (LCP).
  * Tipos com gate interativo ficam na SPA `/p/:id`.
  */
-import { isEssentialsImportPresentation } from "./presellImportPresentation";
+import {
+  isEssentialsImportPresentation,
+  isFirstFoldImportPresentation,
+} from "./presellImportPresentation";
 import { resolveEffectiveOfferForPresell, type LinkedOfferSnapshot } from "./offerValidation";
+import { pickPresellHeroImage } from "./presellHeroImage";
 import { sanitizeMirrorEmbedForLiteHtml } from "./sanitizeMirrorEmbedForLiteHtml";
 
 /** Gates / builder / overlays — não servem como HTML lite por defeito. */
@@ -113,23 +117,26 @@ function str(v: unknown, max = 400): string {
 }
 
 function firstImage(content: Record<string, unknown>): string {
-  const direct =
-    str(content.product_image_url, 2000) ||
-    str(content.productImageUrl, 2000) ||
-    str(content.image_url, 2000) ||
-    str(content.hero_image, 2000);
-  if (direct && /^https?:\/\//i.test(direct)) return direct;
-  const imgs = content.product_images ?? content.productImages ?? content.images;
-  if (Array.isArray(imgs)) {
-    for (const item of imgs) {
-      if (typeof item === "string" && /^https?:\/\//i.test(item.trim())) return item.trim().slice(0, 2000);
-      if (item && typeof item === "object") {
-        const u = str((item as Record<string, unknown>).url, 2000);
-        if (u && /^https?:\/\//i.test(u)) return u;
-      }
-    }
-  }
-  return "";
+  return pickPresellHeroImage(content);
+}
+
+function publicDocumentTitle(pageTitle: string, content: Record<string, unknown>, headline: string): string {
+  const product =
+    str(content.title, 160) ||
+    str(content.product_name, 120) ||
+    str(content.productName, 120) ||
+    headline;
+  const raw = (pageTitle || "").trim();
+  if (!raw) return product || "Oferta";
+  if (product && /google ads|meta ads|tiktok ads|\badwords\b/i.test(raw)) return product;
+  return raw.slice(0, 160);
+}
+
+function extraArticleCopy(content: Record<string, unknown>, intro: string): string {
+  const sales = str(content.salesText, 1600) || str(content.sales_text, 1600) || str(content.description, 800);
+  if (!sales || sales === intro) return "";
+  if (intro && sales.startsWith(intro.slice(0, 80))) return sales.slice(intro.length).trim();
+  return sales;
 }
 
 const MIRROR_MAX = 450_000;
@@ -199,6 +206,8 @@ export type PresellLiteHtmlInput = {
   trackApiBase: string;
   /** Fallback SPA se o visitante precisar da experiência completa */
   spaPath?: string;
+  /** Hosting isolado não tem SPA — omitir o link «Versão completa». */
+  includeSpaFallback?: boolean;
   /** Pixel 1×1 (impressão) — sem JS; opcional se ausente. */
   impressionPixelUrl?: string | null;
   /** Click IDs / UTMs da URL de chegada: a página lite não tem JS para os passar ao hop. */
@@ -244,34 +253,40 @@ export function buildPresellLiteHtml(input: PresellLiteHtmlInput): PresellLiteHt
     forwardedTo !== resolvedOffer.destination ? forwardedTo : null,
   );
   const { headline, intro, cta } = articleBits(content);
-  const title = str(input.title, 160) || headline;
+  const title = publicDocumentTitle(str(input.title, 160), content, headline);
   const img = firstImage(content);
+  const extraCopy = extraArticleCopy(content, intro);
   const lang = (input.language || "pt").trim().slice(0, 8) || "pt";
   const spa = input.spaPath || `/p/${input.id}`;
   // Espelho só no nicho white — black fica no portal editorial (igual à SPA).
   const mirrorRaw =
     isWhiteNiche(content) && !isEssentialsImportPresentation(content) ? extractMirrorHtml(content) : "";
+  const sourceUrl =
+    str(content.sourceUrl, 2000) || str(content.source_url, 2000) || str(content.product_url, 2000);
   const mirrorSanitized =
     mirrorRaw.length > 200 && mirrorRaw.length < 450_000
       ? sanitizeMirrorEmbedForLiteHtml(
           rewriteMirrorTrackHrefs(mirrorRaw, trackHref, attribution, offerForward, ctaHref),
+          { trackHref: ctaHref, sourceUrl },
         )
       : "";
   const useMirror = mirrorSanitized.length > 200;
+  const firstFold = useMirror && isFirstFoldImportPresentation(content);
 
   const hero = img
     ? `<img src="${escapeHtml(img)}" alt="${escapeHtml(headline)}" width="1200" height="630" fetchpriority="high" decoding="async" style="width:100%;max-height:420px;object-fit:cover;border-radius:12px" />`
     : "";
 
   const body = useMirror
-    ? `<div class="mirror">${mirrorSanitized}</div>
-       <p style="text-align:center;margin:24px 0">
-         <a class="cta" href="${escapeHtml(ctaHref)}">${escapeHtml(cta)}</a>
-       </p>`
+    ? firstFold
+      ? `<div class="mirror fold">${mirrorSanitized}</div>
+       <p class="fold-cta"><a class="cta" href="${escapeHtml(ctaHref)}">${escapeHtml(cta)}</a></p>`
+      : `<div class="mirror">${mirrorSanitized}</div>`
     : `<article>
          ${hero}
          <h1>${escapeHtml(headline)}</h1>
          ${intro ? `<p class="intro">${escapeHtml(intro)}</p>` : ""}
+         ${extraCopy ? `<p class="intro">${escapeHtml(extraCopy)}</p>` : ""}
          <p><a class="cta" href="${escapeHtml(ctaHref)}">${escapeHtml(cta)}</a></p>
        </article>`;
 
@@ -292,11 +307,14 @@ ${img ? `<link rel="preload" as="image" href="${escapeHtml(img)}"/>` : ""}
 <style>
   :root{color-scheme:light}
   body{margin:0;font-family:system-ui,-apple-system,Segoe UI,Roboto,sans-serif;line-height:1.55;color:#111;background:#fafafa}
-  main{max-width:720px;margin:0 auto;padding:20px 16px 48px}
+  main{max-width:${useMirror ? "none" : "720px"};margin:0 auto;padding:${useMirror ? "0" : "20px 16px 48px"}}
   h1{font-size:clamp(1.35rem,3vw,1.85rem);line-height:1.25;margin:16px 0 12px}
   .intro{color:#333;font-size:1.05rem}
   .cta{display:inline-block;background:#0f766e;color:#fff!important;text-decoration:none;font-weight:600;padding:14px 22px;border-radius:10px}
   .cta:hover{filter:brightness(1.05)}
+  .mirror{width:100%;overflow-x:auto}
+  .mirror.fold{max-height:72vh;overflow:hidden;position:relative}
+  .fold-cta{position:sticky;bottom:0;margin:0;padding:14px 16px;text-align:center;background:rgba(250,250,250,.96);border-top:1px solid #e5e7eb}
   .mirror img{max-width:100%;height:auto}
   .spa{margin-top:28px;font-size:12px;color:#666}
   .spa a{color:#555}
@@ -305,7 +323,7 @@ ${img ? `<link rel="preload" as="image" href="${escapeHtml(img)}"/>` : ""}
 <body>
 <main>
 ${body}
-<p class="spa"><a href="${escapeHtml(spa)}">Versão completa</a></p>
+${input.includeSpaFallback === false ? "" : `<p class="spa"><a href="${escapeHtml(spa)}">Versão completa</a></p>`}
 ${impressionImg}
 </main>
 </body>

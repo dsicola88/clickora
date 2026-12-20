@@ -1,5 +1,9 @@
 import type { NextFunction, Request, Response } from "express";
-import { serveIsolatedLanderHtml } from "../lib/isolatedLanderService";
+import {
+  findVerifiedIsolatedHost,
+  serveIsolatedLanderHtml,
+} from "../lib/isolatedLanderService";
+import { buildIsolatedHostFallbackHtml } from "../lib/isolatedLanderHtml";
 import { liteTrackClickParams } from "../lib/buildLiteImpressionPixelUrl";
 
 function requestHostname(req: Request): string {
@@ -47,6 +51,15 @@ export async function isolatedHostLanderMiddleware(
     const result = await serveIsolatedLanderHtml(host, path, attributionQuery);
     if (!result.ok) {
       if (result.status === 404) {
+        const isolated = await findVerifiedIsolatedHost(host);
+        if (isolated) {
+          res.setHeader("Content-Type", "text/html; charset=utf-8");
+          res.setHeader("Cache-Control", "private, no-store");
+          res.setHeader("X-Isolated-Lander", "missing");
+          res.setHeader("X-Robots-Tag", "noindex, nofollow");
+          res.status(404).send(buildIsolatedHostFallbackHtml("missing"));
+          return;
+        }
         next();
         return;
       }

@@ -150,6 +150,24 @@ describe("finalizeMirrorSrcDocForImport (onclick → href)", () => {
     assert.ok(!out!.includes("buygoods.com"));
   });
 
+  it("javascript:void e botões Try It Risk-Free / Rush My Order viram marcador de track", () => {
+    const html = `<!DOCTYPE html><html><head></head><body>
+<a href="javascript:void(0)" class="header_button btn_package_scorall">Try It Risk-Free</a>
+<a class="btn_package_scorall">Rush My Order</a>
+<a href="javascript:void(0)">Learn More</a>
+<a href="/common/terms.html">Terms</a>
+</body></html>`;
+    const out = finalizeMirrorSrcDocForImport(html, "https://denta-vive.com/ecom246", "https://mwzenith.com/11806/19298/15/");
+    assert.ok(out);
+    assert.match(out!, /Try It Risk-Free/);
+    assert.match(out!, /Rush My Order/);
+    assert.ok((out!.match(new RegExp(CLICKORA_MIRROR_TRACK_MARKER.replace(/[.*+?^${}()|[\]\\]/g, "\\$&"), "g")) || []).length >= 2);
+    assert.match(out!, /Learn More/);
+    assert.doesNotMatch(out!, /__TRACK_OFFER__[^>]*>\s*Learn More/);
+    assert.doesNotMatch(out!, /javascript:/i);
+    assert.match(out!, /href="https:\/\/denta-vive\.com\/common\/terms\.html"/);
+  });
+
   it("Get {produto} NOW em #nav vai ao marcador; Learn More fica na âncora", () => {
     const html = `<!DOCTYPE html><html><head></head><body>
 <a href="#nav-4">Get VisiFlora NOW</a>
@@ -355,8 +373,8 @@ describe("finalizeMirrorSrcDocForImport — navegação nativa", () => {
     assert.ok(!/unsubscribe/i.test(out!), "link Unsubscribe deve sair");
     assert.ok(!/mailer\.example\.org/i.test(out!), "link Opt out deve sair");
     assert.ok(!/external-bridge\.example/i.test(out!), "open redirect externo deve sair");
-    assert.ok(out!.includes('href="/terms"'), "Terms preservado");
-    assert.ok(out!.includes('href="/privacy"'), "Privacy preservado");
+    assert.ok(out!.includes('href="https://visiflora.example/terms"'), "Terms absolutizado na origem");
+    assert.ok(out!.includes('href="https://visiflora.example/privacy"'), "Privacy absolutizado na origem");
     assert.ok(out!.includes("https://www.nih.gov/health"), "referência .gov preservada");
     assert.ok(out!.includes("https://support.zendesk.com/hc/en-us"), "suporte autorizado preservado");
     assert.ok(out!.includes("mailto:support@visiflora.example"), "mailto suporte preservado");

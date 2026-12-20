@@ -4,8 +4,12 @@ import type { LinkedOfferSnapshot } from "./offerValidation";
 import {
   applyIsolatedLandingAttribution,
   buildIsolatedLanderHtml,
+  buildIsolatedHostFallbackHtml,
+  buildIsolatedLegalHtml,
   hashIsolatedHtml,
+  isolatedLegalKind,
 } from "./isolatedLanderHtml";
+import { repairIsolatedPublishedHtml } from "./sanitizeMirrorEmbedForLiteHtml";
 import { hostingCapablePurposeFilter } from "./customDomainPurpose";
 import { hostnameLookupVariants } from "./requestHost";
 
@@ -105,6 +109,34 @@ async function domainAllowsPresell(
   return Boolean(linked);
 }
 
+export async function findVerifiedIsolatedHost(hostname: string) {
+  const host = hostname.trim().toLowerCase().replace(/\.$/, "");
+  if (!host) return null;
+  const variants = hostnameLookupVariants(host);
+  return (
+    (await systemPrisma.customDomain.findFirst({
+      where: {
+        hostname: host,
+        status: "verified",
+        isActive: true,
+        hostingMode: "isolated_cf",
+        ...hostingCapablePurposeFilter,
+      },
+      select: { id: true, hostname: true, userId: true },
+    })) ??
+    (await systemPrisma.customDomain.findFirst({
+      where: {
+        hostname: { in: variants },
+        status: "verified",
+        isActive: true,
+        hostingMode: "isolated_cf",
+        ...hostingCapablePurposeFilter,
+      },
+      select: { id: true, hostname: true, userId: true },
+    }))
+  );
+}
+
 async function resolvePublishedPresellForHost(hostname: string, lookup: IsolatedLanderLookup) {
   const variants = hostnameLookupVariants(hostname);
   const domain =
@@ -175,9 +207,21 @@ export async function serveIsolatedLanderHtml(
 ): Promise<{ ok: true; html: string; source: string } | { ok: false; status: number; error: string }> {
   const host = hostname.trim().toLowerCase().replace(/\.$/, "");
   if (!host) return { ok: false, status: 400, error: "host em falta" };
+  const legal = isolatedLegalKind(pathname);
+  if (legal) {
+    const domain = await findVerifiedIsolatedHost(host);
+    if (!domain) return { ok: false, status: 404, error: "lander não encontrada" };
+    return { ok: true, html: buildIsolatedLegalHtml(legal), source: "legal" };
+  }
   const lookup = isolatedLanderLookupFromPathname(pathname);
   const resolved = await resolvePublishedPresellForHost(host, lookup);
-  if (!resolved) return { ok: false, status: 404, error: "lander não encontrada" };
+  if (!resolved) {
+    const domain = await findVerifiedIsolatedHost(host);
+    if (domain && lookup.kind === "root") {
+      return { ok: true, html: buildIsolatedHostFallbackHtml("construction"), source: "construction" };
+    }
+    return { ok: false, status: 404, error: "lander não encontrada" };
+  }
 
   const snapshotKeys = [
     lookup.kind === "root" ? "_root" : lookup.pathKey,
@@ -186,13 +230,35 @@ export async function serveIsolatedLanderHtml(
   ].filter((k, i, arr) => Boolean(k) && arr.indexOf(k) === i);
   for (const key of snapshotKeys) {
     const fromSnap = await readSnapshotHtml(resolved.domain.id, key);
-    if (fromSnap) {
-      return {
-        ok: true,
-        html: applyIsolatedLandingAttribution(fromSnap, attributionQuery),
-        source: "snapshot",
-      };
-    }
+    if (!fromSnap) continue;
+    const type = (resolved.page.type || "").trim().toLowerCase();
+    const content =
+      resolved.page.content && typeof resolved.page.content === "object" && !Array.isArray(resolved.page.content)
+        ? (resolved.page.content as Record<string, unknown>)
+        : {};
+    const presentation = String(content.importPresentation ?? content.import_presentation ?? "")
+      .trim()
+      .toLowerCase();
+    const staleCookies = type === "cookies" && !/id="ck-banner"/i.test(fromSnap);
+    const staleStub =
+      fromSnap.length < 1800 && /Product details, images and key information/i.test(fromSnap);
+    const staleMirrorCrop =
+      /class="mirror"/i.test(fromSnap) && /max-width:\s*720px/i.test(fromSnap);
+    const staleFirstFold =
+      (presentation === "firstfold" || presentation === "first_fold") &&
+      /class="mirror"/i.test(fromSnap) &&
+      !/class="fold-cta"/i.test(fromSnap);
+    if (staleCookies || staleStub || staleMirrorCrop || staleFirstFold) continue;
+    const sourceUrl = String(content.sourceUrl ?? content.source_url ?? content.product_url ?? "").trim();
+    const repaired = repairIsolatedPublishedHtml(fromSnap, {
+      trackHref: `${buildTrackHref(host, resolved.page.id)}`,
+      sourceUrl: sourceUrl || undefined,
+    });
+    return {
+      ok: true,
+      html: applyIsolatedLandingAttribution(repaired, attributionQuery),
+      source: "snapshot",
+    };
   }
 
   const offer = await loadOfferSnapshot(resolved.page.offerId);

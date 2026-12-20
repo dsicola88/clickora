@@ -1,4 +1,5 @@
 import { expect, test, type Page, type Route } from "@playwright/test";
+import { mockTrackHop } from "./mockTrackHop";
 
 const PAGE_ID = "c7e11e11-1111-4111-8111-111111111111";
 const HOP = "https://www.buygoods.com/secure/checkout?item=visivra-e2e";
@@ -58,13 +59,7 @@ async function install(page: Page) {
     route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify(reviewBody()) });
   await page.route("**/public/presells/**", fulfill);
   await page.route("**/api/public/presells/**", fulfill);
-  await page.route("**/track/**", (route) =>
-    route.fulfill({
-      status: 200,
-      contentType: "text/html",
-      body: "<!doctype html><title>tracked</title><h1>Tracked offer</h1>",
-    }),
-  );
+  await mockTrackHop(page);
 }
 
 test.describe("Review / análise — CTAs reais com hoplink", () => {
@@ -73,7 +68,8 @@ test.describe("Review / análise — CTAs reais com hoplink", () => {
     await page.goto(`/p/${PAGE_ID}?gclid=review-real-gclid&utm_source=google_ads`, {
       waitUntil: "domcontentloaded",
     });
-    await expect(page.getByText(/Visivra Review/i).first()).toBeVisible({ timeout: 20_000 });
+    const mirror = page.frameLocator("[data-mirror-clip] iframe");
+    await expect(mirror.getByText(/Visivra Review/i).first()).toBeVisible({ timeout: 20_000 });
 
     const report = await page.evaluate(() => {
       const ctaRe =
@@ -86,7 +82,8 @@ test.describe("Review / análise — CTAs reais com hoplink", () => {
           if (el.shadowRoot) walk(el.shadowRoot);
         });
       };
-      walk(document);
+      const iframe = document.querySelector("[data-mirror-clip] iframe") as HTMLIFrameElement | null;
+      walk(iframe?.contentDocument ?? document);
       const all = nodes.map((el) => {
         const tag = el.tagName.toLowerCase();
         const text = (el.textContent || "").replace(/\s+/g, " ").trim();
@@ -113,7 +110,7 @@ test.describe("Review / análise — CTAs reais com hoplink", () => {
       }
     }
 
-    const orderNow = page.locator("a").filter({ hasText: /^ORDER NOW$/i }).first();
+    const orderNow = mirror.locator("a").filter({ hasText: /^ORDER NOW$/i }).first();
     await expect(orderNow).toHaveAttribute("href", /\/track\/r\//);
     await orderNow.click();
     await expect(page.getByRole("heading", { name: /Tracked offer/i })).toBeVisible({

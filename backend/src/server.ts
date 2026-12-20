@@ -223,6 +223,9 @@ app.use(
 // ========================
 // Routes
 // ========================
+/** Lander isolada antes da raiz JSON: no domínio do assinante `/` é a presell, não a API. */
+app.use(isolatedHostLanderMiddleware);
+
 // Raiz: evita "Cannot GET /" no browser ao abrir o URL da Railway (só API; o site está no Vercel).
 app.get("/", (_req, res) => {
   res.json({
@@ -263,9 +266,6 @@ app.use("/api/workspaces", workspaceRouter);
 app.use("/api/paid", paidOauthPublicRouter);
 app.use("/api/paid", paidRouter);
 app.use("/api/public", publicRouter);
-
-/** Lander isolada (hosting_mode=isolated_cf) quando o DNS aponta para este serviço Railway. */
-app.use(isolatedHostLanderMiddleware);
 
 // Health check (+ ops snapshot Fase 0)
 app.get("/api/health", (req, res) => {

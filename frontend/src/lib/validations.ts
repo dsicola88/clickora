@@ -47,10 +47,7 @@ function isHttpUrl(s: string): boolean {
 
 const presellCreatorStep1Fields = z.object({
   pageName: z.string().min(1, "Nome do projeto é obrigatório"),
-  productLink: z
-    .string()
-    .min(1, "Cole o URL da página do produto (só para copiar o visual)")
-    .url("Link inválido. Use um URL completo (https://...)"),
+  productLink: z.string().trim(),
   language: z.string().min(1, "Selecione o idioma"),
   affiliateLink: z
     .string()
@@ -60,7 +57,11 @@ const presellCreatorStep1Fields = z.object({
 
 /** Passo 1: nome + página a importar + hoplink da rede (obrigatório). */
 export const presellCreatorStep1Schema = presellCreatorStep1Fields
-  .refine((d) => !isBlockedProductUrl(d.productLink), {
+  .refine((d) => !d.productLink || isHttpUrl(d.productLink), {
+    message: "Link inválido. Use um URL completo (https://...)",
+    path: ["productLink"],
+  })
+  .refine((d) => !d.productLink || !isBlockedProductUrl(d.productLink), {
     message: "Use o link público da página do produto, não localhost.",
     path: ["productLink"],
   })
@@ -80,7 +81,11 @@ export const presellAutoCreatorSchema = presellCreatorStep1Fields
     category: z.string().optional(),
     presellType: z.string().min(1, "Selecione o tipo da presell"),
   })
-  .refine((d) => !isBlockedProductUrl(d.productLink), {
+  .refine((d) => !d.productLink || isHttpUrl(d.productLink), {
+    message: "Link inválido. Use um URL completo (https://...)",
+    path: ["productLink"],
+  })
+  .refine((d) => !d.productLink || !isBlockedProductUrl(d.productLink), {
     message: "Use o link público da página do produto, não localhost.",
     path: ["productLink"],
   })
