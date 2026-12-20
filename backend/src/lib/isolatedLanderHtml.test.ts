@@ -6,6 +6,7 @@ import {
   buildIsolatedLanderHtml,
   hashIsolatedHtml,
   upgradeIsolatedCookieBannerSpace,
+  upgradeIsolatedCookieChoiceKey,
   applyIsolatedCookiePolicyLink,
   isolatedCookiePolicyHref,
   isolatedLegalKind,
@@ -76,6 +77,8 @@ describe("isolatedLanderHtml", () => {
     assert.match(html, /data-cookie-style="darkBar"/);
     assert.match(html, /data-cookie-redirect="1"/);
     assert.match(html, /data-page-style="softTrust"/);
+    assert.match(html, /localStorage\.getItem\("ck_choice:p-ck"\)/);
+    assert.doesNotMatch(html, /localStorage\.getItem\("ck_choice"\)/);
     assert.match(html, /id="ck-accept"[^>]*href="https:\/\/lp\.example\/api\/track\/r\/p-ck\?[^"]*gclid=CKSTYLE/);
     assert.match(html, /track\/pixel\/p-ck\.gif/);
     assert.match(html, /a\.tagName === "A"/);
@@ -105,7 +108,8 @@ describe("isolatedLanderHtml", () => {
     const outerBodyClose = html.toLowerCase().lastIndexOf("</body>");
     assert.ok(bannerAt > mainClose, "banner deve ficar depois do conteúdo principal");
     assert.ok(bannerAt < outerBodyClose, "banner deve ficar no documento exterior");
-    assert.match(html, /class="mirror fold"/);
+    assert.match(html, /class="mirror"/);
+    assert.doesNotMatch(html, /class="mirror fold"/);
     assert.match(html, /padding-bottom:12rem!important/);
     assert.match(html, /\.fold-cta\{bottom:12rem!important\}/);
     assert.match(html, /padding-bottom:16rem!important/);
@@ -159,28 +163,37 @@ describe("isolatedLanderHtml", () => {
     assert.match(buildIsolatedLegalHtml("medical", "en"), /Medical disclaimer/);
   });
 
-  it("modelo foldHero corta o espelho mesmo sem importPresentation firstFold", () => {
+  it("espelho fiel mantém a sales page inteira mesmo com pele de 1ª dobra", () => {
     const { html } = buildIsolatedLanderHtml({
       id: "p-style",
       title: "Gadget",
-      type: "tsl",
+      type: "cookies",
       language: "en",
-      settings: { pageStyle: "foldHero" },
+      settings: { pageStyle: "foldTall", cookieBannerStyle: "darkBar" },
       content: {
         generationNiche: "white",
         importPresentation: "mirror",
         affiliateLink: "https://offer.example/hop",
         ctaText: "See offer",
-        importMirrorSrcDoc: `<!DOCTYPE html><html><body><h1>Hero fold</h1>${"x".repeat(250)}</body></html>`,
+        importMirrorSrcDoc: `<!DOCTYPE html><html><body><h1>Hero fold</h1><a href="https://offer.example/buy">Add To Cart</a>${"x".repeat(250)}</body></html>`,
       },
       tracking: {},
       trackApiBase: "https://lp.example/api",
       trackHref: "https://lp.example/api/track/r/p-style",
     });
-    assert.match(html, /data-page-style="foldHero"/);
-    assert.match(html, /class="mirror fold"/);
-    assert.match(html, /class="fold-cta"/);
+    assert.match(html, /data-page-style="foldTall"/);
+    assert.match(html, /class="mirror"/);
+    assert.doesNotMatch(html, /class="mirror fold"/);
+    assert.doesNotMatch(html, /class="fold-cta"/);
+    assert.match(html, /id="ck-banner"/);
     assert.match(html, /track\/r\/p-style/);
+  });
+
+  it("snapshot antigo com ck_choice global passa a lembrar só esta presell", () => {
+    const stale = `<div id="ck-banner"></div><script>if (localStorage.getItem("ck_choice")) {} localStorage.setItem("ck_choice", "close");</script>`;
+    const out = upgradeIsolatedCookieChoiceKey(stale, "a1be56b5-3370-49fd-875f-5c18679b0abb");
+    assert.match(out, /ck_choice:a1be56b5-3370-49fd-875f-5c18679b0abb/);
+    assert.doesNotMatch(out, /getItem\("ck_choice"\)/);
   });
 
   it("tipo idade no hosting isolado mostra gate e mantém CTA /track/r/", () => {

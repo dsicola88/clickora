@@ -22,6 +22,20 @@ export function isFirstFoldImportPresentation(content: Record<string, unknown> |
   return normalizePresellImportPresentation(c.importPresentation ?? c.import_presentation) === "firstFold";
 }
 
+/**
+ * Espelho fiel mantém a sales page inteira.
+ * A pele «1ª dobra» só corta o HTML quando a apresentação não é o espelho completo.
+ */
+export function shouldClipImportedMirror(
+  content: Record<string, unknown> | null | undefined,
+  pageStyleClips: boolean,
+): boolean {
+  if (isFirstFoldImportPresentation(content)) return true;
+  const c = content && typeof content === "object" ? content : {};
+  if (normalizePresellImportPresentation(c.importPresentation ?? c.import_presentation) === "mirror") return false;
+  return pageStyleClips;
+}
+
 /** Espelho 1:1 completo da sales page (modo white clássico). */
 export function isMirrorImportPresentation(content: Record<string, unknown> | null | undefined): boolean {
   const c = content && typeof content === "object" ? content : {};

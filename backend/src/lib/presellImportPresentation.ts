@@ -15,3 +15,13 @@ export function isFirstFoldImportPresentation(content: unknown): boolean {
   const v = presentationRaw(content);
   return v === "firstfold" || v === "first_fold";
 }
+
+/**
+ * Espelho fiel (`mirror`) mantém a sales page inteira.
+ * A pele «1ª dobra» só corta quando a apresentação não foi gravada como espelho completo.
+ */
+export function shouldClipMirrorToFirstFold(content: unknown, pageStyleClips: boolean): boolean {
+  if (isFirstFoldImportPresentation(content)) return true;
+  if (presentationRaw(content) === "mirror") return false;
+  return pageStyleClips;
+}

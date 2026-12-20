@@ -5,7 +5,12 @@ import { PresellTier1CtaPicker } from "@/components/presell/PresellTier1CtaPicke
 import { PresellMirrorHealthBanner } from "@/components/presell/PresellMirrorHealthBanner";
 import { PresellSingleKpiStrip } from "@/components/presell/PresellSingleKpiStrip";
 import { PresellMarketPackCloneBar } from "@/components/presell/PresellMarketPackCloneBar";
-import type { PresellPageStyleId } from "@/lib/presellPageStyles";
+import {
+  DEFAULT_PRESELL_PAGE_STYLE,
+  getPresellPageStyle,
+  resolvePresellPageStyleId,
+  type PresellPageStyleId,
+} from "@/lib/presellPageStyles";
 import { isCookieRedirectToOfferEnabled } from "@/components/presell/PresellTypeControls";
 import {
   DEFAULT_PRESELL_COOKIE_STYLE,
@@ -1374,6 +1379,20 @@ export default function PresellDashboard() {
                                 presellType: presellTypeForNichePresentation(prev.presellType, "white", opt.id),
                               }));
                               if (opt.id === "essentials") setMirrorHtmlDraft("");
+                              if (opt.id === "mirror") {
+                                setConfigSettings((s) =>
+                                  getPresellPageStyle(resolvePresellPageStyleId(s)).mirrorClip === "firstFold"
+                                    ? { ...s, pageStyle: DEFAULT_PRESELL_PAGE_STYLE }
+                                    : s,
+                                );
+                              }
+                              if (opt.id === "firstFold") {
+                                setConfigSettings((s) =>
+                                  getPresellPageStyle(resolvePresellPageStyleId(s)).mirrorClip === "firstFold"
+                                    ? s
+                                    : { ...s, pageStyle: "foldTall" },
+                                );
+                              }
                             }}
                             className={cn(
                               "rounded-lg border px-3 py-3 text-left transition-colors",
@@ -1600,9 +1619,16 @@ export default function PresellDashboard() {
               <p className="text-xs text-muted-foreground">{t("pages.presells.typeOptionsHint")}</p>
               <PresellPageStylePicker
                 value={String(configSettings.pageStyle ?? "")}
-                onChange={(id: PresellPageStyleId) =>
-                  setConfigSettings((s) => ({ ...s, pageStyle: id }))
-                }
+                onChange={(id: PresellPageStyleId) => {
+                  setConfigSettings((s) => ({ ...s, pageStyle: id }));
+                  if (formData.generationNiche === "white" && getPresellPageStyle(id).mirrorClip === "firstFold") {
+                    setFormData((prev) => ({
+                      ...prev,
+                      importPresentation: "firstFold",
+                      presellType: presellTypeForNichePresentation(prev.presellType, "white", "firstFold"),
+                    }));
+                  }
+                }}
                 idPrefix="dashboard-page-style"
               />
               <PresellTier1CtaPicker

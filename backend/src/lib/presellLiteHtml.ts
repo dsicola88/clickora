@@ -4,7 +4,7 @@
  */
 import {
   isEssentialsImportPresentation,
-  isFirstFoldImportPresentation,
+  shouldClipMirrorToFirstFold,
 } from "./presellImportPresentation";
 import { resolveEffectiveOfferForPresell, type LinkedOfferSnapshot } from "./offerValidation";
 import { pickPresellHeroImage } from "./presellHeroImage";
@@ -288,8 +288,7 @@ export function buildPresellLiteHtml(input: PresellLiteHtmlInput): PresellLiteHt
       : "";
   const useMirror = mirrorSanitized.length > 200;
   const pageStyle = resolveIsolatedPageStyle(input.settings);
-  const firstFold =
-    useMirror && (isFirstFoldImportPresentation(content) || pageStyle.mirrorClip === "firstFold");
+  const firstFold = useMirror && shouldClipMirrorToFirstFold(content, pageStyle.mirrorClip === "firstFold");
 
   const hero = img
     ? `<img src="${escapeHtml(img)}" alt="${escapeHtml(headline)}" width="1200" height="630" fetchpriority="high" decoding="async" style="width:100%;max-height:420px;object-fit:cover;border-radius:12px" />`

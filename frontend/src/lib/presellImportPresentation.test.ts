@@ -4,6 +4,7 @@ import {
   isFirstFoldImportPresentation,
   resolveImportPresentationFromContent,
   showsImportedHtmlMirror,
+  shouldClipImportedMirror,
 } from "./presellImportPresentation";
 
 describe("presellImportPresentation", () => {
@@ -36,6 +37,12 @@ describe("presellImportPresentation", () => {
       }),
     ).toBe(true);
     expect(isEssentialsImportPresentation({ importPresentation: "firstFold" })).toBe(false);
+  });
+
+  it("espelho fiel não é cortado pela pele de 1ª dobra", () => {
+    expect(shouldClipImportedMirror({ importPresentation: "mirror" }, true)).toBe(false);
+    expect(shouldClipImportedMirror({ importPresentation: "firstFold" }, false)).toBe(true);
+    expect(shouldClipImportedMirror({}, true)).toBe(true);
   });
 
   it("resolve sem flag: espelho longo → mirror", () => {

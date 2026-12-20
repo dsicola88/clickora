@@ -71,7 +71,7 @@ import {
 } from "@/components/presell/PresellComplianceChrome";
 import {
   isEssentialsImportPresentation,
-  isFirstFoldImportPresentation,
+  shouldClipImportedMirror,
 } from "@/lib/presellImportPresentation";
 import { shapeEssentialsPublicCopy } from "@/lib/presellEssentialsCopy";
 import { resolvePresellGenerationNiche } from "@/lib/presellGenerationNiche";
@@ -1231,8 +1231,7 @@ export default function PublicPresell({ ownerPreview = false, presellId }: Publi
     search.get("import_presentation") === "firstFold";
   const mirrorFirstFoldClip =
     foldQuery ||
-    isFirstFoldImportPresentation(content as Record<string, unknown>) ||
-    pageStyle.mirrorClip === "firstFold";
+    shouldClipImportedMirror(content as Record<string, unknown>, pageStyle.mirrorClip === "firstFold");
   const mirrorClipMode = mirrorFirstFoldClip ? "firstFold" : "full";
 
   /** Tier-1 EN/DE: copy dinâmica por tipo × país/idioma × estilo (+ ?lang / ?country). */

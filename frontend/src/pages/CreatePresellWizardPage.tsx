@@ -82,6 +82,7 @@ import {
 } from "@/lib/presellCookieBannerStyles";
 import {
   DEFAULT_PRESELL_PAGE_STYLE,
+  getPresellPageStyle,
   type PresellPageStyleId,
 } from "@/lib/presellPageStyles";
 import { fill } from "@/i18n";
@@ -1007,6 +1008,12 @@ export default function CreatePresellWizardPage() {
                       onClick={() => {
                         setWhiteImportPresentation(opt.id);
                         setPresellType((prev) => presellTypeForNichePresentation(prev, "white", opt.id));
+                        if (opt.id === "mirror" && getPresellPageStyle(pageStyle).mirrorClip === "firstFold") {
+                          setPageStyle(DEFAULT_PRESELL_PAGE_STYLE);
+                        }
+                        if (opt.id === "firstFold" && getPresellPageStyle(pageStyle).mirrorClip !== "firstFold") {
+                          setPageStyle("foldTall");
+                        }
                       }}
                       className={cn(
                         "rounded-lg border px-3 py-2.5 text-left text-xs",
@@ -1281,7 +1288,13 @@ export default function CreatePresellWizardPage() {
 
           <PresellPageStylePicker
             value={pageStyle}
-            onChange={setPageStyle}
+            onChange={(id) => {
+              setPageStyle(id);
+              if (generationNiche === "white" && getPresellPageStyle(id).mirrorClip === "firstFold") {
+                setWhiteImportPresentation("firstFold");
+                setPresellType((prev) => presellTypeForNichePresentation(prev, "white", "firstFold"));
+              }
+            }}
             idPrefix="wizard-page-style"
             suggestedId={activeEnPack?.suggestedPageStyle}
           />

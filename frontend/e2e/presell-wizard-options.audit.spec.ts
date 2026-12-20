@@ -108,8 +108,36 @@ test.describe("wizard options on isolated Final URL", () => {
     await expect(page.getByRole("heading", { name: /Tracked offer/i })).toBeVisible();
   });
 
+  test("espelho fiel com pele foldTall não injecta CTA extra", async ({ page }) => {
+    const html = render({ type: "cookies", settings: { pageStyle: "foldTall", cookieBannerStyle: "darkBar" } });
+    expect(html).toContain('localStorage.getItem("ck_choice:wiz-e2e")');
+    expect(html).not.toContain('localStorage.getItem("ck_choice")');
+    await openHtml(page, html);
+    await expect(page.locator("html")).toHaveAttribute("data-page-style", "foldTall");
+    await expect(page.locator(".mirror.fold")).toHaveCount(0);
+    await expect(page.locator(".fold-cta")).toHaveCount(0);
+    await expect(page.locator("#ck-banner")).toBeVisible();
+    await expect(page.locator("#ck-banner")).toHaveAttribute("data-cookie-style", "darkBar");
+  });
+
   test("page style foldHero clips mirror and sticky CTA hops", async ({ page }) => {
-    await openHtml(page, render({ type: "tsl", settings: { pageStyle: "foldHero" } }));
+    await openHtml(
+      page,
+      render({
+        type: "tsl",
+        settings: { pageStyle: "foldHero" },
+        content: {
+          generationNiche: "white",
+          affiliateLink: "https://offer.example/hop",
+          title: "Wizard Product",
+          productName: "Wizard Product",
+          salesText: "Independent summary so the visitor can confirm price and shipping.",
+          ctaText: "See offer",
+          importPresentation: "firstFold",
+          importMirrorSrcDoc: MIRROR,
+        },
+      }),
+    );
     await expect(page.locator("html")).toHaveAttribute("data-page-style", "foldHero");
     await expect(page.locator(".mirror.fold")).toHaveCount(1);
     const fold = page.locator(".fold-cta a");
@@ -156,7 +184,23 @@ test.describe("wizard options on isolated Final URL", () => {
 
   for (const style of ["shortCompact", "foldTight", "foldTall", "foldLight"] as const) {
     test(`page style ${style} clips mirror and sticky CTA hops`, async ({ page }) => {
-      await openHtml(page, render({ type: "tsl", settings: { pageStyle: style } }));
+      await openHtml(
+        page,
+        render({
+          type: "tsl",
+          settings: { pageStyle: style },
+          content: {
+            generationNiche: "white",
+            affiliateLink: "https://offer.example/hop",
+            title: "Wizard Product",
+            productName: "Wizard Product",
+            salesText: "Independent summary so the visitor can confirm price and shipping.",
+            ctaText: "See offer",
+            importPresentation: "firstFold",
+            importMirrorSrcDoc: MIRROR,
+          },
+        }),
+      );
       await expect(page.locator("html")).toHaveAttribute("data-page-style", style);
       await expect(page.locator(".mirror.fold")).toHaveCount(1);
       const fold = page.locator(".fold-cta a");

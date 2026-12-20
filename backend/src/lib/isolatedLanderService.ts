@@ -10,6 +10,7 @@ import {
   applyIsolatedCookiePolicyLink,
   isolatedLegalKind,
   upgradeIsolatedCookieBannerSpace,
+  upgradeIsolatedCookieChoiceKey,
 } from "./isolatedLanderHtml";
 import { repairIsolatedPublishedHtml } from "./sanitizeMirrorEmbedForLiteHtml";
 import { isWeakPresellHeroUrl } from "./presellHeroImage";
@@ -286,12 +287,14 @@ export async function serveIsolatedLanderHtml(
       fromSnap.length < 1800 && /Product details, images and key information/i.test(fromSnap);
     const staleMirrorCrop =
       /class="mirror"/i.test(fromSnap) && /max-width:\s*720px/i.test(fromSnap);
+    const wantsFirstFold =
+      presentation === "firstfold" ||
+      presentation === "first_fold" ||
+      (presentation !== "mirror" && resolveIsolatedPageStyle(settings).mirrorClip === "firstFold");
     const staleFirstFold =
-      (presentation === "firstfold" ||
-        presentation === "first_fold" ||
-        resolveIsolatedPageStyle(settings).mirrorClip === "firstFold") &&
-      /class="mirror"/i.test(fromSnap) &&
-      !/class="fold-cta"/i.test(fromSnap);
+      wantsFirstFold && /class="mirror"/i.test(fromSnap) && !/class="fold-cta"/i.test(fromSnap);
+    const staleMirrorClipped =
+      presentation === "mirror" && /class="mirror fold"/i.test(fromSnap);
     const articleHero = /class="mirror"/i.test(fromSnap)
       ? ""
       : (fromSnap.match(/<article>[\s\S]*?<img\b[^>]*\bsrc="([^"]+)"/i)?.[1] || "").replace(/&amp;/g, "&");
@@ -316,21 +319,25 @@ export async function serveIsolatedLanderHtml(
       staleStub ||
       staleMirrorCrop ||
       staleFirstFold ||
+      staleMirrorClipped ||
       staleWeakHero ||
       staleDupHeadline
     ) {
       continue;
     }
     const sourceUrl = String(content.sourceUrl ?? content.source_url ?? content.product_url ?? "").trim();
-    const repaired = applyIsolatedCookiePolicyLink(
-      upgradeIsolatedCookieBannerSpace(
-        repairIsolatedPublishedHtml(fromSnap, {
-          trackHref: `${buildTrackHref(host, resolved.page.id)}`,
-          sourceUrl: sourceUrl || undefined,
-        }),
+    const repaired = upgradeIsolatedCookieChoiceKey(
+      applyIsolatedCookiePolicyLink(
+        upgradeIsolatedCookieBannerSpace(
+          repairIsolatedPublishedHtml(fromSnap, {
+            trackHref: `${buildTrackHref(host, resolved.page.id)}`,
+            sourceUrl: sourceUrl || undefined,
+          }),
+        ),
+        settings,
+        resolved.page.language,
       ),
-      settings,
-      resolved.page.language,
+      resolved.page.id,
     );
     return {
       ok: true,
@@ -358,7 +365,10 @@ export async function serveIsolatedLanderHtml(
   });
   return {
     ok: true,
-    html: applyIsolatedCookiePolicyLink(built.html, resolved.page.settings, resolved.page.language),
+    html: upgradeIsolatedCookieChoiceKey(
+      applyIsolatedCookiePolicyLink(built.html, resolved.page.settings, resolved.page.language),
+      resolved.page.id,
+    ),
     source: built.source,
   };
 }

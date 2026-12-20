@@ -169,16 +169,33 @@ function cookieBannerBox(style: ReturnType<typeof isolatedCookieStyle>): string 
   return `position:fixed;left:0;right:0;bottom:0;z-index:40;background:${style.surface};border-top:1px solid ${style.border};padding:16px 18px;font-family:system-ui,sans-serif;box-shadow:${style.shadow};${blur}`;
 }
 
+function cookieChoiceStorageKey(pageId?: string | null): string {
+  const id = (pageId || "").trim();
+  return id ? `ck_choice:${id}` : "ck_choice";
+}
+
+/** A escolha de cookies fica nesta presell — outra página no mesmo host volta a mostrar o banner. */
+export function upgradeIsolatedCookieChoiceKey(html: string, pageId: string): string {
+  const id = pageId.trim();
+  if (!id || !/id="ck-banner"/i.test(html)) return html;
+  const key = cookieChoiceStorageKey(id);
+  return html
+    .replace(/localStorage\.getItem\("ck_choice"\)/g, `localStorage.getItem("${key}")`)
+    .replace(/localStorage\.setItem\("ck_choice"/g, `localStorage.setItem("${key}"`);
+}
+
 export function injectIsolatedCookieBanner(
   html: string,
   lang?: string | null,
   settings?: unknown,
   trackHref?: string,
+  pageId?: string | null,
 ): string {
   if (/id="ck-banner"/i.test(html)) return html;
   const copy = cookieCopy(lang);
   const style = isolatedCookieStyle(settings);
   const redirect = isIsolatedCookieRedirectEnabled(settings) && Boolean(trackHref);
+  const choiceKey = cookieChoiceStorageKey(pageId);
   const btn =
     `flex:1;min-width:120px;min-height:44px;padding:10px 14px;border:0;border-radius:8px;font-weight:600;text-align:center;text-decoration:none;display:inline-flex;align-items:center;justify-content:center;box-sizing:border-box`;
   const accept = redirect
@@ -202,20 +219,20 @@ export function injectIsolatedCookieBanner(
     if (s) s.remove();
   }
   try {
-    if (localStorage.getItem("ck_choice")) {
+    if (localStorage.getItem("${choiceKey}")) {
       dropBanner();
       return;
     }
   } catch (e) {}
   function hide(v){
-    try { localStorage.setItem("ck_choice", v); } catch (e) {}
+    try { localStorage.setItem("${choiceKey}", v); } catch (e) {}
     dropBanner();
   }
   var a=document.getElementById("ck-accept");
   var c=document.getElementById("ck-close");
   if (a) a.addEventListener("click", function(){
     if (a.tagName === "A") {
-      try { localStorage.setItem("ck_choice", "accept"); } catch (e) {}
+      try { localStorage.setItem("${choiceKey}", "accept"); } catch (e) {}
       return;
     }
     hide("accept");
@@ -592,7 +609,7 @@ export function buildIsolatedLanderHtml(
       affiliateLink: isolatedAffiliateLink(input.content),
     });
     if (originalType === "cookies") {
-      next = injectIsolatedCookieBanner(next, input.language, input.settings, input.trackHref);
+      next = injectIsolatedCookieBanner(next, input.language, input.settings, input.trackHref, input.id);
     }
     next = applyIsolatedLandingAttribution(next, input.landingAttributionQuery);
     return { html: next, source };
