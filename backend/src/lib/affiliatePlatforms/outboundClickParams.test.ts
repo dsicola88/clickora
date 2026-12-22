@@ -6,7 +6,7 @@ import {
   platformIdFromOfferHost,
 } from "./outboundClickParams";
 import { appendClickIdToAffiliateUrl } from "../appendClickIdToUrl";
-import { parseAffiliatePostback } from "./parseAffiliatePostback";
+import { buildTestSaleQuery, canonicalPlatformId, parseAffiliatePostback } from "./parseAffiliatePostback";
 
 const UUID = "aaaaaaaa-bbbb-4ccc-8ddd-eeeeeeeeeeee";
 
@@ -50,6 +50,7 @@ test("host detection cobre redes documented_s2s", () => {
   assert.equal(platformIdFromOfferHost("sun.eduzz.com"), "eduzz");
   assert.equal(platformIdFromOfferHost("ads.adcombo.com"), "adcombo");
   assert.equal(platformIdFromOfferHost("www.everflow.io"), "everflow");
+  assert.equal(platformIdFromOfferHost("www.knownwalk.com"), "everflow");
   assert.equal(platformIdFromOfferHost("go.leadbit.com"), "leadbit");
   assert.equal(platformIdFromOfferHost("dr.cash"), "drcash");
   assert.equal(platformIdFromOfferHost("www.maxbounty.com"), "maxbounty");
@@ -64,6 +65,7 @@ test("hop→postback: eco só da chave outbound aprova venda documented_s2s", ()
     { host: "https://ev.braip.com/x", platform: "Braip", key: "xcod" },
     { host: "https://ads.adcombo.com/x", platform: "AdCombo", key: "clickid" },
     { host: "https://www.everflow.io/x", platform: "EverFlow", key: "sub1" },
+    { host: "https://www.knownwalk.com/2MSQQZ2M/254B66BB/", platform: "Everflow", key: "sub1" },
   ];
   for (const { host, platform, key } of samples) {
     const hop = new URL(appendClickIdToAffiliateUrl(host, UUID));
@@ -88,4 +90,26 @@ test("outboundClickKeys devolve lista vazia para id desconhecido", () => {
   assert.deepEqual(outboundClickKeys(null), []);
   assert.deepEqual(outboundClickKeys("nope"), []);
   assert.deepEqual([...outboundClickKeys("maxweb")], ["subid", "subid2"]);
+});
+
+test("canonicalPlatformId alinha rótulos do wizard e catálogo com hoplink + venda de teste", () => {
+  assert.equal(canonicalPlatformId("Knownwalk (Everflow)"), "everflow");
+  assert.equal(canonicalPlatformId("Knownwalk"), "everflow");
+  assert.equal(canonicalPlatformId("BuyGoods / MaxWeb"), "maxweb");
+  assert.equal(canonicalPlatformId("Dr.Cash"), "drcash");
+  assert.equal(canonicalPlatformId("Buy-Goods"), "buygoods");
+
+  const hop = new URL(appendClickIdToAffiliateUrl("https://custom-trk.example/A/B/", UUID, "Knownwalk (Everflow)"));
+  assert.equal(hop.searchParams.get("sub1"), UUID);
+
+  const testSale = buildTestSaleQuery("Knownwalk (Everflow)", UUID, "clickora-test-1");
+  assert.equal(testSale.sub1, UUID);
+
+  const parsed = parseAffiliatePostback({
+    platform: "Knownwalk (Everflow)",
+    flat: { sub1: UUID, orderid: "KW-1", amount: "49.00", status: "approved" },
+  });
+  assert.equal(parsed.adapterId, "generic:everflow");
+  assert.equal(parsed.clickId, UUID);
+  assert.equal(parsed.outcome.kind, "approved");
 });

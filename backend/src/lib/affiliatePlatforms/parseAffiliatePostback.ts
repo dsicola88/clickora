@@ -522,8 +522,10 @@ const NAMED: Record<string, (flat: Record<string, string>, body: unknown) => Par
 const NAME_TO_ID: Record<string, string> = {
   digistore24: "digistore24",
   digistore: "digistore24",
+  ds24: "digistore24",
   buygoods: "buygoods",
   maxweb: "maxweb",
+  buygoodsmaxweb: "maxweb",
   smartadv: "smartadv",
   hotmart: "hotmart",
   clickbank: "clickbank",
@@ -534,6 +536,9 @@ const NAME_TO_ID: Record<string, string> = {
   braip: "braip",
   adcombo: "adcombo",
   everflow: "everflow",
+  knownwalk: "everflow",
+  knownwalkeverflow: "everflow",
+  eflow: "everflow",
   eduzz: "eduzz",
   leadbit: "leadbit",
   drcash: "drcash",
@@ -565,7 +570,7 @@ export function canonicalPlatformId(name: string | null | undefined): string | n
   const key = String(name || "")
     .trim()
     .toLowerCase()
-    .replace(/[\s_]+/g, "");
+    .replace(/[\s_.()/+-]+/g, "");
   return NAME_TO_ID[key] || null;
 }
 
@@ -660,7 +665,7 @@ function parseAffiliatePostbackRaw(input: {
     return parsed;
   }
   if (input.platform && norm(input.platform) !== "postback") {
-    return parseGeneric(input.flat, `generic:${norm(input.platform).slice(0, 40)}`);
+    return parseGeneric(input.flat, `generic:${named || norm(input.platform).slice(0, 40)}`);
   }
   const detected = fingerprint(input.flat, body);
   if (detected === "hotmart") return parseHotmartAffiliate(input.flat, body);

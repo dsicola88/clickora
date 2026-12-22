@@ -9,6 +9,8 @@ describe("short brand publish path", () => {
     assert.equal(isGenericImportTitle("Yusleep"), false);
     assert.equal(isGenericImportTitle("Visivra"), false);
     assert.equal(isGenericImportTitle("Home"), true);
+    assert.equal(isGenericImportTitle("TSL A2"), true);
+    assert.equal(isGenericImportTitle("VSL 1"), true);
   });
 
   it("original compact copy + mirror passes Ads gate", () => {

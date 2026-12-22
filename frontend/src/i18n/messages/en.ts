@@ -1983,7 +1983,7 @@ export const en = {
       viewConversions: "View Conversions",
       test1: "Open the campaign link (the ad one) in the browser and click the offer CTA — that creates a real click.",
       test2: "Click Test connection — Clickora simulates the {network} sale with that click.",
-      test3: "Confirm in Conversions (it should show as attributed). Optional: a real test sale on the network.",
+      test3: "Confirm conversion=created · attribution=attributed above (test sales stay out of real Conversions totals).",
       networkParam: "Network:",
       saleOnly: "Sale only (typical)",
       alwaysAvailable: "Always available without a pixel: Click (exit to the offer) and Sale (notice above). Checkout in dclickora only after the network fires the pixel/event.",

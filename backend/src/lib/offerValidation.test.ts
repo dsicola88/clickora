@@ -204,6 +204,13 @@ describe("resolveEffectiveOfferForPresell", () => {
       // Rede no hop legado continua a vir da campanha (sem deteção nova que mude parâmetros de saída).
       assert.equal(r.network, null);
     }
+    const withTrackingNet = resolveEffectiveOfferForPresell({
+      offer: null,
+      content: { affiliateLink: "https://www.knownwalk.com/2MSQQZ2M/254B66BB/" },
+      tracking: { affiliateNetwork: "Knownwalk (Everflow)" },
+    });
+    assert.equal(withTrackingNet.ok, true);
+    if (withTrackingNet.ok) assert.equal(withTrackingNet.network, "Knownwalk (Everflow)");
     const missing = resolveEffectiveOfferForPresell({ offer: null, content: {}, tracking: null });
     assert.equal(missing.ok, false);
     if (!missing.ok) assert.equal(missing.reason, "missing_offer");

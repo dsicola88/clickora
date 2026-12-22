@@ -9,6 +9,7 @@ import { createPostbackToken, verifyPostbackToken } from "../lib/postbackToken";
 import { resolveAdsPostbackAuth } from "../lib/adsPostbackAuth";
 import { publicApiBaseFromRequest, usableTrackApiBaseForUser } from "../lib/publicApiBase";
 import { appendClickIdToAffiliateUrl } from "../lib/appendClickIdToUrl";
+import { expandCompactClickId } from "../lib/affiliatePlatforms/outboundClickParams";
 import { canonicalPlatformId } from "../lib/affiliatePlatforms/parseAffiliatePostback";
 import { syncDirectGclidConversionToGoogleAds } from "../modules/googleAds/googleAds.service";
 import { syncDirectMsclkidConversionToMicrosoftAds } from "../modules/microsoftAds/microsoftAds.service";
@@ -276,13 +277,37 @@ async function recordFunnelStepFromPixel(req: Request, res: Response) {
     return sendTrackingPixelGif(res);
   }
 
-  const subidCandidate =
-    realClickIdQuery(req.query, "subid") ||
-    realClickIdQuery(req.query, "SUBID") ||
-    realClickIdQuery(req.query, "clickora_click_id") ||
-    realClickIdQuery(req.query, "cid") ||
-    realClickIdQuery(req.query, "subid1") ||
-    realClickIdQuery(req.query, "sub3");
+  const funnelClickKeys = [
+    "clickora_click_id",
+    "subid2",
+    "subid1",
+    "sub1",
+    "sid1",
+    "cid",
+    "sub3",
+    "sck",
+    "src",
+    "tid",
+    "clickid",
+    "xcod",
+    "tracker",
+    "s1",
+    "subid",
+    "SUBID",
+  ] as const;
+  let subidCandidate: string | undefined;
+  let fallbackCandidate: string | undefined;
+  for (const key of funnelClickKeys) {
+    const raw = realClickIdQuery(req.query, key);
+    if (!raw) continue;
+    if (!fallbackCandidate) fallbackCandidate = raw;
+    const maybeUuid = expandCompactClickId(raw) ?? raw;
+    if (z.string().uuid().safeParse(maybeUuid).success) {
+      subidCandidate = maybeUuid;
+      break;
+    }
+  }
+  if (!subidCandidate) subidCandidate = fallbackCandidate;
 
   const platform =
     firstQueryString(req.query, "platform") ||

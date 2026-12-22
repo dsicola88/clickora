@@ -1944,7 +1944,7 @@ export const es = {
       "viewConversions": "Ver conversiones",
       "test1": "Abre el enlace de la campaña (el del anuncio) en el navegador y haz clic en el CTA de la oferta — genera un clic real.",
       "test2": "Haz clic en Probar conexión — Clickora simula la venta de {network} con ese clic.",
-      "test3": "Confírmalo en Conversiones (debe aparecer atribuida). Opcional: una venta real de prueba en la red.",
+      "test3": "Confirma conversion=created · attribution=attributed arriba (las ventas de prueba no contaminan Conversiones reales).",
       "networkParam": "Red:",
       "saleOnly": "Solo venta (típico)",
       "alwaysAvailable": "Siempre disponible sin píxel: Clic (salida a la oferta) y Venta (aviso de arriba). Checkout en dclickora solo después de que la red dispare el píxel/evento.",

@@ -117,6 +117,14 @@ describe("appendClickIdToAffiliateUrl", () => {
     assert.equal(ever.searchParams.get("sub1"), uuid);
   });
 
+  it("Knownwalk (Everflow) grava sub1 — a rede consome sub1 e reescreve subid/subid2", () => {
+    const kw = new URL(appendClickIdToAffiliateUrl("https://www.knownwalk.com/2MSQQZ2M/254B66BB/?gclid=G1", uuid));
+    assert.equal(kw.searchParams.get("sub1"), uuid);
+    assert.equal(kw.searchParams.get("clickora_click_id"), uuid);
+    assert.equal(kw.searchParams.get("gclid"), "G1");
+    assert.equal(kw.searchParams.get("subid2"), null);
+  });
+
   it("Hotmart escreve src e sck", () => {
     const out = appendClickIdToAffiliateUrl("https://pay.hotmart.com/ABC", uuid);
     const u = new URL(out);

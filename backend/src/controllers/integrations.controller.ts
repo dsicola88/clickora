@@ -128,10 +128,12 @@ export const integrationsController = {
     const hook_url = `${base}/integrations/affiliate-webhook?token=${encodeURIComponent(token)}`;
     const checkoutPixelUrl = `${base}/track/funnel/checkout.gif?token=${encodeURIComponent(token)}`;
     const landerPixelUrl = `${base}/track/funnel/lander.gif?token=${encodeURIComponent(token)}`;
-    /** HTML genérico: redes com campo Funnel/Offer Pixel. Tenta ler subid da URL. */
+    /** HTML genérico: redes com campo Funnel/Offer Pixel. Prioriza UUID antes de subid numérico da rede. */
     const buildFunnelHtml = (pixelUrl: string) =>
       `<script>(function(){try{var q=new URLSearchParams(location.search);` +
-      `var s=q.get("clickora_click_id")||q.get("subid")||q.get("SUBID")||q.get("cid")||q.get("sid1")||q.get("sub3")||q.get("src")||q.get("tid")||"";` +
+      `var ks=["clickora_click_id","subid2","subid1","sub1","sid1","cid","sub3","sck","src","tid","clickid","xcod","tracker","s1","subid","SUBID"];` +
+      `var re=/^(?:[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}|[0-9a-f]{32})$/i;` +
+      `var s="",fb="";for(var i=0;i<ks.length;i++){var v=(q.get(ks[i])||"").trim();if(!v)continue;if(!fb)fb=v;if(re.test(v)){s=v;break;}}if(!s)s=fb;` +
       `var u=${JSON.stringify(pixelUrl)}+(s?"&subid="+encodeURIComponent(s):"")+"&_="+Date.now();` +
       `new Image().src=u;}catch(e){}})();</script>`;
 
@@ -830,20 +832,6 @@ export const integrationsController = {
       received_at: new Date().toISOString(),
     };
 
-    let mail: { sent: boolean; reason?: string } = { sent: false, reason: "skipped_not_sale" };
-    if (isApprovedSaleNotice(conversionResult) && createdConversionId) {
-      mail = await notifyApprovedSale({
-        userId: user.id,
-        conversionId: createdConversionId,
-        platform,
-        product: parsed.product,
-        amount: amount != null ? amount.toString() : null,
-        currency: currency ?? null,
-        orderId: externalOrderId ?? null,
-        linkedToClick: attribution === "attributed",
-      });
-    }
-
     const logStatus =
       conversionResult === "created" ||
       conversionResult === "created_unattributed" ||
@@ -874,7 +862,34 @@ export const integrationsController = {
       },
     });
 
-    if (conversionResult === "created_unattributed") {
+    let mail: { sent: boolean; reason?: string } = {
+      sent: false,
+      reason: isTestSale ? "skipped_test_sale" : "skipped_not_sale",
+    };
+    if (!isTestSale && isApprovedSaleNotice(conversionResult) && createdConversionId) {
+      const mailPromise = notifyApprovedSale({
+        userId: user.id,
+        conversionId: createdConversionId,
+        platform,
+        product: parsed.product,
+        amount: amount != null ? amount.toString() : null,
+        currency: currency ?? null,
+        orderId: externalOrderId ?? null,
+        linkedToClick: attribution === "attributed",
+      }).catch((err) => {
+        console.warn("[sale alert]", user.id, err);
+        return { sent: false as const, reason: "alert_error" };
+      });
+      /** Nunca prender o 200 OK S2S da rede por timeout de SMTP. */
+      mail = await Promise.race([
+        mailPromise,
+        new Promise<{ sent: boolean; reason?: string }>((resolve) =>
+          setTimeout(() => resolve({ sent: false, reason: "queued_background" }), 2500),
+        ),
+      ]);
+    }
+
+    if (!isTestSale && conversionResult === "created_unattributed") {
       void notifyUnattributedSale({
         userId: user.id,
         platform,
@@ -890,9 +905,9 @@ export const integrationsController = {
       ...(unattributedReason ? { unattributed_reason: unattributedReason } : {}),
       ...(createdConversionId ? { conversion_id: createdConversionId } : {}),
       google_ads_sync_queued:
-        conversionResult === "created" || conversionResult === "approved_from_pending",
+        !isTestSale && (conversionResult === "created" || conversionResult === "approved_from_pending"),
       google_ads_retraction_queued: conversionResult === "refunded",
-      google_ads_restatement_queued: conversionResult === "restated",
+      google_ads_restatement_queued: !isTestSale && conversionResult === "restated",
       email_sent: mail.sent,
       ...(!mail.sent ? { email_note: mail.reason } : {}),
     });
@@ -1028,7 +1043,7 @@ export const integrationsController = {
       order_id: orderId,
       message:
         conversion === "created"
-          ? "Ligação OK: venda de teste atribuída ao último clique. Veja Resultados → Conversões."
+          ? "Ligação OK: venda de teste atribuída ao último clique (não entra nos totais de vendas reais nem no Google Ads)."
           : conversion === "created_unattributed"
             ? "Webhook OK, mas a venda ficou sem atribuição (ID de clique não bateu). Confirme o hoplink e o postback na rede."
             : conversion === "duplicate"
@@ -1132,6 +1147,9 @@ export const integrationsController = {
     const googleUser = adsUser;
 
     const approved = conversions.filter((c) => c.status === "approved");
+    const testSalesAttributed = conversions.filter(
+      (c) => c.status === "test_sale" && c.attribution === "attributed" && Boolean(c.clickId),
+    );
     const unattributed = approved.filter((c) => c.attribution === "unattributed" || !c.clickId);
     const pending = conversions.filter((c) => c.status === "pending");
     const networkPostbacks = postbacks.filter((p) => p.platform !== "clickora_test");
@@ -1250,8 +1268,26 @@ export const integrationsController = {
       });
     }
 
+    if (
+      clicks > 0 &&
+      approved.length === 0 &&
+      testSalesAttributed.length === 0 &&
+      blockers.length === 0
+    ) {
+      blockers.push({
+        code: "AWAITING_FIRST_SALE",
+        severity: "info",
+        detail:
+          "Cliques registados e webhook ativo, ainda sem venda aprovada. Clique em «Testar ligação» para validar a atribuição ponta a ponta.",
+      });
+    }
+
+    const pipelineVerified =
+      (approved.length > 0 && blockers.every((b) => b.severity !== "critical")) ||
+      (testSalesAttributed.length > 0 && blockers.length === 0);
+
     const verdict =
-      approved.length > 0 && unattributed.length === 0 && blockers.every((b) => b.severity !== "critical")
+      pipelineVerified && unattributed.length === 0
         ? "ok"
         : blockers.some((b) => b.severity === "critical")
           ? "blocked"
@@ -1266,6 +1302,7 @@ export const integrationsController = {
         clicks,
         conversions_total: conversions.length,
         conversions_approved: approved.length,
+        conversions_test_attributed: testSalesAttributed.length,
         conversions_unattributed: unattributed.length,
         conversions_pending: pending.length,
         network_postbacks: networkPostbacks.length,

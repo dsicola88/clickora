@@ -85,6 +85,7 @@ export const integrationsService = {
       counts: {
         clicks: number;
         conversions_approved: number;
+        conversions_test_attributed?: number;
         conversions_unattributed: number;
         conversions_pending: number;
         network_postbacks: number;

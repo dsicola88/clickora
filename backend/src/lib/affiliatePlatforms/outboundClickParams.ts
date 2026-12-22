@@ -80,7 +80,14 @@ export function platformIdFromOfferHost(hostname: string): string | null {
   if (hostMatches(host, "braip.com.br") || hostMatches(host, "braip.com")) return "braip";
   if (hostMatches(host, "eduzz.com") || hostMatches(host, "myeduzz.com")) return "eduzz";
   if (hostMatches(host, "adcombo.com")) return "adcombo";
-  if (hostMatches(host, "everflow.io") || hostMatches(host, "eflow.team") || host.includes("everflowclient")) return "everflow";
+  if (
+    hostMatches(host, "everflow.io") ||
+    hostMatches(host, "eflow.team") ||
+    host.includes("everflowclient") ||
+    hostMatches(host, "knownwalk.com")
+  ) {
+    return "everflow";
+  }
   if (hostMatches(host, "leadbit.com")) return "leadbit";
   if (host === "dr.cash" || host.endsWith(".dr.cash") || hostMatches(host, "drcash.io")) return "drcash";
   if (hostMatches(host, "maxbounty.com")) return "maxbounty";

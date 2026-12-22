@@ -7,6 +7,7 @@ import { assessClickQuality } from "./detectBot";
 import { datacenterClickMeta, datacenterClickPlace } from "./ipNetworkClass";
 import { formatDeviceLabel, parseUserAgent } from "./parseUserAgent";
 import { reportCloudClickMeta } from "./reportCloudIpRanges";
+import { expandCompactClickId } from "./affiliatePlatforms/outboundClickParams";
 
 export const FUNNEL_STEPS = ["checkout", "lander"] as const;
 export type FunnelStep = (typeof FUNNEL_STEPS)[number];
@@ -108,7 +109,8 @@ export async function recordAffiliateFunnelStep(args: {
     country: string | null;
   } | null = null;
 
-  const candidate = (args.clickIdCandidate || "").trim();
+  const expanded = expandCompactClickId(args.clickIdCandidate);
+  const candidate = (expanded || args.clickIdCandidate || "").trim();
   if (candidate && z.string().uuid().safeParse(candidate).success) {
     click = await systemPrisma.trackingEvent.findFirst({
       where: { id: candidate, userId: args.userId, eventType: "click" },

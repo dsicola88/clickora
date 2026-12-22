@@ -646,11 +646,6 @@ export default function Plataformas() {
                       {testPostback.data.click_id ? ` · click=${testPostback.data.click_id.slice(0, 8)}…` : ""}
                     </p>
                   ) : null}
-                  {testPostback.data.ok ? (
-                    <Button variant="link" className="h-auto px-0 mt-1 text-xs" asChild>
-                      <Link to="/resultados/conversoes">{t("pages.networkSales.viewConversions")}</Link>
-                    </Button>
-                  ) : null}
                 </div>
               ) : null}
               <div className="rounded-lg border border-border/40 bg-background/60 px-3 py-2.5 text-xs text-muted-foreground space-y-1.5">

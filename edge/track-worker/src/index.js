@@ -194,7 +194,8 @@ function platformIdFromOfferHost(hostname) {
     host === "maxweb.com" ||
     host.endsWith(".maxweb.com") ||
     /^m\d+w\.com$/.test(host) ||
-    host.startsWith("mweb")
+    host.startsWith("mweb") ||
+    hostMatches(host, "mwzenith.com")
   ) {
     return "maxweb";
   }
@@ -216,7 +217,12 @@ function platformIdFromOfferHost(hostname) {
   if (hostMatches(host, "braip.com.br") || hostMatches(host, "braip.com")) return "braip";
   if (hostMatches(host, "eduzz.com") || hostMatches(host, "myeduzz.com")) return "eduzz";
   if (hostMatches(host, "adcombo.com")) return "adcombo";
-  if (hostMatches(host, "everflow.io") || hostMatches(host, "eflow.team") || host.includes("everflowclient")) {
+  if (
+    hostMatches(host, "everflow.io") ||
+    hostMatches(host, "eflow.team") ||
+    host.includes("everflowclient") ||
+    hostMatches(host, "knownwalk.com")
+  ) {
     return "everflow";
   }
   if (hostMatches(host, "leadbit.com")) return "leadbit";
@@ -230,7 +236,7 @@ function canonicalPlatformId(raw) {
   const s = String(raw || "")
     .trim()
     .toLowerCase()
-    .replace(/[\s_-]+/g, "");
+    .replace(/[\s_.()/+-]+/g, "");
   if (!s) return null;
   const aliases = {
     digistore: "digistore24",
@@ -238,6 +244,7 @@ function canonicalPlatformId(raw) {
     ds24: "digistore24",
     buygoods: "buygoods",
     maxweb: "maxweb",
+    buygoodsmaxweb: "maxweb",
     smartadv: "smartadv",
     hotmart: "hotmart",
     clickbank: "clickbank",
@@ -247,6 +254,9 @@ function canonicalPlatformId(raw) {
     braip: "braip",
     adcombo: "adcombo",
     everflow: "everflow",
+    knownwalk: "everflow",
+    knownwalkeverflow: "everflow",
+    eflow: "everflow",
     eduzz: "eduzz",
     leadbit: "leadbit",
     drcash: "drcash",

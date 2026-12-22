@@ -175,6 +175,18 @@ function isHttpUrl(raw: string | null | undefined): raw is string {
  * A validação heurística estrita (open-redirect, opt-out) corre ao gravar/validar a oferta, não no hop,
  * para nunca cortar cliques pagos de hoplinks já publicados.
  */
+function affiliateNetworkFromTracking(tracking: unknown): string | null {
+  if (!tracking || typeof tracking !== "object" || Array.isArray(tracking)) return null;
+  const t = tracking as Record<string, unknown>;
+  const raw =
+    typeof t.affiliateNetwork === "string"
+      ? t.affiliateNetwork
+      : typeof t.affiliate_network === "string"
+        ? t.affiliate_network
+        : "";
+  return raw.trim() || null;
+}
+
 export function resolveEffectiveOfferForPresell(input: {
   offer?: LinkedOfferSnapshot | null;
   content: unknown;
@@ -182,6 +194,7 @@ export function resolveEffectiveOfferForPresell(input: {
 }): EffectiveOfferResolution {
   const legacy = affiliateLinkFromPresellPage(input.content, input.tracking);
   const legacyUrl = isHttpUrl(legacy) ? legacy.trim() : null;
+  const trackingNetwork = affiliateNetworkFromTracking(input.tracking);
 
   if (input.offer) {
     if (!input.offer.isActive) {
@@ -199,7 +212,7 @@ export function resolveEffectiveOfferForPresell(input: {
         destination: backup,
         backupDestination: null,
         alternateDestinations: [],
-        network: input.offer.network?.trim() || null,
+        network: input.offer.network?.trim() || trackingNetwork,
         offerId: input.offer.id,
         source: "offer_entity",
       };
@@ -214,7 +227,7 @@ export function resolveEffectiveOfferForPresell(input: {
       destination,
       backupDestination: backup,
       alternateDestinations: offerUrl && offerUrl !== destination ? [offerUrl] : [],
-      network: input.offer.network?.trim() || null,
+      network: input.offer.network?.trim() || trackingNetwork,
       offerId: input.offer.id,
       source: "offer_entity",
     };
@@ -231,7 +244,7 @@ export function resolveEffectiveOfferForPresell(input: {
     destination: legacyUrl,
     backupDestination: null,
     alternateDestinations: [],
-    network: null,
+    network: trackingNetwork,
     offerId: null,
     source: "legacy_presell",
   };
