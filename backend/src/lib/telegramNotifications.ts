@@ -21,6 +21,7 @@ export function notifyTelegramSale(
     currency?: string;
     conversionId?: string;
     linkedToClick?: boolean;
+    isTest?: boolean;
   },
 ): void {
   void (async () => {
@@ -34,7 +35,7 @@ export function notifyTelegramSale(
     if (!token || !chat) return;
     const product = saleNoticeProduct(detail.product);
     const lines = [
-      "Nova venda aprovada!",
+      detail.isTest ? "[TESTE] Venda de teste recebida (não conta na receita)" : "Nova venda aprovada!",
       `Rede: ${saleNoticePlatform(detail.platform)}`,
       `Produto: ${product || "a rede não enviou o produto"}`,
       `Comissão: ${formatSaleCommission(detail.amount ?? null, detail.currency ?? null)}`,

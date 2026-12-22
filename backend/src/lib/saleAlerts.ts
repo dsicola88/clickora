@@ -24,6 +24,7 @@ export async function notifyApprovedSale(input: {
   currency: string | null;
   orderId: string | null;
   linkedToClick: boolean;
+  isTest?: boolean;
 }): Promise<{ sent: boolean; reason?: string }> {
   const notice = buildSaleNotice({
     platform: input.platform,
@@ -33,6 +34,7 @@ export async function notifyApprovedSale(input: {
     orderId: input.orderId,
     linkedToClick: input.linkedToClick,
     resultsUrl: resultsUrl(),
+    isTest: input.isTest,
   });
 
   notifyTelegramSale(input.userId, {
@@ -42,6 +44,7 @@ export async function notifyApprovedSale(input: {
     currency: input.currency ?? undefined,
     conversionId: input.conversionId,
     linkedToClick: input.linkedToClick,
+    isTest: input.isTest,
   });
 
   const user = await systemPrisma.user.findUnique({

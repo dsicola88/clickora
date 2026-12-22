@@ -862,11 +862,8 @@ export const integrationsController = {
       },
     });
 
-    let mail: { sent: boolean; reason?: string } = {
-      sent: false,
-      reason: isTestSale ? "skipped_test_sale" : "skipped_not_sale",
-    };
-    if (!isTestSale && isApprovedSaleNotice(conversionResult) && createdConversionId) {
+    let mail: { sent: boolean; reason?: string } = { sent: false, reason: "skipped_not_sale" };
+    if (isApprovedSaleNotice(conversionResult) && createdConversionId) {
       const mailPromise = notifyApprovedSale({
         userId: user.id,
         conversionId: createdConversionId,
@@ -876,6 +873,7 @@ export const integrationsController = {
         currency: currency ?? null,
         orderId: externalOrderId ?? null,
         linkedToClick: attribution === "attributed",
+        isTest: isTestSale,
       }).catch((err) => {
         console.warn("[sale alert]", user.id, err);
         return { sent: false as const, reason: "alert_error" };

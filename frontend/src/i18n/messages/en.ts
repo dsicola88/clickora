@@ -1700,6 +1700,10 @@ export const en = {
       syncDirect: "Direct upload",
       syncCsv: "CSV import",
       syncTestSale: "Test (not sent)",
+      testSalesTitle: "Test sales ({n})",
+      testSalesHint:
+        "Postbacks with order clickora-test-… (e.g. «Test connection»). They confirm the alert and the click link; they never count in revenue, totals or Google Ads.",
+      testSaleNoClick: "no click",
       colDate: "Date",
       download: "Download",
       downloading: "Downloading…",

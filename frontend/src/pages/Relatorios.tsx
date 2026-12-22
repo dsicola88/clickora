@@ -471,6 +471,21 @@ export default function Relatorios() {
     enabled: tab === "conversoes",
   });
 
+  const testSalesQuery = useQuery({
+    queryKey: ["relatorios", "conversions", "test-sales", applied.from, applied.to],
+    queryFn: async () => {
+      const { data, error } = await analyticsService.getConversions({
+        from: applied.from,
+        to: applied.to,
+        test_sales: true,
+        limit: 50,
+      });
+      if (error) throw new Error(error);
+      return Array.isArray(data) ? data : [];
+    },
+    enabled: tab === "conversoes",
+  });
+
   const noGclidQuery = useQuery({
     queryKey: ["relatorios", "conversions", "no-gclid", applied.from, applied.to],
     queryFn: async () => {
@@ -2092,6 +2107,57 @@ export default function Relatorios() {
               </>
             )}
           </div>
+
+          {testSalesQuery.isSuccess && testSalesQuery.data.length > 0 ? (
+            <div className="bg-card rounded-xl border border-dashed border-amber-500/40 shadow-sm overflow-hidden">
+              <div className="border-b border-border bg-amber-500/[0.06] px-4 py-3">
+                <p className="text-sm font-medium text-foreground">
+                  {fill(t("pages.reports.testSalesTitle"), { n: testSalesQuery.data.length })}
+                </p>
+                <p className="text-xs text-muted-foreground mt-0.5">{t("pages.reports.testSalesHint")}</p>
+              </div>
+              <div className="overflow-x-auto">
+                <table className="w-full text-sm">
+                  <thead>
+                    <tr className="border-b border-border bg-muted/30">
+                      <th className="text-left py-2.5 px-3 font-medium text-muted-foreground">{t("pages.reports.colDate")}</th>
+                      <th className="text-left py-2.5 px-3 font-medium text-muted-foreground">{t("pages.reports.eventClick")}</th>
+                      <th className="text-left py-2.5 px-3 font-medium text-muted-foreground">{t("pages.reports.colOrigin")}</th>
+                      <th className="text-left py-2.5 px-3 font-medium text-muted-foreground">{t("pages.reports.colCommission")}</th>
+                      <th className="text-left py-2.5 px-3 font-medium text-muted-foreground">{t("pages.reports.platform")}</th>
+                      <th className="text-left py-2.5 px-3 font-medium text-muted-foreground">Sync Google Ads</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {testSalesQuery.data.map((row) => (
+                      <tr key={row.id} className="border-b border-border/50">
+                        <td className="py-2 px-3 text-muted-foreground text-xs whitespace-nowrap">
+                          {formatDateTime(row.created_at, numLocale)}
+                        </td>
+                        <td className="py-2 px-3 font-mono text-xs max-w-[200px] truncate" title={row.click_id ?? ""}>
+                          {row.click_id || t("pages.reports.testSaleNoClick")}
+                        </td>
+                        <td className="py-2 px-3 text-muted-foreground text-xs max-w-[220px] truncate" title={row.origin}>
+                          {row.origin}
+                        </td>
+                        <td className="py-2 px-3 text-xs tabular-nums">
+                          {row.commission != null && Number.isFinite(row.commission)
+                            ? `${row.commission} ${row.currency}`
+                            : "—"}
+                        </td>
+                        <td className="py-2 px-3 text-xs">{row.platform}</td>
+                        <td className="py-2 px-3">
+                          <span className="inline-flex items-center px-2 py-0.5 rounded-full text-xs font-medium bg-amber-500/10 text-amber-700 dark:text-amber-300">
+                            {syncLabel(row.google_ads_sync).text}
+                          </span>
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            </div>
+          ) : null}
         </TabsContent>
 
         <TabsContent value="sem-gclid" className="mt-6 space-y-4">

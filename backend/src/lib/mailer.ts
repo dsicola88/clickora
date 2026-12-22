@@ -51,9 +51,52 @@ function resolveSmtp(): SmtpResolved | null {
   return null;
 }
 
+/** Chave Resend (`RESEND_API_KEY`, ou `SMTP_PASS` re_… com SMTP_HOST da Resend). */
+function resendApiKey(): string | null {
+  const explicit = process.env.RESEND_API_KEY?.trim();
+  if (explicit) return explicit;
+  const host = process.env.SMTP_HOST?.trim() || "";
+  const pass = process.env.SMTP_PASS?.trim() || "";
+  if (host.includes("resend.com") && /^re_/.test(pass)) return pass;
+  return null;
+}
+
+/** Hosting como o Railway bloqueia SMTP de saída (25/465/587): o timeout chega antes do servidor. */
+function isSmtpNetworkFailure(message: string): boolean {
+  return /timeout|timed out|ETIMEDOUT|ECONNREFUSED|ECONNRESET|EHOSTUNREACH|ENETUNREACH|greeting never received/i.test(
+    message,
+  );
+}
+
+/** API HTTPS da Resend (porta 443) — funciona onde o SMTP está bloqueado. */
+async function sendViaResendApi(
+  apiKey: string,
+  params: { from: string; to: string; subject: string; text: string; html: string },
+): Promise<SendMailResult> {
+  try {
+    const r = await fetch("https://api.resend.com/emails", {
+      method: "POST",
+      headers: { Authorization: `Bearer ${apiKey}`, "Content-Type": "application/json" },
+      body: JSON.stringify({
+        from: params.from,
+        to: [params.to],
+        subject: params.subject,
+        text: params.text,
+        html: params.html,
+      }),
+      signal: AbortSignal.timeout(15_000),
+    });
+    if (r.ok) return { sent: true };
+    const body = (await r.json().catch(() => null)) as { message?: string } | null;
+    return { sent: false, reason: `Resend API ${r.status}: ${body?.message || r.statusText}` };
+  } catch (e) {
+    return { sent: false, reason: e instanceof Error ? e.message : "Falha de rede na API Resend" };
+  }
+}
+
 /**
- * Envio transacional via Nodemailer (SMTP).
- * Só `RESEND_API_KEY` + `SMTP_FROM` → liga a smtp.resend.com (STARTTLS na porta 587).
+ * Envio transacional. Com chave Resend e sem SMTP de outro fornecedor, usa a API HTTPS;
+ * caso contrário Nodemailer (SMTP), com recurso à API Resend se a ligação SMTP falhar na rede.
  */
 export async function sendTransactionalEmail(params: {
   to: string;
@@ -68,6 +111,13 @@ export async function sendTransactionalEmail(params: {
       reason:
         "Servidor sem remetente. Defina SMTP_FROM e (RESEND_API_KEY ou SMTP_HOST) no .env da API.",
     };
+  }
+
+  const html = params.html ?? `<pre style="font-family:system-ui,sans-serif">${escapeHtml(params.text)}</pre>`;
+  const apiKey = resendApiKey();
+  const explicitHost = process.env.SMTP_HOST?.trim() || "";
+  if (apiKey && (!explicitHost || explicitHost.includes("resend.com"))) {
+    return sendViaResendApi(apiKey, { from, to: params.to, subject: params.subject, text: params.text, html });
   }
 
   const smtp = resolveSmtp();
@@ -98,11 +148,14 @@ export async function sendTransactionalEmail(params: {
       to: params.to,
       subject: params.subject,
       text: params.text,
-      html: params.html ?? `<pre style="font-family:system-ui,sans-serif">${escapeHtml(params.text)}</pre>`,
+      html,
     });
     return { sent: true };
   } catch (e) {
     const msg = e instanceof Error ? e.message : "Erro desconhecido ao enviar e-mail";
+    if (apiKey && isSmtpNetworkFailure(msg)) {
+      return sendViaResendApi(apiKey, { from, to: params.to, subject: params.subject, text: params.text, html });
+    }
     return { sent: false, reason: msg };
   }
 }

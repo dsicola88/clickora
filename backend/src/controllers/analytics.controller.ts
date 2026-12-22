@@ -268,6 +268,7 @@ function mapConversionForApi(
     click_id: c.clickId,
     presell_id: c.presellId,
     attribution: c.attribution,
+    is_test_sale: c.status === "test_sale",
     external_order_id: c.externalOrderId,
     keyword,
     utm_source: clickSource,
@@ -698,10 +699,12 @@ export const analyticsController = {
   /** Lista conversões aprovadas (postback) com dados do clique e sync Google Ads / Meta CAPI. */
   async listConversions(req: Request, res: Response) {
     const userId = billingUserId(req);
-    const { from, to, missing_gclid, limit, format, cursor } = req.query;
+    const { from, to, missing_gclid, limit, format, cursor, test_sales } = req.query;
     const formatStr = typeof format === "string" ? format.toLowerCase() : "";
     const wantCsv = formatStr === "csv" || formatStr === "text/csv";
     const wantMissingGclid = missing_gclid === "1" || missing_gclid === "true";
+    /** Vendas de teste: lista própria, nunca misturada com aprovadas (totais, CSV, upload Google). */
+    const wantTestSales = !wantCsv && !wantMissingGclid && (test_sales === "1" || test_sales === "true");
 
     const csvHeaders = [
       "id",
@@ -729,7 +732,7 @@ export const analyticsController = {
     ];
 
     const buildConversionWhere = (): Prisma.ConversionWhereInput => {
-      const where: Prisma.ConversionWhereInput = { userId, status: "approved" };
+      const where: Prisma.ConversionWhereInput = { userId, status: wantTestSales ? "test_sale" : "approved" };
       if (from || to) {
         where.createdAt = {};
         if (from && typeof from === "string") {

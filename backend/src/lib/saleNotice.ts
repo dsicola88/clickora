@@ -12,6 +12,8 @@ export type SaleNoticeInput = {
   orderId: string | null;
   linkedToClick: boolean;
   resultsUrl: string;
+  /** Venda de teste (`clickora-test-…`): mesmo aviso, marcado como teste, fora dos totais. */
+  isTest?: boolean;
 };
 
 export type SaleNotice = {
@@ -77,12 +79,15 @@ export function buildSaleNotice(input: SaleNoticeInput): SaleNotice {
   const linkLine = input.linkedToClick
     ? "A venda ficou ligada a um clique."
     : "A venda ficou registada. A rede não devolveu o clique, por isso não entra numa campanha.";
+  const testTag = input.isTest ? "[TESTE] " : "";
   const subject = input.linkedToClick
-    ? `[dclickora] Venda — ${platform}`
-    : `[dclickora] Venda sem clique — ${platform}`;
+    ? `${testTag}[dclickora] Venda — ${platform}`
+    : `${testTag}[dclickora] Venda sem clique — ${platform}`;
+  const testLine = "Venda de teste: confirma o aviso e a ligação ao clique. Não conta na receita nem vai para o Google Ads.";
 
   const text = [
-    "Nova venda aprovada na dclickora.",
+    input.isTest ? "Venda de teste recebida na dclickora." : "Nova venda aprovada na dclickora.",
+    ...(input.isTest ? [testLine] : []),
     "Este aviso chega ao e-mail mesmo com a conta fechada.",
     "",
     `Rede: ${platform}`,
@@ -98,8 +103,8 @@ export function buildSaleNotice(input: SaleNoticeInput): SaleNotice {
     `<tr><td style="padding:6px 12px 6px 0;color:#64748b;vertical-align:top">${escapeHtml(label)}</td><td style="padding:6px 0;color:#0f172a">${escapeHtml(value)}</td></tr>`;
 
   const html = `<div style="font-family:system-ui,-apple-system,Segoe UI,sans-serif;max-width:480px;color:#0f172a">
-<p style="margin:0 0 8px;font-size:18px;font-weight:650">Nova venda aprovada</p>
-<p style="margin:0 0 16px;font-size:14px;line-height:1.45;color:#334155">A rede confirmou a venda. Este e-mail chega mesmo com a dclickora fechada.</p>
+<p style="margin:0 0 8px;font-size:18px;font-weight:650">${input.isTest ? "Venda de teste recebida" : "Nova venda aprovada"}</p>
+<p style="margin:0 0 16px;font-size:14px;line-height:1.45;color:#334155">${input.isTest ? escapeHtml(testLine) : "A rede confirmou a venda."} Este e-mail chega mesmo com a dclickora fechada.</p>
 <table style="border-collapse:collapse;font-size:14px;line-height:1.4">
 ${row("Rede", platform)}
 ${row("Produto", product)}
@@ -118,7 +123,7 @@ ${row("Clique", input.linkedToClick ? "Ligado" : "A rede não devolveu o clique"
     subject,
     text,
     html,
-    pushTitle: "Nova venda aprovada!",
+    pushTitle: input.isTest ? "Venda de teste recebida" : "Nova venda aprovada!",
     pushBody,
   };
 }

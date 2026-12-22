@@ -78,7 +78,15 @@ export function SaleChimeListener() {
 
   const latest = useQuery({
     queryKey: ["sale-chime-latest"],
-    queryFn: () => analyticsService.getConversions({ limit: 1 }),
+    queryFn: async () => {
+      const [sale, test] = await Promise.all([
+        analyticsService.getConversions({ limit: 1 }),
+        analyticsService.getConversions({ limit: 1, test_sales: true }),
+      ]);
+      const rows = [...(sale.data ?? []), ...(test.data ?? [])];
+      rows.sort((a, b) => Date.parse(b.created_at) - Date.parse(a.created_at));
+      return rows.slice(0, 1);
+    },
     refetchInterval: enabled ? 15_000 : false,
     refetchIntervalInBackground: enabled,
   });

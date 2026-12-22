@@ -51,4 +51,22 @@ describe("aviso de venda", () => {
     assert.equal(notice.pushTitle, "Nova venda aprovada!");
     assert.match(notice.pushBody, /sem clique/);
   });
+
+  it("venda de teste avisa marcada como teste e diz que não conta na receita", () => {
+    const notice = buildSaleNotice({
+      platform: "everflow",
+      product: "visivra",
+      amount: "1.00",
+      currency: "USD",
+      orderId: "clickora-test-abc",
+      linkedToClick: true,
+      resultsUrl: "https://www.dclickora.com/resultados/relatorios/conversoes",
+      isTest: true,
+    });
+    assert.match(notice.subject, /^\[TESTE\] \[dclickora\] Venda/);
+    assert.match(notice.text, /Venda de teste recebida/);
+    assert.match(notice.text, /Não conta na receita nem vai para o Google Ads/);
+    assert.doesNotMatch(notice.text, /Nova venda aprovada/);
+    assert.equal(notice.pushTitle, "Venda de teste recebida");
+  });
 });

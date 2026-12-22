@@ -293,12 +293,15 @@ export const analyticsService = {
     from?: string;
     to?: string;
     missing_gclid?: boolean;
+    /** Só vendas de teste (`clickora-test-…`) — nunca entram nos totais. */
+    test_sales?: boolean;
     limit?: number;
   }) {
     const query = new URLSearchParams();
     if (params?.from) query.set("from", params.from);
     if (params?.to) query.set("to", params.to);
     if (params?.missing_gclid) query.set("missing_gclid", "1");
+    if (params?.test_sales) query.set("test_sales", "1");
     if (params?.limit) query.set("limit", String(params.limit));
     const qs = query.toString();
     return apiClient.get<
@@ -333,6 +336,7 @@ export const analyticsService = {
         msclkid?: string | null;
         attribution?: "attributed" | "unattributed" | string | null;
         external_order_id?: string | null;
+        is_test_sale?: boolean;
         /** UUID da campanha Paid quando o clique carrega metadata / campaign UUID. */
         paid_ads_campaign_id?: string | null;
       }>
