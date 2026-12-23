@@ -5,8 +5,11 @@ import {
 } from "../lib/isolatedLanderService";
 import { buildIsolatedHostFallbackHtml } from "../lib/isolatedLanderHtml";
 import { liteTrackClickParams } from "../lib/buildLiteImpressionPixelUrl";
+import { trustedEdgeOriginalHost } from "../lib/edgeSharedSecret";
 
 function requestHostname(req: Request): string {
+  const fromEdge = trustedEdgeOriginalHost(req);
+  if (fromEdge) return fromEdge;
   const xf = req.headers["x-forwarded-host"];
   const raw =
     (typeof xf === "string" && xf.split(",")[0]) ||
@@ -16,7 +19,7 @@ function requestHostname(req: Request): string {
 }
 
 /**
- * Domínio isolado apontado ao serviço Railway: serve HTML estático na raiz/slug.
+ * Domínio isolado (directo no Railway ou via Worker Cloudflare for SaaS): serve HTML estático na raiz/slug.
  * Não altera rotas `/api/*` (track, public, painel).
  * Mesmo HTML para qualquer UA — sem cloaking.
  */

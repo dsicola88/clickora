@@ -1,5 +1,5 @@
 /**
- * Confirma que o hostname da lander aponta para o edge isolado (Railway),
+ * Confirma que o hostname da lander aponta para o edge isolado (Cloudflare for SaaS ou Railway),
  * e que já não aponta para o A/CNAME partilhado da Vercel.
  */
 import dns from "node:dns/promises";
@@ -119,6 +119,7 @@ export function isolatedHttpsResponseIsReady(args: {
   const server = String(args.server || "").toLowerCase();
   if (/DEPLOYMENT_NOT_FOUND/i.test(body)) return false;
   if (/Application not found/i.test(body)) return false;
+  if (/cf-error-details|error code:?\s*10\d\d/i.test(body)) return false;
   if (server.includes("vercel") || String(args.vercelId || "").trim()) return false;
   if (args.status < 200 || args.status >= 500) return false;
   return true;
@@ -153,13 +154,13 @@ export async function probeIsolatedHostnameHttps(hostname: string): Promise<bool
 
 export function isolatedDnsPointerError(reason: "vercel" | "mismatch" | "unresolved" | "timeout"): string {
   if (reason === "vercel") {
-    return "O DNS ainda aponta para a Vercel partilhada (A 216.198.79.1 ou CNAME vercel-dns). Remova esses registos e aponte CNAME/ALIAS para o hostname Railway da Clickora.";
+    return "O DNS ainda aponta para a Vercel partilhada (A 216.198.79.1 ou CNAME vercel-dns). Remova esses registos e aponte CNAME/ALIAS para o alvo indicado pela dclickora.";
   }
   if (reason === "timeout") {
     return "A consulta DNS do CNAME demorou demasiado. Tente «Verificar» de novo em instantes.";
   }
   if (reason === "unresolved") {
-    return "O domínio ainda não resolve. Crie o CNAME (ou ALIAS no apex) para o hostname Railway indicado e o TXT de posse.";
+    return "O domínio ainda não resolve. Crie o CNAME (ou ALIAS no domínio raiz) para o alvo indicado e os TXT de posse.";
   }
-  return "O CNAME/ALIAS ainda não aponta para o hosting isolado (Railway). Actualize o DNS e volte a verificar.";
+  return "O CNAME/ALIAS ainda não aponta para o alvo indicado pela dclickora. Actualize o DNS e volte a verificar.";
 }

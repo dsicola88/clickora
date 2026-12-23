@@ -1,5 +1,7 @@
+import { isIP } from "node:net";
 import type { Request } from "express";
 import { isCdn77EdgeIp } from "./cdn77Visitor";
+import { trustedEdgeVisitorIpHeader } from "./edgeSharedSecret";
 import { isFastlyEdgeIp } from "./fastlyEdges";
 import { classifyDatacenterIp } from "./ipNetworkClass";
 
@@ -183,6 +185,9 @@ function publicClientBesidePeer(xff: string, peer: string): string | null {
  * `X-Vercel-Forwarded-For` e/ou no `X-Forwarded-For` (sem o peer no fim da cadeia).
  */
 export function extractClientIp(req: Request): string {
+  const edgeVisitor = normalizeClientIp(trustedEdgeVisitorIpHeader(req));
+  if (edgeVisitor && isIP(edgeVisitor) && !isPrivateOrLocalIp(edgeVisitor)) return edgeVisitor;
+
   const peer = normalizeClientIp(req.socket?.remoteAddress || "");
   const xff = headerFirst(req, "x-forwarded-for");
   const xffParts = xff ? forwardedParts(xff) : [];

@@ -1,4 +1,5 @@
 import type { Request } from "express";
+import { trustedEdgeOriginalHost } from "./edgeSharedSecret";
 
 /**
  * Hostname comparável a `CustomDomain.hostname`: minúsculas, sem ponto final (FQDN),
@@ -88,6 +89,10 @@ function pushUrlHostname(raw: string | undefined, out: string[]): void {
  */
 export function getRequestHostname(req: Request): string | null {
   const chain: string[] = [];
+
+  /** Worker Cloudflare for SaaS autenticado: o hop para o origin troca o Host pelo do Railway. */
+  const fromEdge = trustedEdgeOriginalHost(req);
+  if (fromEdge) chain.push(fromEdge);
 
   pushHostParts(firstHeader(req, "x-vercel-forwarded-host"), chain);
   pushHostParts(firstHeader(req, "x-forwarded-host"), chain);

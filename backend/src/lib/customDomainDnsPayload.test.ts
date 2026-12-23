@@ -44,28 +44,44 @@ describe("buildPendingDnsPayload — prova de posse obrigatória", () => {
     assert.ok(!(p as { cname: { target: string } }).cname.target.includes("clickora-production.up.railway.app"));
   });
 
-  it("modo isolated_cf inclui TXT Railway quando o Custom Domain já foi criado", () => {
+  it("modo isolated_cf inclui o TXT do alojamento quando o domínio já foi criado lá", () => {
     const p = buildPendingDnsPayload(HOST, TOKEN, {
       vercel: false,
       vercelVerification: [],
       vercelVerifiedImmediately: false,
       isolated: true,
-      railwayTxt: { name: "_railway-verify.loja.marca.com", value: "rw-token" },
+      edgeTxt: { name: "_railway-verify.loja.marca.com", value: "rw-token" },
     });
+    assert.equal((p as { edge_txt_name?: string }).edge_txt_name, "_railway-verify.loja.marca.com");
+    assert.equal((p as { edge_txt_value?: string }).edge_txt_value, "rw-token");
     assert.equal((p as { railway_txt_name?: string }).railway_txt_name, "_railway-verify.loja.marca.com");
     assert.equal((p as { railway_txt_value?: string }).railway_txt_value, "rw-token");
   });
 
-  it("modo isolated_cf usa o CNAME único do Railway quando existir", () => {
+  it("modo isolated_cf usa o alvo devolvido pelo alojamento quando existir", () => {
     const p = buildPendingDnsPayload(HOST, TOKEN, {
       vercel: false,
       vercelVerification: [],
       vercelVerifiedImmediately: false,
       isolated: true,
-      railwayCnameTarget: "g05ns7.up.railway.app",
-      railwayTxt: { name: "_railway-verify.loja.marca.com", value: "rw-token" },
+      edgeCnameTarget: "g05ns7.up.railway.app",
+      edgeTxt: { name: "_railway-verify.loja.marca.com", value: "rw-token" },
     });
     assert.equal((p as { cname: { target: string } }).cname.target, "g05ns7.up.railway.app");
     assert.equal((p as { edge_target: string }).edge_target, "g05ns7.up.railway.app");
+  });
+
+  it("modo isolated_cf com Cloudflare for SaaS: alvo edge e TXT _cf-custom-hostname", () => {
+    const p = buildPendingDnsPayload(HOST, TOKEN, {
+      vercel: false,
+      vercelVerification: [],
+      vercelVerifiedImmediately: false,
+      isolated: true,
+      edgeCnameTarget: "edge.dclickora.com",
+      edgeTxt: { name: "_cf-custom-hostname.loja.marca.com", value: "cf-uuid" },
+    });
+    assert.equal((p as { cname: { target: string } }).cname.target, "edge.dclickora.com");
+    assert.equal((p as { edge_txt_name?: string }).edge_txt_name, "_cf-custom-hostname.loja.marca.com");
+    assert.ok(!/railway/i.test((p as { note: string }).note));
   });
 });

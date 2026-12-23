@@ -12,7 +12,7 @@ import {
   planRollbackTarget,
   selectAuthorizedDomainForPresell,
   shouldRecordHealthEvent,
-  shouldRetryRailwayCertificate,
+  shouldRetryEdgeCertificate,
   type RoutingDomainCandidate,
   type PresellBindingCandidate,
 } from "./domainRoutingService";
@@ -498,9 +498,9 @@ describe("domínio ainda a ativar (DNS/SSL nunca ficou online)", () => {
 
   it("novo pedido de certificado no máximo uma vez por janela por domínio", () => {
     const t0 = 1_000_000;
-    assert.equal(shouldRetryRailwayCertificate("rw-test-1", t0, 60_000), true);
-    assert.equal(shouldRetryRailwayCertificate("rw-test-1", t0 + 30_000, 60_000), false);
-    assert.equal(shouldRetryRailwayCertificate("rw-test-2", t0 + 30_000, 60_000), true);
-    assert.equal(shouldRetryRailwayCertificate("rw-test-1", t0 + 61_000, 60_000), true);
+    assert.equal(shouldRetryEdgeCertificate("rw-test-1", t0, 60_000), true);
+    assert.equal(shouldRetryEdgeCertificate("rw-test-1", t0 + 30_000, 60_000), false);
+    assert.equal(shouldRetryEdgeCertificate("rw-test-2", t0 + 30_000, 60_000), true);
+    assert.equal(shouldRetryEdgeCertificate("rw-test-1", t0 + 61_000, 60_000), true);
   });
 });

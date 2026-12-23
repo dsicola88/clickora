@@ -17,16 +17,17 @@ export function buildPendingDnsPayload(
     vercel: boolean;
     vercelVerification: VercelVerificationChallenge[];
     vercelVerifiedImmediately: boolean;
-    /** Hosting isolado Railway — não usa A/CNAME da Vercel. */
+    /** Hosting isolado (Cloudflare for SaaS ou Railway) — não usa A/CNAME da Vercel. */
     isolated?: boolean;
-    railwayTxt?: { name: string; value: string } | null;
-    /** CNAME único devolvido pelo Railway para ESTE hostname. */
-    railwayCnameTarget?: string | null;
+    /** TXT exigido pelo alojamento (Cloudflare `_cf-custom-hostname` ou Railway `_railway-verify`). */
+    edgeTxt?: { name: string; value: string } | null;
+    /** Alvo CNAME/ALIAS deste hostname no alojamento. */
+    edgeCnameTarget?: string | null;
   },
 ) {
   if (opts.isolated) {
     const fallback = isolatedHostingDnsHint(hostname);
-    const unique = (opts.railwayCnameTarget || "").trim().toLowerCase().replace(/\.$/, "");
+    const unique = (opts.edgeCnameTarget || "").trim().toLowerCase().replace(/\.$/, "");
     const edge = unique || isolatedLanderCnameTarget();
     const cname = unique
       ? {
@@ -34,23 +35,28 @@ export function buildPendingDnsPayload(
           target: unique,
           note:
             fallback.host === "@"
-              ? `Hosting isolado: no apex use CNAME flattening / ALIAS para ${unique} (CNAME único deste domínio no Railway). TXT _dclickora-verify e TXT Railway obrigatórios. Não use o A da Vercel 216.198.79.1.`
-              : `Hosting isolado: CNAME «${fallback.host}» → ${unique} (alvo único deste domínio no Railway). Não aponte para cname.vercel-dns.com nem para o A da Vercel.`,
+              ? `Hosting isolado: no domínio raiz use ALIAS / CNAME flattening para ${unique}. Os TXT indicados são obrigatórios. Não use o A da Vercel 216.198.79.1.`
+              : `Hosting isolado: CNAME «${fallback.host}» → ${unique}. Não aponte para cname.vercel-dns.com nem para o A da Vercel.`,
         }
       : fallback;
-    const railwayTxt = opts.railwayTxt?.name && opts.railwayTxt?.value ? opts.railwayTxt : null;
+    const edgeTxt = opts.edgeTxt?.name && opts.edgeTxt?.value ? opts.edgeTxt : null;
     return {
       mode: "isolated_cf" as const,
       cname,
       txt_name: verificationTxtRecordName(hostname),
       txt_value: verificationTxtValue(token),
       edge_target: edge,
-      ...(railwayTxt
-        ? { railway_txt_name: railwayTxt.name, railway_txt_value: railwayTxt.value }
+      ...(edgeTxt
+        ? {
+            edge_txt_name: edgeTxt.name,
+            edge_txt_value: edgeTxt.value,
+            railway_txt_name: edgeTxt.name,
+            railway_txt_value: edgeTxt.value,
+          }
         : {}),
-      note: railwayTxt
-        ? `Hosting isolado (Railway): CNAME/ALIAS para ${edge}, TXT _dclickora-verify e TXT Railway (${railwayTxt.name}). Não use o A da Vercel.`
-        : `Hosting isolado (Railway): aponte o DNS para ${edge} e o TXT de posse. A Clickora regista o Custom Domain no Railway — sem Vercel partilhado.`,
+      note: edgeTxt
+        ? `Hosting isolado: CNAME/ALIAS para ${edge}, TXT _dclickora-verify e TXT ${edgeTxt.name}. Não use o A da Vercel.`
+        : `Hosting isolado: aponte o DNS para ${edge} e o TXT de posse. O certificado SSL é emitido automaticamente — sem Vercel partilhado.`,
     };
   }
 

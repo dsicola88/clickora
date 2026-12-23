@@ -20,16 +20,17 @@ import {
   isolatedDnsPointerError,
 } from "../lib/isolatedDomainDnsCheck";
 import {
-  isRailwayDomainApiConfigured,
-  railwayEnsureCustomDomain,
-  railwayFindCustomDomain,
-  railwayRemoveCustomDomain,
-  railwayRoutingCnameTarget,
-  railwayRoutingCnameTargets,
-  railwayVerificationTxt,
-  summarizeRailwayGoLive,
-  type RailwayGoLiveSummary,
-} from "../lib/railwayCustomDomains";
+  edgeAllRoutingTargets,
+  edgeEnsureDomain,
+  edgeFindDomain,
+  edgeGoLive,
+  edgeRemoveDomain,
+  edgeRoutingCnameTarget,
+  edgeVerificationTxt,
+  isEdgeDomainApiConfigured,
+  type EdgeDomain,
+  type EdgeGoLiveSummary,
+} from "../lib/isolatedEdgeDomains";
 import {
   vercelCnameHint,
   vercelRemoveProjectDomain,
@@ -54,7 +55,7 @@ import {
   planPrimaryDomainSwap,
   planRollbackTarget,
   promotePrimaryDomainForUser,
-  railwayGoLiveForFailingDomain,
+  edgeGoLiveForFailingDomain,
   recordDomainRoutingEvent,
   runDomainHealthProbeAndUpdate,
   type RoutingDomainCandidate,
@@ -66,15 +67,15 @@ import { appendWorkspaceAuditLog } from "../lib/workspaceAudit";
 
 const ROUTING_BUSY_ERROR = "Operação de domínio em curso, tente de novo.";
 
-/** Falha do Railway ao ligar o hostname → resposta ao subscritor sem texto cru da API. */
-function railwayAttachFailure(
+/** Falha do alojamento ao ligar o hostname → resposta ao subscritor sem texto cru da API. */
+function edgeAttachFailure(
   hostname: string,
   action: "add" | "verify",
   failure: { error: string; limitReached: boolean },
 ): { status: number; error: string } {
   logHostingFailure(action, hostname, failure.error);
   if (failure.limitReached) {
-    console.error(`[customDomain] LIMITE de Custom Domains do Railway atingido (${action}) ${hostname}`);
+    console.error(`[customDomain] LIMITE de domínios do alojamento atingido (${action}) ${hostname}`);
     return {
       status: 503,
       error:
@@ -84,37 +85,38 @@ function railwayAttachFailure(
   return { status: 502, error: friendlyHostingError(failure.error, action) };
 }
 
-function railwayDnsHints(domain: Awaited<ReturnType<typeof railwayFindCustomDomain>>): {
+type EdgeDnsHints = {
   txt: { name: string; value: string } | null;
   cnameTarget: string | null;
-  goLive: RailwayGoLiveSummary;
-} | null {
+  goLive: EdgeGoLiveSummary | null;
+};
+
+async function edgeDnsHints(domain: EdgeDomain | null): Promise<EdgeDnsHints | null> {
   if (!domain) return null;
   return {
-    txt: railwayVerificationTxt(domain),
-    cnameTarget: railwayRoutingCnameTarget(domain),
-    goLive: summarizeRailwayGoLive(domain),
+    txt: edgeVerificationTxt(domain),
+    cnameTarget: edgeRoutingCnameTarget(domain),
+    goLive: await edgeGoLive(domain).catch(() => null),
   };
 }
 
-async function railwayDnsHintsForRow(row: {
+async function edgeDnsHintsForRow(row: {
   hostname: string;
   hostingMode?: string | null;
   vercelDomainRegistered?: boolean | null;
-}): Promise<ReturnType<typeof railwayDnsHints>> {
+}): Promise<EdgeDnsHints | null> {
   if (row.hostingMode !== "isolated_cf" || row.vercelDomainRegistered) return null;
-  if (!isRailwayDomainApiConfigured()) return null;
-  const railway = await railwayFindCustomDomain(row.hostname).catch(() => null);
-  return railwayDnsHints(railway);
+  if (!isEdgeDomainApiConfigured()) return null;
+  return edgeDnsHints(await edgeFindDomain(row.hostname).catch(() => null));
 }
 
-async function mapRowsWithRailwayDns<T extends {
+async function mapRowsWithEdgeDns<T extends {
   hostname: string;
   hostingMode?: string | null;
   vercelDomainRegistered?: boolean | null;
 }>(rows: T[]): Promise<ReturnType<typeof mapRow>[]> {
   return Promise.all(
-    rows.map(async (r) => mapRow(r as unknown as Parameters<typeof mapRow>[0], null, await railwayDnsHintsForRow(r))),
+    rows.map(async (r) => mapRow(r as unknown as Parameters<typeof mapRow>[0], null, await edgeDnsHintsForRow(r))),
   );
 }
 
@@ -160,11 +162,7 @@ function mapRow(
     updatedAt: Date;
   },
   live?: CustomDomainSslLive | null,
-  railwayDns?: {
-    txt?: { name: string; value: string } | null;
-    cnameTarget?: string | null;
-    goLive?: RailwayGoLiveSummary | null;
-  } | null,
+  edgeDns?: Partial<EdgeDnsHints> | null,
 ) {
   const ssl = resolveCustomDomainSslState({
     status: d.status,
@@ -209,8 +207,9 @@ function mapRow(
     updated_at: d.updatedAt.toISOString(),
   };
   const isolated = d.hostingMode === "isolated_cf";
-  const goLive = isolated ? railwayDns?.goLive ?? null : null;
+  const goLive = isolated ? edgeDns?.goLive ?? null : null;
   if (goLive) {
+    base.edge_go_live = goLive;
     base.railway_go_live = goLive;
     if (!ssl.https_ready && goLive.message) base.ssl_detail = goLive.message;
   }
@@ -224,14 +223,14 @@ function mapRow(
       vercelVerification: isolated ? [] : vj,
       vercelVerifiedImmediately: false,
       isolated,
-      railwayTxt: isolated ? railwayDns?.txt ?? null : null,
-      railwayCnameTarget: isolated ? railwayDns?.cnameTarget ?? null : null,
+      edgeTxt: isolated ? edgeDns?.txt ?? null : null,
+      edgeCnameTarget: isolated ? edgeDns?.cnameTarget ?? null : null,
     });
   }
   /** Verificado: CNAME/A de referência. Enquanto HTTPS não está pronto, `pending_dns` mantém também os TXT. */
   if (d.status === "verified" && isolated) {
     const hint = isolatedHostingDnsHint(d.hostname);
-    const unique = (railwayDns?.cnameTarget || "").trim();
+    const unique = (edgeDns?.cnameTarget || "").trim();
     base.hosting_dns_hint = unique
       ? {
           host: hint.host,
@@ -357,7 +356,7 @@ export const customDomainController = {
       orderBy: [{ isDefault: "desc" }, { hostname: "asc" }],
     });
     // Lista sem probe live (rápido); ssl_state sintético. Use GET …/go-live para HTTPS pronto.
-    return res.json(await mapRowsWithRailwayDns(rows));
+    return res.json(await mapRowsWithEdgeDns(rows));
   },
 
   /**
@@ -373,11 +372,11 @@ export const customDomainController = {
     const live = await liveSslForDomain(row);
     await persistSslProbeCache(row.id, live);
     if (live && live.httpsReachable === false && row.hostingMode === "isolated_cf") {
-      await railwayGoLiveForFailingDomain(row.hostname);
+      await edgeGoLiveForFailingDomain(row.hostname);
     }
     const persisted =
       (await prisma.customDomain.findFirst({ where: { id: row.id, userId } })) ?? row;
-    return res.json(mapRow(persisted, live, await railwayDnsHintsForRow(persisted)));
+    return res.json(mapRow(persisted, live, await edgeDnsHintsForRow(persisted)));
   },
 
   async quota(req: Request, res: Response) {
@@ -400,7 +399,7 @@ export const customDomainController = {
     const purpose = purposeRaw;
     /**
      * Hosting Vercel partilhado descontinuado (fingerprint Ads / Site comprometido).
-     * Todos os domínios novos usam isolado (Railway), inclusive tracking-only.
+     * Todos os domínios novos usam isolado (Cloudflare for SaaS ou Railway), inclusive tracking-only.
      */
     const hostingMode = "isolated_cf" as const;
     let hostname: string;
@@ -432,10 +431,10 @@ export const customDomainController = {
       });
     }
 
-    if (process.env.NODE_ENV === "production" && !isRailwayDomainApiConfigured()) {
+    if (process.env.NODE_ENV === "production" && !isEdgeDomainApiConfigured()) {
       return res.status(503).json({
         error:
-          "O servidor ainda não consegue registar Custom Domains no Railway (RAILWAY_TOKEN). O domínio não fica no hosting isolado sem isto.",
+          "O servidor ainda não consegue registar domínios no alojamento isolado. Contacte o suporte — o domínio não fica no hosting isolado sem isto.",
       });
     }
 
@@ -465,19 +464,19 @@ export const customDomainController = {
       select: { id: true },
     });
 
-    // Alojamento primeiro: se o Railway recusar (limite do plano, hostname noutro projeto), não fica linha pendente órfã.
-    let railwayDns: ReturnType<typeof railwayDnsHints> = null;
-    let railwayCreatedHere = false;
-    if (isRailwayDomainApiConfigured()) {
-      const attached = await railwayEnsureCustomDomain(hostname);
+    // Alojamento primeiro: se recusar (limite do plano, hostname noutra conta), não fica linha pendente órfã.
+    let edgeDns: EdgeDnsHints | null = null;
+    let edgeCreatedHere = false;
+    if (isEdgeDomainApiConfigured()) {
+      const attached = await edgeEnsureDomain(hostname);
       if (!attached.ok) {
-        const failure = railwayAttachFailure(hostname, "add", attached);
+        const failure = edgeAttachFailure(hostname, "add", attached);
         if (process.env.NODE_ENV === "production") {
           return res.status(failure.status).json({ error: failure.error });
         }
       } else {
-        railwayDns = railwayDnsHints(attached.domain);
-        railwayCreatedHere = attached.created;
+        edgeDns = await edgeDnsHints(attached.domain);
+        edgeCreatedHere = attached.created;
       }
     }
 
@@ -501,7 +500,7 @@ export const customDomainController = {
         },
       });
     } catch (e) {
-      if (railwayCreatedHere) await railwayRemoveCustomDomain(hostname).catch(() => null);
+      if (edgeCreatedHere) await edgeRemoveDomain(hostname).catch(() => null);
       throw e;
     }
 
@@ -511,7 +510,7 @@ export const customDomainController = {
 
     await refreshCustomDomainCache();
 
-    return res.status(201).json(mapRow(row, null, railwayDns));
+    return res.status(201).json(mapRow(row, null, edgeDns));
   },
 
   async verify(req: Request, res: Response) {
@@ -522,45 +521,45 @@ export const customDomainController = {
     const row = await prisma.customDomain.findFirst({ where: { id, userId } });
     if (!row) return res.status(404).json({ error: "Domínio não encontrado." });
     if (row.status === "verified") {
-      let railwayDns: ReturnType<typeof railwayDnsHints> = null;
-      if (row.hostingMode === "isolated_cf" && !row.vercelDomainRegistered && isRailwayDomainApiConfigured()) {
-        const attached = await railwayEnsureCustomDomain(row.hostname);
-        if (attached.ok) railwayDns = railwayDnsHints(attached.domain);
+      let edgeDns: EdgeDnsHints | null = null;
+      if (row.hostingMode === "isolated_cf" && !row.vercelDomainRegistered && isEdgeDomainApiConfigured()) {
+        const attached = await edgeEnsureDomain(row.hostname);
+        if (attached.ok) edgeDns = await edgeDnsHints(attached.domain);
       }
       await refreshCustomDomainCache();
       const live = await liveSslForDomain(row);
       await persistSslProbeCache(row.id, live);
       const persisted =
         (await prisma.customDomain.findFirst({ where: { id: row.id, userId } })) ?? row;
-      return res.json({ verified: true, ...mapRow(persisted, live, railwayDns) });
+      return res.json({ verified: true, ...mapRow(persisted, live, edgeDns) });
     }
 
     if (row.hostingMode !== "isolated_cf" || row.vercelDomainRegistered) {
       return res.status(400).json({
         error:
-          "Este domínio ainda está no hosting Vercel partilhado. Use «Migrar para isolado» e depois actualize o DNS para o Railway.",
+          "Este domínio ainda está no hosting Vercel partilhado. Use «Migrar para isolado» e depois actualize o DNS para o alvo indicado.",
       });
     }
 
     const vercelChallenges = (row.vercelVerificationJson as VercelVerificationChallenge[] | null) ?? [];
     const isolated = true;
-    let railwayDomain: Awaited<ReturnType<typeof railwayFindCustomDomain>> = null;
-    if (isRailwayDomainApiConfigured()) {
-      const attached = await railwayEnsureCustomDomain(row.hostname);
+    let edgeDomain: EdgeDomain | null = null;
+    if (isEdgeDomainApiConfigured()) {
+      const attached = await edgeEnsureDomain(row.hostname);
       if (!attached.ok) {
-        const failure = railwayAttachFailure(row.hostname, "verify", attached);
+        const failure = edgeAttachFailure(row.hostname, "verify", attached);
         return res.status(failure.status).json({ error: failure.error });
       }
-      railwayDomain = attached.domain;
+      edgeDomain = attached.domain;
     }
-    const railwayDns = railwayDnsHints(railwayDomain);
+    const edgeDns = await edgeDnsHints(edgeDomain);
     const dnsPayload = buildPendingDnsPayload(row.hostname, row.verificationToken, {
       vercel: false,
       vercelVerification: vercelChallenges,
       vercelVerifiedImmediately: false,
       isolated,
-      railwayTxt: railwayDns?.txt ?? null,
-      railwayCnameTarget: railwayDns?.cnameTarget ?? null,
+      edgeTxt: edgeDns?.txt ?? null,
+      edgeCnameTarget: edgeDns?.cnameTarget ?? null,
     });
 
     // Prova de posse obrigatória em qualquer modo: o TXT `_dclickora-verify` tem de estar no DNS.
@@ -582,7 +581,7 @@ export const customDomainController = {
       });
     }
 
-    const extraTargets = railwayDomain ? railwayRoutingCnameTargets(railwayDomain) : [];
+    const extraTargets = await edgeAllRoutingTargets(row.hostname).catch(() => [] as string[]);
     const pointer = await checkIsolatedDnsPointer(
       row.hostname,
       undefined,
@@ -596,27 +595,27 @@ export const customDomainController = {
       });
     }
 
-    if (isRailwayDomainApiConfigured()) {
-      const liveRailway = await railwayFindCustomDomain(row.hostname);
-      if (!liveRailway?.verified) {
+    if (isEdgeDomainApiConfigured()) {
+      const liveEdge = await edgeFindDomain(row.hostname);
+      if (!liveEdge?.verified) {
         if (!pointer.ok) {
           return res.status(pointer.reason === "timeout" ? 503 : 400).json({
             error: isolatedDnsPointerError(pointer.reason),
             dns: dnsPayload,
           });
         }
-        const pendingDetail = liveRailway ? summarizeRailwayGoLive(liveRailway).message : null;
+        const pendingDetail = liveEdge ? (await edgeGoLive(liveEdge).catch(() => null))?.message ?? null : null;
         return res.status(400).json({
           error:
             pendingDetail ??
-            "O Railway ainda não validou o domínio. Confirme o CNAME/ALIAS único e o TXT Railway, aguarde a propagação e tente de novo.",
+            "O alojamento ainda não validou o domínio. Confirme o CNAME/ALIAS e os TXT indicados, aguarde a propagação e tente de novo.",
           dns: dnsPayload,
         });
       }
     } else if (process.env.NODE_ENV === "production") {
       return res.status(503).json({
         error:
-          "O servidor ainda não consegue registar Custom Domains no Railway (RAILWAY_TOKEN). Contacte o suporte — o domínio não fica verificado sem SSL isolado.",
+          "O servidor ainda não consegue registar domínios no alojamento isolado. Contacte o suporte — o domínio não fica verificado sem SSL isolado.",
         dns: dnsPayload,
       });
     } else if (!pointer.ok) {
@@ -708,7 +707,7 @@ export const customDomainController = {
       where: { userId },
       orderBy: [{ isDefault: "desc" }, { hostname: "asc" }],
     });
-    return res.json(await mapRowsWithRailwayDns(list));
+    return res.json(await mapRowsWithEdgeDns(list));
   },
 
   async remove(req: Request, res: Response) {
@@ -724,9 +723,10 @@ export const customDomainController = {
         return res.status(502).json({ error: friendlyHostingError(rm.error, "remove") });
       }
     }
-    const rmRail = await railwayRemoveCustomDomain(existing.hostname);
-    if (!rmRail.ok) {
-      return res.status(502).json({ error: `Não foi possível remover o domínio no Railway: ${rmRail.error}` });
+    const rmEdge = await edgeRemoveDomain(existing.hostname);
+    if (!rmEdge.ok) {
+      logHostingFailure("remove", existing.hostname, rmEdge.error);
+      return res.status(502).json({ error: friendlyHostingError(rmEdge.error, "remove") });
     }
 
     await systemPrisma.customDomain.delete({ where: { id: existing.id } });
@@ -738,11 +738,11 @@ export const customDomainController = {
       where: { userId },
       orderBy: [{ isDefault: "desc" }, { hostname: "asc" }],
     });
-    return res.json({ ok: true, domains: await mapRowsWithRailwayDns(list) });
+    return res.json({ ok: true, domains: await mapRowsWithEdgeDns(list) });
   },
 
   /**
-   * Migra domínio legado (Vercel / shared_edge) → isolado (Railway).
+   * Migra domínio legado (Vercel / shared_edge) → isolado (Cloudflare for SaaS ou Railway).
    * O modo Vercel partilhado deixou de ser oferecido (Ads «Site comprometido»).
    */
   async setHostingMode(req: Request, res: Response) {
@@ -752,7 +752,7 @@ export const customDomainController = {
     if (modeRaw === "shared_edge") {
       return res.status(400).json({
         error:
-          "O hosting Vercel partilhado foi descontinuado. Use só o modo isolado (Railway) e actualize o DNS.",
+          "O hosting Vercel partilhado foi descontinuado. Use só o modo isolado e actualize o DNS.",
       });
     }
     if (modeRaw !== "isolated_cf") {
@@ -761,7 +761,7 @@ export const customDomainController = {
     const domain = await prisma.customDomain.findFirst({ where: { id, userId } });
     if (!domain) return res.status(404).json({ error: "Domínio não encontrado." });
     if (domain.hostingMode === "isolated_cf" && !domain.vercelDomainRegistered) {
-      return res.json(mapRow(domain, null, await railwayDnsHintsForRow(domain)));
+      return res.json(mapRow(domain, null, await edgeDnsHintsForRow(domain)));
     }
 
     if (domain.vercelDomainRegistered) {
@@ -772,18 +772,18 @@ export const customDomainController = {
       }
     }
 
-    let railwayDns: ReturnType<typeof railwayDnsHints> = null;
-    if (isRailwayDomainApiConfigured()) {
-      const attached = await railwayEnsureCustomDomain(domain.hostname);
+    let edgeDns: EdgeDnsHints | null = null;
+    if (isEdgeDomainApiConfigured()) {
+      const attached = await edgeEnsureDomain(domain.hostname);
       if (!attached.ok) {
-        const failure = railwayAttachFailure(domain.hostname, "add", attached);
+        const failure = edgeAttachFailure(domain.hostname, "add", attached);
         return res.status(failure.status).json({ error: failure.error });
       }
-      railwayDns = railwayDnsHints(attached.domain);
+      edgeDns = await edgeDnsHints(attached.domain);
     } else if (process.env.NODE_ENV === "production") {
       return res.status(503).json({
         error:
-          "Não foi possível migrar: falta RAILWAY_TOKEN para registar o Custom Domain isolado. O domínio não volta para a Vercel.",
+          "Não foi possível migrar: o alojamento isolado não está configurado no servidor. O domínio não volta para a Vercel.",
       });
     }
 
@@ -800,7 +800,7 @@ export const customDomainController = {
       },
     });
     await refreshCustomDomainCache();
-    return res.json(mapRow(updated, null, railwayDns));
+    return res.json(mapRow(updated, null, edgeDns));
   },
 
   async setPurpose(req: Request, res: Response) {
@@ -858,7 +858,7 @@ export const customDomainController = {
       where: { userId },
       orderBy: [{ isDefault: "desc" }, { hostname: "asc" }],
     });
-    return res.json(await mapRowsWithRailwayDns(list));
+    return res.json(await mapRowsWithEdgeDns(list));
   },
 
   async setDefaultTracking(req: Request, res: Response) {
@@ -888,7 +888,7 @@ export const customDomainController = {
       where: { userId },
       orderBy: [{ isDefault: "desc" }, { hostname: "asc" }],
     });
-    return res.json(await mapRowsWithRailwayDns(list));
+    return res.json(await mapRowsWithEdgeDns(list));
   },
 
   async setRootPresell(req: Request, res: Response) {
@@ -919,7 +919,7 @@ export const customDomainController = {
         where: { userId },
         orderBy: [{ isDefault: "desc" }, { hostname: "asc" }],
       });
-      return res.json(await mapRowsWithRailwayDns(list));
+      return res.json(await mapRowsWithEdgeDns(list));
     }
 
     const page = await prisma.presellPage.findFirst({
@@ -942,7 +942,7 @@ export const customDomainController = {
       where: { userId },
       orderBy: [{ isDefault: "desc" }, { hostname: "asc" }],
     });
-    return res.json(await mapRowsWithRailwayDns(list));
+    return res.json(await mapRowsWithEdgeDns(list));
   },
 
   /** Sondagem de saúde SSL/HTTP sob demanda (atualiza health_status + DomainRoutingEvent). */
@@ -958,7 +958,7 @@ export const customDomainController = {
       });
       const updated = await prisma.customDomain.findFirst({ where: { id, userId } });
       if (!updated) return res.status(404).json({ error: "Domínio não encontrado." });
-      return res.json({ check, domain: mapRow(updated, null, await railwayDnsHintsForRow(updated)) });
+      return res.json({ check, domain: mapRow(updated, null, await edgeDnsHintsForRow(updated)) });
     } catch (err) {
       const msg = err instanceof Error ? err.message : "Falha na sondagem.";
       return res.status(msg.includes("não encontrado") ? 404 : 400).json({ error: msg });
@@ -1010,7 +1010,7 @@ export const customDomainController = {
       where: { userId },
       orderBy: [{ isDefault: "desc" }, { hostname: "asc" }],
     });
-    return res.json(await mapRowsWithRailwayDns(list));
+    return res.json(await mapRowsWithEdgeDns(list));
   },
 
   /** Atualiza papel de roteamento (primary/backup/standby), prioridade e auto_recover. */
@@ -1087,7 +1087,7 @@ export const customDomainController = {
       where: { userId },
       orderBy: [{ isDefault: "desc" }, { hostname: "asc" }],
     });
-    return res.json(await mapRowsWithRailwayDns(list));
+    return res.json(await mapRowsWithEdgeDns(list));
   },
 
   /** Promove domínio backup/standby verificado a primário da conta com registo para rollback. */
@@ -1111,7 +1111,7 @@ export const customDomainController = {
         where: { userId },
         orderBy: [{ isDefault: "desc" }, { hostname: "asc" }],
       });
-      return res.json({ ok: true, ...locked.value, domains: await mapRowsWithRailwayDns(list) });
+      return res.json({ ok: true, ...locked.value, domains: await mapRowsWithEdgeDns(list) });
     } catch (err) {
       return res.status(err instanceof DomainRoutingRefusedError ? 409 : 400).json({
         error: err instanceof Error ? err.message : "Não foi possível trocar o domínio principal.",
@@ -1159,7 +1159,7 @@ export const customDomainController = {
         where: { userId },
         orderBy: [{ isDefault: "desc" }, { hostname: "asc" }],
       });
-      return res.json({ ok: true, ...locked.value, domains: await mapRowsWithRailwayDns(list) });
+      return res.json({ ok: true, ...locked.value, domains: await mapRowsWithEdgeDns(list) });
     } catch (err) {
       return res.status(err instanceof DomainRoutingRefusedError ? 409 : 400).json({
         error: err instanceof Error ? err.message : "Não foi possível executar rollback.",

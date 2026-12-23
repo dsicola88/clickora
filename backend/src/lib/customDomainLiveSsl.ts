@@ -6,18 +6,7 @@ import {
 } from "./vercelProjectDomains";
 import type { CustomDomainSslLive } from "./customDomainSslState";
 import { checkIsolatedDnsPointer, probeIsolatedHostnameHttps } from "./isolatedDomainDnsCheck";
-import {
-  isRailwayDomainApiConfigured,
-  railwayFindCustomDomain,
-  railwayRoutingCnameTargets,
-} from "./railwayCustomDomains";
-
-/** CNAME únicos do Custom Domain Railway — o probe HTTPS tem de os aceitar, não só o host partilhado do serviço. */
-export async function isolatedRailwayExtraTargets(hostname: string): Promise<string[]> {
-  if (!isRailwayDomainApiConfigured()) return [];
-  const railway = await railwayFindCustomDomain(hostname).catch(() => null);
-  return railway ? railwayRoutingCnameTargets(railway) : [];
-}
+import { edgeAllRoutingTargets } from "./isolatedEdgeDomains";
 
 export type CustomDomainLiveSslInput = {
   status: string;
@@ -42,7 +31,7 @@ export async function probeCustomDomainLiveSsl(
     : await probeHostnameHttps(row.hostname);
 
   if (isolated) {
-    const extraTargets = await isolatedRailwayExtraTargets(row.hostname);
+    const extraTargets = await edgeAllRoutingTargets(row.hostname).catch(() => [] as string[]);
     const pointer = await checkIsolatedDnsPointer(row.hostname, undefined, undefined, extraTargets);
     if (!pointer.ok) httpsReachable = false;
     return { httpsReachable, vercelVerified: null, vercelMisconfigured: pointer.ok ? null : true };

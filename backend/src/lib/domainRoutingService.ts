@@ -15,12 +15,12 @@ import {
   probeIsolatedHostnameHttps,
 } from "./isolatedDomainDnsCheck";
 import {
-  isRailwayDomainApiConfigured,
-  railwayFindCustomDomain,
-  railwayIssueCertificate,
-  summarizeRailwayGoLive,
-  type RailwayGoLiveSummary,
-} from "./railwayCustomDomains";
+  edgeAllRoutingTargets,
+  edgeFindDomain,
+  edgeGoLive,
+  edgeRetryCertificate,
+  type EdgeGoLiveSummary,
+} from "./isolatedEdgeDomains";
 import { refreshCustomDomainCache } from "./customDomainCache";
 import { invalidateTrackEdgeDest } from "./trackEdgeDestCache";
 import { appendWorkspaceAuditLog } from "./workspaceAudit";
@@ -474,8 +474,8 @@ export async function recordDomainRoutingEvent(args: {
 const CERT_RETRY_COOLDOWN_MS = 30 * 60_000;
 const lastCertRetryAt = new Map<string, number>();
 
-/** Pede novo certificado no máximo uma vez por janela por domínio (vários ticks/réplicas não martelam o Railway). */
-export function shouldRetryRailwayCertificate(domainId: string, nowMs: number, cooldownMs = CERT_RETRY_COOLDOWN_MS): boolean {
+/** Pede novo certificado no máximo uma vez por janela por domínio (vários ticks/réplicas não martelam o alojamento). */
+export function shouldRetryEdgeCertificate(domainId: string, nowMs: number, cooldownMs = CERT_RETRY_COOLDOWN_MS): boolean {
   const last = lastCertRetryAt.get(domainId);
   if (last != null && nowMs - last < cooldownMs) return false;
   lastCertRetryAt.set(domainId, nowMs);
@@ -483,18 +483,18 @@ export function shouldRetryRailwayCertificate(domainId: string, nowMs: number, c
 }
 
 /**
- * Domínio isolado a falhar: lê o estado real do Railway (DNS + certificado) para explicar o motivo
+ * Domínio isolado a falhar: lê o estado real do alojamento (DNS + certificado) para explicar o motivo
  * e, se a emissão falhou com DNS já confirmado, volta a pedir o certificado.
  */
-export async function railwayGoLiveForFailingDomain(hostname: string): Promise<RailwayGoLiveSummary | null> {
-  if (!isRailwayDomainApiConfigured()) return null;
-  const railway = await railwayFindCustomDomain(hostname).catch(() => null);
-  if (!railway) return null;
-  const summary = summarizeRailwayGoLive(railway);
-  if (summary.certificate_retryable && shouldRetryRailwayCertificate(railway.id, Date.now())) {
-    const retry = await railwayIssueCertificate(railway.id);
+export async function edgeGoLiveForFailingDomain(hostname: string): Promise<EdgeGoLiveSummary | null> {
+  const domain = await edgeFindDomain(hostname);
+  if (!domain) return null;
+  const summary = await edgeGoLive(domain).catch(() => null);
+  if (!summary) return null;
+  if (summary.certificate_retryable && shouldRetryEdgeCertificate(`${domain.provider}:${domain.id}`, Date.now())) {
+    const retry = await edgeRetryCertificate(domain);
     console.info(
-      `[domain-monitor] novo pedido de certificado ${hostname}: ${retry.ok ? "ok" : retry.error.slice(0, 200)}`,
+      `[domain-monitor] novo pedido de certificado (${domain.provider}) ${hostname}: ${retry.ok ? "ok" : retry.error.slice(0, 200)}`,
     );
   }
   return summary;
@@ -568,8 +568,8 @@ export async function runDomainHealthProbeAndUpdate(args: {
   const live = row.liveAt != null;
   let errorMsg = layers.error;
   if (!probeOk && isolated) {
-    const railway = await railwayGoLiveForFailingDomain(row.hostname);
-    if (railway?.message && (!live || layers.failedLayer !== "http")) errorMsg = railway.message;
+    const edge = await edgeGoLiveForFailingDomain(row.hostname);
+    if (edge?.message && (!live || layers.failedLayer !== "http")) errorMsg = edge.message;
   }
 
   const previousStatus = row.healthStatus;
@@ -691,14 +691,7 @@ const DNS_TIMEOUT_MS = 2_500;
 async function probeIsolatedDomainDns(
   hostname: string,
 ): Promise<{ ok: boolean; error: string | null }> {
-  const extra: string[] = [];
-  if (isRailwayDomainApiConfigured()) {
-    const railway = await railwayFindCustomDomain(hostname).catch(() => null);
-    for (const rec of railway?.dnsRecords ?? []) {
-      const v = rec.requiredValue?.trim();
-      if (v) extra.push(v);
-    }
-  }
+  const extra = await edgeAllRoutingTargets(hostname).catch(() => [] as string[]);
   const pointer = await checkIsolatedDnsPointer(hostname, undefined, undefined, extra);
   if (pointer.ok) return { ok: true, error: null };
   return { ok: false, error: isolatedDnsPointerError(pointer.reason) };

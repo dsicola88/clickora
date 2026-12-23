@@ -46,4 +46,22 @@ describe("isolatedLanderEdge", () => {
     process.env.ISOLATED_LANDER_CNAME = ISOLATED_LANDER_DEAD_RAILWAY_HOST;
     assert.equal(isolatedLanderCnameTarget(), ISOLATED_LANDER_RAILWAY_HOST);
   });
+
+  it("com Cloudflare for SaaS configurado aponta para o edge da dclickora", () => {
+    const keys = ["CLOUDFLARE_API_TOKEN", "CLOUDFLARE_ZONE_ID", "CLOUDFLARE_SAAS_CNAME_TARGET"] as const;
+    const prev = Object.fromEntries(keys.map((k) => [k, process.env[k]]));
+    process.env.CLOUDFLARE_API_TOKEN = "tok";
+    process.env.CLOUDFLARE_ZONE_ID = "zone";
+    process.env.CLOUDFLARE_SAAS_CNAME_TARGET = "edge.dclickora.com";
+    try {
+      const h = isolatedHostingDnsHint("truefindlab.blog");
+      assert.equal(h.target, "edge.dclickora.com");
+      assert.doesNotMatch(h.note, /railway/i);
+    } finally {
+      for (const k of keys) {
+        if (prev[k] === undefined) delete process.env[k];
+        else process.env[k] = prev[k];
+      }
+    }
+  });
 });

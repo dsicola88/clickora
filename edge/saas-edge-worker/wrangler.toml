@@ -1,0 +1,15 @@
+name = "clickora-saas-edge"
+main = "src/index.js"
+compatibility_date = "2024-11-01"
+workers_dev = false
+
+# Todos os pedidos da zona (inclui os Custom Hostnames do Cloudflare for SaaS).
+routes = [{ pattern = "*/*", zone_name = "dclickora.com" }]
+
+[vars]
+ORIGIN_URL = "https://clickora-production-f24a0a3c.up.railway.app"
+EDGE_HOST = "edge.dclickora.com"
+PLATFORM_ZONE = "dclickora.com"
+
+# Segredo (não versionado): wrangler secret put EDGE_SHARED_SECRET
+# Tem de ser igual a TRACK_EDGE_SHARED_SECRET no Railway.

@@ -161,7 +161,7 @@ export function resolvePendingDnsForDisplay(d: CustomDomainDto): CustomDomainPen
       edge_target: edge,
       note:
         (api && api.mode === "isolated_cf" && api.note) ||
-        `Hosting isolado (Railway): aponte DNS para ${edge} e o TXT de posse.`,
+        `Hosting isolado: aponte o DNS para ${edge} e o TXT de posse.`,
     };
   }
 
@@ -181,7 +181,7 @@ export function resolvePendingDnsForDisplay(d: CustomDomainDto): CustomDomainPen
   return buildLegacyDclickoraDns(d.hostname, token);
 }
 
-/** Referência CNAME/A para domínio verificado isolado (Railway). Legado Vercel → null (migrar). */
+/** Referência CNAME/A para domínio verificado isolado. Legado Vercel → null (migrar). */
 export function resolveHostingDnsHint(d: CustomDomainDto): { host: string; target: string; note: string } | null {
   if (normalizeDomainStatus(d.status) !== "verified") return null;
   if (d.hosting_legacy_vercel) return null;
@@ -190,7 +190,7 @@ export function resolveHostingDnsHint(d: CustomDomainDto): { host: string; targe
       d.hosting_dns_hint ?? {
         host: dnsRecordNameForHostname(d.hostname),
         target: "clickora-production-f24a0a3c.up.railway.app",
-        note: "Hosting isolado: CNAME para clickora-production-f24a0a3c.up.railway.app (Custom Domain no Railway).",
+        note: "Hosting isolado: CNAME/ALIAS para clickora-production-f24a0a3c.up.railway.app.",
       }
     );
   }

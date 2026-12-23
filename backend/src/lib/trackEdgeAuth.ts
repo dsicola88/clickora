@@ -1,33 +1,28 @@
 import type { Request } from "express";
 import { isCdn77EdgeIp } from "./cdn77Visitor";
 import { isPrivateOrLocalIp, normalizeClientIp } from "./clientIp";
+import {
+  requestFromTrustedEdge,
+  trackEdgeSharedSecret,
+  trustedEdgeVisitorCountry,
+  trustedEdgeVisitorIpHeader,
+} from "./edgeSharedSecret";
 import { isFastlyEdgeIp } from "./fastlyEdges";
 
-/**
- * Segredo partilhado Worker ↔ origin (`TRACK_EDGE_SHARED_SECRET`).
- * Em produção, sem TRACK_EDGE, cai no JWT_SECRET (mesmo contrato que getEdgeDest).
- */
-export function trackEdgeSharedSecret(): string {
-  return (
-    process.env.TRACK_EDGE_SHARED_SECRET?.trim() ||
-    (process.env.NODE_ENV === "production" || process.env.TRACK_EDGE_REQUIRE_SECRET === "1"
-      ? process.env.JWT_SECRET?.trim() || ""
-      : "")
-  );
-}
+export { trackEdgeSharedSecret };
 
 /** Pedido autenticado pelo Worker (header `x-clickora-edge-secret`). */
 export function requestFromTrustedTrackEdge(req: Request): boolean {
-  const secret = trackEdgeSharedSecret();
-  if (!secret) return false;
-  return String(req.get("x-clickora-edge-secret") || "").trim() === secret;
+  return requestFromTrustedEdge(req);
 }
 
 /**
- * País ISO que o Cloudflare atribui ao visitante (`CF-IPCountry`).
+ * País ISO que o Cloudflare atribui ao visitante (`x-clickora-visitor-country` ou `CF-IPCountry`).
  * Só usar quando o pedido vem do Worker autenticado — o browser não controla esse header no hop Worker→origin.
  */
 export function cloudflareVisitorCountryFromRequest(req: Request): string | null {
+  const fromEdge = trustedEdgeVisitorCountry(req);
+  if (fromEdge) return fromEdge;
   const code = String(req.get("cf-ipcountry") || "")
     .trim()
     .toUpperCase();
@@ -50,6 +45,8 @@ function usableVisitorIp(raw: string | undefined | null): string | null {
  */
 export function visitorIpFromTrustedTrackEdge(req: Request): string | null {
   if (!requestFromTrustedTrackEdge(req)) return null;
+  const fromEdge = usableVisitorIp(trustedEdgeVisitorIpHeader(req));
+  if (fromEdge) return fromEdge;
   const fromCf = usableVisitorIp(req.get("cf-connecting-ip"));
   if (fromCf) return fromCf;
   const xff = String(req.get("x-forwarded-for") || "");

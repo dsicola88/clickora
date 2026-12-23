@@ -136,6 +136,24 @@ describe("resolvePendingDnsForDisplay — isolate-only", () => {
     expect(p && "cname" in p ? p.cname.target : null).toBe("g05ns7.up.railway.app");
     expect(p && "railway_txt_name" in p ? p.railway_txt_name : null).toBe("_railway-verify.loja");
   });
+
+  it("Cloudflare for SaaS: mantém alvo edge e TXT _cf-custom-hostname", () => {
+    const p = resolvePendingDnsForDisplay({
+      ...basePending,
+      pending_dns: {
+        mode: "isolated_cf",
+        cname: { host: "@", target: "edge.dclickora.com", note: "" },
+        txt_name: "_dclickora-verify.loja.marca.com",
+        txt_value: "dclickora-verification=tok123",
+        edge_txt_name: "_cf-custom-hostname.loja.marca.com",
+        edge_txt_value: "uuid-1",
+        edge_target: "edge.dclickora.com",
+        note: "Hosting isolado",
+      },
+    } as CustomDomainDto);
+    expect(p && "cname" in p ? p.cname.target : null).toBe("edge.dclickora.com");
+    expect(p && "edge_txt_name" in p ? p.edge_txt_name : null).toBe("_cf-custom-hostname.loja.marca.com");
+  });
 });
 
 describe("resolveHostingDnsHint — isolate-only", () => {

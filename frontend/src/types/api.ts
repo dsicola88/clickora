@@ -25,7 +25,10 @@ export type CustomDomainPendingDns =
       cname: { host: string; target: string; note: string };
       txt_name: string;
       txt_value: string;
-      /** TXT Railway (`_railway-verify`) — obrigatório para SSL do Custom Domain. */
+      /** TXT do alojamento (`_cf-custom-hostname` ou `_railway-verify`) — obrigatório para o SSL. */
+      edge_txt_name?: string;
+      edge_txt_value?: string;
+      /** @deprecated igual a `edge_txt_*` (API antiga). */
       railway_txt_name?: string;
       railway_txt_value?: string;
       edge_target: string;
@@ -270,11 +273,13 @@ export interface CustomDomainDto {
   activating?: boolean;
   /** Próximo passo em linguagem simples enquanto o HTTPS não está pronto (estado real do alojamento). */
   ssl_detail?: string;
-  /** Estado do alojamento (Railway): cada registo DNS e o certificado. */
-  railway_go_live?: CustomDomainRailwayGoLive;
+  /** Estado do alojamento isolado: cada registo DNS e o certificado. */
+  edge_go_live?: CustomDomainEdgeGoLive;
+  /** @deprecated igual a `edge_go_live` (API antiga). */
+  railway_go_live?: CustomDomainEdgeGoLive;
 }
 
-export interface CustomDomainRailwayGoLive {
+export interface CustomDomainEdgeGoLive {
   dns_ok: boolean;
   certificate: "valid" | "issuing" | "failed" | "pending";
   certificate_retryable: boolean;

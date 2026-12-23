@@ -72,10 +72,11 @@ export function CustomDomainSettings() {
     staleTime: 30_000,
   });
 
-  /** Estado do registo visto pelo alojamento (Railway) — mostra o que falta em vez de «a processar» sem motivo. */
+  /** Estado do registo visto pelo alojamento — mostra o que falta em vez de «a processar» sem motivo. */
   const hostRecordDetail = (d: CustomDomainDto, value: string): string | undefined => {
     const want = value.trim().toLowerCase().replace(/\.$/, "");
-    const rec = d.railway_go_live?.records.find((r) => r.required.trim().toLowerCase().replace(/\.$/, "") === want);
+    const goLive = d.edge_go_live ?? d.railway_go_live;
+    const rec = goLive?.records.find((r) => r.required.trim().toLowerCase().replace(/\.$/, "") === want);
     if (!rec) return undefined;
     if (rec.ok) return cd.hostOk;
     return `${cd.hostPending}. ${rec.current ? fill(cd.hostSees, { value: rec.current }) : cd.hostSeesNothing}`;
@@ -764,13 +765,13 @@ export function CustomDomainSettings() {
                               name: dns.txt_name,
                               value: dns.txt_value,
                             },
-                            ...(dns.railway_txt_name && dns.railway_txt_value
+                            ...((dns.edge_txt_name ?? dns.railway_txt_name) && (dns.edge_txt_value ?? dns.railway_txt_value)
                               ? [
                                   {
                                     kind: "TXT" as const,
-                                    name: dns.railway_txt_name,
-                                    value: dns.railway_txt_value,
-                                    detail: hostRecordDetail(d, dns.railway_txt_value),
+                                    name: (dns.edge_txt_name ?? dns.railway_txt_name)!,
+                                    value: (dns.edge_txt_value ?? dns.railway_txt_value)!,
+                                    detail: hostRecordDetail(d, (dns.edge_txt_value ?? dns.railway_txt_value)!),
                                   },
                                 ]
                               : []),
