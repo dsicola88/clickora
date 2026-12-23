@@ -110,6 +110,32 @@ async function edgeDnsHintsForRow(row: {
   return edgeDnsHints(await edgeFindDomain(row.hostname).catch(() => null));
 }
 
+/**
+ * Domínio já verificado sem registo no alojamento (removido no painel ou em migração Railway → Cloudflare):
+ * «Atualizar segurança» volta a criá-lo no alojamento preferido, com o mesmo TXT de posse.
+ */
+async function edgeDomainForGoLive(row: {
+  hostname: string;
+  status?: string | null;
+  hostingMode?: string | null;
+  vercelDomainRegistered?: boolean | null;
+}): Promise<EdgeDomain | null> {
+  if (row.hostingMode !== "isolated_cf" || row.vercelDomainRegistered) return null;
+  if (!isEdgeDomainApiConfigured()) return null;
+  const found = await edgeFindDomain(row.hostname).catch(() => null);
+  if (found || row.status !== "verified") return found;
+  const attached = await edgeEnsureDomain(row.hostname).catch((e: unknown) => ({
+    ok: false as const,
+    error: e instanceof Error ? e.message : String(e),
+    limitReached: false,
+  }));
+  if (!attached.ok) {
+    logHostingFailure("add", row.hostname, attached.error);
+    return null;
+  }
+  return attached.domain;
+}
+
 async function mapRowsWithEdgeDns<T extends {
   hostname: string;
   hostingMode?: string | null;
@@ -369,6 +395,7 @@ export const customDomainController = {
     if (!id) return res.status(400).json({ error: "id em falta" });
     const row = await prisma.customDomain.findFirst({ where: { id, userId } });
     if (!row) return res.status(404).json({ error: "Domínio não encontrado" });
+    const edgeDomain = await edgeDomainForGoLive(row);
     const live = await liveSslForDomain(row);
     await persistSslProbeCache(row.id, live);
     if (live && live.httpsReachable === false && row.hostingMode === "isolated_cf") {
@@ -376,7 +403,7 @@ export const customDomainController = {
     }
     const persisted =
       (await prisma.customDomain.findFirst({ where: { id: row.id, userId } })) ?? row;
-    return res.json(mapRow(persisted, live, await edgeDnsHintsForRow(persisted)));
+    return res.json(mapRow(persisted, live, await edgeDnsHints(edgeDomain)));
   },
 
   async quota(req: Request, res: Response) {
