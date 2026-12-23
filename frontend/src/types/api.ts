@@ -264,6 +264,22 @@ export interface CustomDomainDto {
     | "unknown";
   https_ready?: boolean;
   ssl_label?: string;
+  /** Primeira vez que DNS + SSL + HTTP passaram; null = ainda a ativar. */
+  live_at?: string | null;
+  /** Verificado mas ainda nunca online: falhas de sondagem são ativação, não queda. */
+  activating?: boolean;
+  /** Próximo passo em linguagem simples enquanto o HTTPS não está pronto (estado real do alojamento). */
+  ssl_detail?: string;
+  /** Estado do alojamento (Railway): cada registo DNS e o certificado. */
+  railway_go_live?: CustomDomainRailwayGoLive;
+}
+
+export interface CustomDomainRailwayGoLive {
+  dns_ok: boolean;
+  certificate: "valid" | "issuing" | "failed" | "pending";
+  certificate_retryable: boolean;
+  records: Array<{ type: "CNAME" | "TXT" | "A"; host: string; required: string; current: string; ok: boolean }>;
+  message: string | null;
 }
 
 /** GET /custom-domain/quota */

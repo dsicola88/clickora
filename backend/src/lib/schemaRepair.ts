@@ -253,6 +253,8 @@ async function repairSmartDomainRoutingSchema(): Promise<void> {
     `ALTER TABLE "custom_domains" ADD COLUMN IF NOT EXISTS "disabled_reason" VARCHAR(240)`,
     `ALTER TABLE "custom_domains" ADD COLUMN IF NOT EXISTS "routing_priority" INTEGER NOT NULL DEFAULT 100`,
     `CREATE INDEX IF NOT EXISTS "custom_domains_user_id_is_active_health_status_idx" ON "custom_domains"("user_id", "is_active", "health_status")`,
+    `ALTER TABLE "custom_domains" ADD COLUMN IF NOT EXISTS "live_at" TIMESTAMP(3)`,
+    `UPDATE "custom_domains" SET "live_at" = COALESCE("https_ready_checked_at", "verified_at", CURRENT_TIMESTAMP) WHERE "live_at" IS NULL AND "status" = 'verified' AND ("health_status" = 'healthy' OR "https_reachable_cached" = true)`,
     `CREATE TABLE IF NOT EXISTS "offers" ("id" TEXT NOT NULL, "user_id" TEXT NOT NULL, "name" VARCHAR(200) NOT NULL, "network" VARCHAR(64), "hoplink_url" TEXT NOT NULL, "backup_hoplink_url" TEXT, "validation_status" "OfferValidationStatus" NOT NULL DEFAULT 'unchecked', "compliance_passed" BOOLEAN NOT NULL DEFAULT false, "last_validated_at" TIMESTAMP(3), "last_validation_error" VARCHAR(500), "resolved_final_host" VARCHAR(255), "is_active" BOOLEAN NOT NULL DEFAULT true, "metadata" JSONB, "created_at" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP, "updated_at" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP, CONSTRAINT "offers_pkey" PRIMARY KEY ("id"))`,
     `CREATE INDEX IF NOT EXISTS "offers_user_id_is_active_idx" ON "offers"("user_id", "is_active")`,
     `CREATE INDEX IF NOT EXISTS "offers_user_id_created_at_idx" ON "offers"("user_id", "created_at")`,

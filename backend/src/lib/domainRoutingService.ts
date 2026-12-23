@@ -14,7 +14,13 @@ import {
   isolatedDnsPointerError,
   probeIsolatedHostnameHttps,
 } from "./isolatedDomainDnsCheck";
-import { railwayFindCustomDomain, isRailwayDomainApiConfigured } from "./railwayCustomDomains";
+import {
+  isRailwayDomainApiConfigured,
+  railwayFindCustomDomain,
+  railwayIssueCertificate,
+  summarizeRailwayGoLive,
+  type RailwayGoLiveSummary,
+} from "./railwayCustomDomains";
 import { refreshCustomDomainCache } from "./customDomainCache";
 import { invalidateTrackEdgeDest } from "./trackEdgeDestCache";
 import { appendWorkspaceAuditLog } from "./workspaceAudit";
@@ -37,6 +43,8 @@ export type RoutingDomainCandidate = {
   vercelDomainRegistered?: boolean;
   httpsReachableCached?: boolean | null;
   lastHealthError?: string | null;
+  /** `null` = ainda a ativar (nunca respondeu em HTTPS); `undefined` = campo não carregado. */
+  liveAt?: Date | null;
 };
 
 export type PresellBindingCandidate = {
@@ -59,6 +67,7 @@ function isUsableHostingDomain(d: RoutingDomainCandidate): boolean {
     d.status === "verified" &&
     d.isActive !== false &&
     d.healthStatus !== "down" &&
+    d.liveAt !== null &&
     isHostingCapable(String(d.purpose || "both"))
   );
 }
@@ -99,13 +108,17 @@ const HEALTH_RANK: Record<string, number> = { healthy: 0, unknown: 1, degraded: 
 
 /**
  * Substituto do domínio padrão quando o atual sai (removido / passou a tracking): só verificado, ativo,
- * não `down` e de hosting; saudável → unknown → degradado, depois `routingPriority` e a ordem de entrada.
+ * não `down` e de hosting; já online antes de a ativar, saudável → unknown → degradado, depois `routingPriority`
+ * e a ordem de entrada.
  */
 export function pickReplacementPrimaryDomain<T extends RoutingDomainCandidate>(domains: T[]): T | null {
   const ranked = domains
     .map((d, idx) => ({ d, idx }))
-    .filter(({ d }) => isUsableHostingDomain(d))
+    .filter(({ d }) => isUsableHostingDomain({ ...d, liveAt: undefined }))
     .sort((a, b) => {
+      const aActivating = a.d.liveAt === null ? 1 : 0;
+      const bActivating = b.d.liveAt === null ? 1 : 0;
+      if (aActivating !== bActivating) return aActivating - bActivating;
       const ha = HEALTH_RANK[String(a.d.healthStatus)] ?? 3;
       const hb = HEALTH_RANK[String(b.d.healthStatus)] ?? 3;
       if (ha !== hb) return ha - hb;
@@ -230,6 +243,8 @@ export function evaluateDomainHealthTransition(input: {
   probeOk: boolean;
   error?: string | null;
   failThreshold?: number;
+  /** false = o domínio nunca ficou online (DNS/SSL ainda a ativar). */
+  live?: boolean;
 }): {
   nextStatus: DomainHealthStatus;
   consecutiveFailures: number;
@@ -240,6 +255,18 @@ export function evaluateDomainHealthTransition(input: {
   reason: string;
 } {
   const threshold = Math.max(1, input.failThreshold ?? DOMAIN_FAILOVER_THRESHOLD);
+
+  if (!input.probeOk && input.live === false) {
+    return {
+      nextStatus: "unknown",
+      consecutiveFailures: 0,
+      shouldTriggerFailover: false,
+      recoveredFromFailure: false,
+      eligibleForAutoRecovery: false,
+      eventType: "health_check_degraded",
+      reason: `A ativar: ${input.error?.trim() || "o DNS e o certificado SSL ainda não estão prontos."}`,
+    };
+  }
 
   if (input.probeOk) {
     const wasDownOrDegraded =
@@ -274,11 +301,14 @@ export function evaluateDomainHealthTransition(input: {
  * `healthy` confia na última sondagem (que já inclui a camada SSL). `unknown` só é recusado com HTTPS falhado.
  */
 export function describeUnavailablePrimaryTarget(
-  d: Pick<RoutingDomainCandidate, "healthStatus" | "httpsReachableCached" | "lastHealthError">,
+  d: Pick<RoutingDomainCandidate, "healthStatus" | "httpsReachableCached" | "lastHealthError" | "liveAt">,
 ): string | null {
   const err = d.lastHealthError?.trim();
   const detail = err ? ` Último erro: ${err.slice(0, 160)}` : "";
   if (d.healthStatus === "down") return `está indisponível (down).${detail}`;
+  if (d.liveAt === null && d.healthStatus !== "healthy") {
+    return `ainda está a ativar (DNS/SSL ainda não ficou online).${detail}`;
+  }
   if (d.healthStatus === "degraded") {
     return `está a falhar as verificações DNS/SSL/HTTP (degradado).${detail}`;
   }
@@ -441,6 +471,35 @@ export async function recordDomainRoutingEvent(args: {
   }
 }
 
+const CERT_RETRY_COOLDOWN_MS = 30 * 60_000;
+const lastCertRetryAt = new Map<string, number>();
+
+/** Pede novo certificado no máximo uma vez por janela por domínio (vários ticks/réplicas não martelam o Railway). */
+export function shouldRetryRailwayCertificate(domainId: string, nowMs: number, cooldownMs = CERT_RETRY_COOLDOWN_MS): boolean {
+  const last = lastCertRetryAt.get(domainId);
+  if (last != null && nowMs - last < cooldownMs) return false;
+  lastCertRetryAt.set(domainId, nowMs);
+  return true;
+}
+
+/**
+ * Domínio isolado a falhar: lê o estado real do Railway (DNS + certificado) para explicar o motivo
+ * e, se a emissão falhou com DNS já confirmado, volta a pedir o certificado.
+ */
+export async function railwayGoLiveForFailingDomain(hostname: string): Promise<RailwayGoLiveSummary | null> {
+  if (!isRailwayDomainApiConfigured()) return null;
+  const railway = await railwayFindCustomDomain(hostname).catch(() => null);
+  if (!railway) return null;
+  const summary = summarizeRailwayGoLive(railway);
+  if (summary.certificate_retryable && shouldRetryRailwayCertificate(railway.id, Date.now())) {
+    const retry = await railwayIssueCertificate(railway.id);
+    console.info(
+      `[domain-monitor] novo pedido de certificado ${hostname}: ${retry.ok ? "ok" : retry.error.slice(0, 200)}`,
+    );
+  }
+  return summary;
+}
+
 export type DomainHealthProbeResult = {
   ok: boolean;
   healthStatus: DomainHealthStatus;
@@ -506,7 +565,12 @@ export async function runDomainHealthProbeAndUpdate(args: {
     http: { healthy: httpProbe.healthy, status: httpProbe.status ?? null, reason: httpProbe.reason ?? null },
   });
   const probeOk = layers.ok;
-  const errorMsg = layers.error;
+  const live = row.liveAt != null;
+  let errorMsg = layers.error;
+  if (!probeOk && isolated) {
+    const railway = await railwayGoLiveForFailingDomain(row.hostname);
+    if (railway?.message && (!live || layers.failedLayer !== "http")) errorMsg = railway.message;
+  }
 
   const previousStatus = row.healthStatus;
   const transition = evaluateDomainHealthTransition({
@@ -516,6 +580,7 @@ export async function runDomainHealthProbeAndUpdate(args: {
     probeOk,
     error: errorMsg,
     failThreshold: domainFailThresholdFromEnv(),
+    live,
   });
 
   await systemPrisma.customDomain.update({
@@ -526,6 +591,7 @@ export async function runDomainHealthProbeAndUpdate(args: {
       lastHealthCheckAt: new Date(),
       lastHealthError: probeOk ? null : transition.reason.slice(0, 500),
       lastHttpStatus: httpProbe.status ?? null,
+      ...(probeOk && !live ? { liveAt: new Date() } : {}),
       ...(sslLive && typeof sslLive.httpsReachable === "boolean"
         ? {
             httpsReachableCached: sslLive.httpsReachable,
@@ -536,7 +602,15 @@ export async function runDomainHealthProbeAndUpdate(args: {
   });
 
   // Histórico compacto: falhas e mudanças de estado (checks saudáveis repetidos não geram linhas).
-  if (shouldRecordHealthEvent({ previousStatus, nextStatus: transition.nextStatus, probeOk, manual: Boolean(args.actorUserId) })) {
+  if (
+    shouldRecordHealthEvent({
+      previousStatus,
+      nextStatus: transition.nextStatus,
+      probeOk,
+      manual: Boolean(args.actorUserId),
+      activating: !live,
+    })
+  ) {
     await recordDomainRoutingEvent({
       userId: row.userId,
       eventType: transition.eventType,
@@ -604,9 +678,11 @@ export function shouldRecordHealthEvent(input: {
   nextStatus: DomainHealthStatus | string;
   probeOk: boolean;
   manual: boolean;
+  /** Ainda a ativar: só mudanças de estado ficam no histórico (sem uma linha por sondagem). */
+  activating?: boolean;
 }): boolean {
   if (input.manual) return true;
-  if (!input.probeOk) return true;
+  if (!input.probeOk && !input.activating) return true;
   return input.previousStatus !== input.nextStatus;
 }
 

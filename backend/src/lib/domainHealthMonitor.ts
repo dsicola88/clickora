@@ -68,9 +68,14 @@ export type MonitorCandidate = {
   lastHealthCheckAt: Date | null;
 };
 
-/** Intervalo por estado: degradado/em baixo é re-sondado mais cedo para confirmar queda ou recuperação. */
+/**
+ * Intervalo por estado: degradado/em baixo é re-sondado mais cedo para confirmar queda ou recuperação;
+ * `unknown` (ainda a ativar DNS/SSL) também, para o domínio passar a online minutos depois do certificado.
+ */
 export function healthCheckIntervalFor(status: string, cfg: Pick<MonitorConfig, "healthyIntervalMs" | "recheckIntervalMs">): number {
-  return status === "degraded" || status === "down" ? cfg.recheckIntervalMs : cfg.healthyIntervalMs;
+  return status === "degraded" || status === "down" || status === "unknown"
+    ? cfg.recheckIntervalMs
+    : cfg.healthyIntervalMs;
 }
 
 /**

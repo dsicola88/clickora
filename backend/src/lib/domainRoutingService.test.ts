@@ -11,6 +11,8 @@ import {
   planPrimaryDomainSwap,
   planRollbackTarget,
   selectAuthorizedDomainForPresell,
+  shouldRecordHealthEvent,
+  shouldRetryRailwayCertificate,
   type RoutingDomainCandidate,
   type PresellBindingCandidate,
 } from "./domainRoutingService";
@@ -403,5 +405,102 @@ describe("sonda HTTP de saúde — timeout e nova tentativa", () => {
     const { probe, calls } = scriptedProbe([{ healthy: true, status: 200 }]);
     await probeDomainHttpWithRetry("https://a.test/", 8_000, probe);
     assert.equal(calls.length, 1);
+  });
+});
+
+describe("domínio ainda a ativar (DNS/SSL nunca ficou online)", () => {
+  it("falhas não contam: fica unknown, sem failover nem queda", () => {
+    let state = { status: "unknown", failures: 0 };
+    for (let i = 0; i < 6; i++) {
+      const t = evaluateDomainHealthTransition({
+        currentStatus: state.status,
+        consecutiveFailures: state.failures,
+        autoRecover: true,
+        probeOk: false,
+        error: "SSL/TLS: certificado ou edge mal configurado.",
+        live: false,
+      });
+      assert.equal(t.nextStatus, "unknown");
+      assert.equal(t.consecutiveFailures, 0);
+      assert.equal(t.shouldTriggerFailover, false);
+      assert.match(t.reason, /^A ativar: SSL\/TLS/);
+      state = { status: t.nextStatus, failures: t.consecutiveFailures };
+    }
+  });
+
+  it("um domínio preso em down antes da correção volta a unknown enquanto ativa", () => {
+    const t = evaluateDomainHealthTransition({
+      currentStatus: "down",
+      consecutiveFailures: 7,
+      autoRecover: true,
+      probeOk: false,
+      live: false,
+    });
+    assert.equal(t.nextStatus, "unknown");
+    assert.equal(t.consecutiveFailures, 0);
+    assert.equal(t.shouldTriggerFailover, false);
+  });
+
+  it("depois de online, falhas voltam a contar como queda", () => {
+    const t = evaluateDomainHealthTransition({
+      currentStatus: "healthy",
+      consecutiveFailures: 2,
+      autoRecover: true,
+      probeOk: false,
+      live: true,
+      failThreshold: 3,
+    });
+    assert.equal(t.nextStatus, "down");
+    assert.equal(t.shouldTriggerFailover, true);
+  });
+
+  it("histórico: a ativar só grava mudanças de estado, não uma linha por sondagem", () => {
+    assert.equal(
+      shouldRecordHealthEvent({ previousStatus: "unknown", nextStatus: "unknown", probeOk: false, manual: false, activating: true }),
+      false,
+    );
+    assert.equal(
+      shouldRecordHealthEvent({ previousStatus: "down", nextStatus: "unknown", probeOk: false, manual: false, activating: true }),
+      true,
+    );
+    assert.equal(
+      shouldRecordHealthEvent({ previousStatus: "healthy", nextStatus: "degraded", probeOk: false, manual: false }),
+      true,
+    );
+  });
+
+  it("presell e failover nunca usam um domínio a ativar; o padrão só o usa como último recurso", () => {
+    const activating = makeDomain({
+      id: "new",
+      hostname: "new.example",
+      healthStatus: "unknown",
+      httpsReachableCached: false,
+      liveAt: null,
+      isDefault: true,
+      routingRole: "primary",
+    });
+    const live = makeDomain({ id: "old", hostname: "old.example", liveAt: new Date(), routingRole: "backup" });
+
+    const onlyActivating = selectAuthorizedDomainForPresell({ domains: [activating], bindings: [] });
+    assert.equal(onlyActivating.domain, null);
+    assert.equal(onlyActivating.reason, "none_available");
+
+    const both = selectAuthorizedDomainForPresell({ domains: [activating, live], bindings: [] });
+    assert.equal(both.domain?.id, "old");
+
+    assert.equal(pickReplacementPrimaryDomain([activating, live])?.id, "old");
+    assert.equal(pickReplacementPrimaryDomain([activating])?.id, "new");
+
+    const swap = planPrimaryDomainSwap({ currentPrimary: live, target: activating, scope: "hosting" });
+    assert.equal(swap.ok, false);
+    if (!swap.ok) assert.match(swap.error, /ainda está a ativar/);
+  });
+
+  it("novo pedido de certificado no máximo uma vez por janela por domínio", () => {
+    const t0 = 1_000_000;
+    assert.equal(shouldRetryRailwayCertificate("rw-test-1", t0, 60_000), true);
+    assert.equal(shouldRetryRailwayCertificate("rw-test-1", t0 + 30_000, 60_000), false);
+    assert.equal(shouldRetryRailwayCertificate("rw-test-2", t0 + 30_000, 60_000), true);
+    assert.equal(shouldRetryRailwayCertificate("rw-test-1", t0 + 61_000, 60_000), true);
   });
 });

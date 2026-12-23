@@ -72,6 +72,15 @@ export function CustomDomainSettings() {
     staleTime: 30_000,
   });
 
+  /** Estado do registo visto pelo alojamento (Railway) — mostra o que falta em vez de «a processar» sem motivo. */
+  const hostRecordDetail = (d: CustomDomainDto, value: string): string | undefined => {
+    const want = value.trim().toLowerCase().replace(/\.$/, "");
+    const rec = d.railway_go_live?.records.find((r) => r.required.trim().toLowerCase().replace(/\.$/, "") === want);
+    if (!rec) return undefined;
+    if (rec.ok) return cd.hostOk;
+    return `${cd.hostPending}. ${rec.current ? fill(cd.hostSees, { value: rec.current }) : cd.hostSeesNothing}`;
+  };
+
   const failoverReadiness = domainFailoverReadiness(domains, quota);
   const failoverMessage: Record<Exclude<FailoverReadiness, "none">, string> = {
     ready: cd.failoverReady,
@@ -507,7 +516,15 @@ export function CustomDomainSettings() {
                     {normalizeDomainStatus(d.status) === "verified" ? (
                       <CustomDomainSslBadge domain={d} tenantKey={tenantKey} />
                     ) : null}
-                    {normalizeDomainStatus(d.status) === "verified" ? (
+                    {normalizeDomainStatus(d.status) === "verified" && d.activating && d.is_active !== false ? (
+                      <span
+                        title={cd.statusActivatingTitle}
+                        className="text-xs px-2 py-0.5 rounded-full font-medium bg-sky-500/15 text-sky-800 dark:text-sky-300"
+                        data-testid="custom-domain-activating"
+                      >
+                        {cd.statusActivating}
+                      </span>
+                    ) : normalizeDomainStatus(d.status) === "verified" ? (
                       <span
                         title={d.last_health_error || undefined}
                         className={`text-xs px-2 py-0.5 rounded-full font-medium ${
@@ -716,6 +733,15 @@ export function CustomDomainSettings() {
                     </Button>
                   </div>
                 ) : null}
+                {d.ssl_detail && d.https_ready !== true ? (
+                  <p
+                    className="rounded-md border border-sky-500/30 bg-sky-500/10 px-3 py-2 text-xs leading-relaxed text-sky-950 dark:text-sky-100"
+                    role="status"
+                    data-testid="custom-domain-ssl-detail"
+                  >
+                    {d.ssl_detail}
+                  </p>
+                ) : null}
                 {showSetupDns && dns ? (
                   <div className="space-y-3 text-xs" data-testid="custom-domain-pending-dns">
                     {dns.mode === "isolated_cf" ? (
@@ -731,6 +757,7 @@ export function CustomDomainSettings() {
                               kind: inferDnsRecordKind(dns.cname.target),
                               name: dns.cname.host,
                               value: dns.cname.target,
+                              detail: hostRecordDetail(d, dns.cname.target),
                             },
                             {
                               kind: "TXT",
@@ -743,6 +770,7 @@ export function CustomDomainSettings() {
                                     kind: "TXT" as const,
                                     name: dns.railway_txt_name,
                                     value: dns.railway_txt_value,
+                                    detail: hostRecordDetail(d, dns.railway_txt_value),
                                   },
                                 ]
                               : []),

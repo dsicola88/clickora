@@ -74,7 +74,7 @@ describe("configuração do monitor", () => {
 
   it("degraded/down são re-sondados mais cedo", () => {
     assert.equal(healthCheckIntervalFor("healthy", cfg), cfg.healthyIntervalMs);
-    assert.equal(healthCheckIntervalFor("unknown", cfg), cfg.healthyIntervalMs);
+    assert.equal(healthCheckIntervalFor("unknown", cfg), cfg.recheckIntervalMs);
     assert.equal(healthCheckIntervalFor("degraded", cfg), cfg.recheckIntervalMs);
     assert.equal(healthCheckIntervalFor("down", cfg), cfg.recheckIntervalMs);
   });

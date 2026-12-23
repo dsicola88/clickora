@@ -396,6 +396,8 @@ model CustomDomain {
   /** Último resultado do probe HTTPS (go-live / listagem). Evita Ads URL em www enquanto SSL já responde. */
   httpsReachableCached Boolean?         @map("https_reachable_cached")
   httpsReadyCheckedAt  DateTime?        @map("https_ready_checked_at")
+  /** Primeira vez que DNS + SSL + HTTP passaram. Nulo = ainda a ativar: falhas não contam como queda nem fazem failover. */
+  liveAt               DateTime?        @map("live_at")
   /** Presell publicada que abre em `https://hostname/`; nulo = usar a mais recentemente atualizada. Vários domínios podem usar a mesma presell na raiz. */
   rootPresellId String? @map("root_presell_id")
   /** Papel de roteamento na conta: primary (principal), backup (contingência autorizada), standby (reserva). */

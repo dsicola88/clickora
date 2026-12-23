@@ -4,6 +4,15 @@
 const RAILWAY_GQL = "https://backboard.railway.com/graphql/v2";
 const TIMEOUT_MS = 12_000;
 
+export type RailwayDnsRecord = {
+  hostlabel: string;
+  requiredValue: string;
+  /** O que o Railway vê hoje no DNS público (vazio = ainda nada). */
+  currentValue: string;
+  recordType: string;
+  status: string;
+};
+
 export type RailwayCustomDomainStatus = {
   id: string;
   domain: string;
@@ -11,7 +20,10 @@ export type RailwayCustomDomainStatus = {
   verificationDnsHost: string | null;
   verificationToken: string | null;
   certificateStatus: string | null;
-  dnsRecords: Array<{ hostlabel: string; requiredValue: string; status: string }>;
+  certificateErrorMessage: string | null;
+  certificateErrorType: string | null;
+  certificateRetryable: boolean | null;
+  dnsRecords: RailwayDnsRecord[];
 };
 
 type GqlResult<T> = { data?: T; errors?: Array<{ message?: string }> };
@@ -78,7 +90,10 @@ const DOMAIN_FIELDS = `
     verificationDnsHost
     verificationToken
     certificateStatus
-    dnsRecords { hostlabel requiredValue status recordType }
+    certificateErrorMessage
+    certificateErrorType
+    certificateRetryable
+    dnsRecords { hostlabel requiredValue currentValue status recordType }
   }
 `;
 
@@ -90,9 +105,13 @@ function mapDomain(raw: {
     verificationDnsHost?: string | null;
     verificationToken?: string | null;
     certificateStatus?: string | null;
+    certificateErrorMessage?: string | null;
+    certificateErrorType?: string | null;
+    certificateRetryable?: boolean | null;
     dnsRecords?: Array<{
       hostlabel?: string;
       requiredValue?: string;
+      currentValue?: string | null;
       status?: string;
       recordType?: string;
     }>;
@@ -105,9 +124,14 @@ function mapDomain(raw: {
     verificationDnsHost: raw.status?.verificationDnsHost ?? null,
     verificationToken: raw.status?.verificationToken ?? null,
     certificateStatus: raw.status?.certificateStatus ?? null,
+    certificateErrorMessage: raw.status?.certificateErrorMessage ?? null,
+    certificateErrorType: raw.status?.certificateErrorType ?? null,
+    certificateRetryable: raw.status?.certificateRetryable ?? null,
     dnsRecords: (raw.status?.dnsRecords ?? []).map((r) => ({
       hostlabel: String(r.hostlabel ?? ""),
       requiredValue: String(r.requiredValue ?? ""),
+      currentValue: String(r.currentValue ?? ""),
+      recordType: String(r.recordType ?? ""),
       status: String(r.status ?? ""),
     })),
   };
@@ -139,12 +163,23 @@ export async function railwayFindCustomDomain(
   return found ? mapDomain(found) : null;
 }
 
+/** Limite de Custom Domains do plano Railway: problema de capacidade da plataforma, não do subscritor. */
+export function isRailwayDomainLimitError(message: string | null | undefined): boolean {
+  return /domain limit|limit for your plan|upgrade to add more|maximum number of (custom )?domains/i.test(
+    String(message ?? ""),
+  );
+}
+
 export async function railwayEnsureCustomDomain(
   hostname: string,
-): Promise<{ ok: true; domain: RailwayCustomDomainStatus } | { ok: false; error: string }> {
+): Promise<
+  | { ok: true; domain: RailwayCustomDomainStatus; created: boolean }
+  | { ok: false; error: string; limitReached: boolean }
+> {
   if (!isRailwayDomainApiConfigured()) {
     return {
       ok: false,
+      limitReached: false,
       error:
         "A API Railway para Custom Domains não está configurada (RAILWAY_TOKEN + IDs do serviço). Sem isto o domínio isolado não recebe SSL.",
     };
@@ -152,7 +187,7 @@ export async function railwayEnsureCustomDomain(
   const host = hostname.trim().toLowerCase();
   try {
     const existing = await railwayFindCustomDomain(host);
-    if (existing) return { ok: true, domain: existing };
+    if (existing) return { ok: true, domain: existing, created: false };
 
     const avail = await railwayGraphql<{
       customDomainAvailable: { available: boolean; message?: string | null };
@@ -161,11 +196,9 @@ export async function railwayEnsureCustomDomain(
     });
     if (!avail.customDomainAvailable?.available) {
       const again = await railwayFindCustomDomain(host);
-      if (again) return { ok: true, domain: again };
-      return {
-        ok: false,
-        error: avail.customDomainAvailable?.message || `O hostname ${host} não pode ser adicionado no Railway.`,
-      };
+      if (again) return { ok: true, domain: again, created: false };
+      const error = avail.customDomainAvailable?.message || `O hostname ${host} não pode ser adicionado no Railway.`;
+      return { ok: false, error, limitReached: isRailwayDomainLimitError(error) };
     }
 
     const ids = railwayIds();
@@ -175,12 +208,104 @@ export async function railwayEnsureCustomDomain(
       }`,
       { input: { ...ids, domain: host } },
     );
-    return { ok: true, domain: mapDomain(created.customDomainCreate) };
+    return { ok: true, domain: mapDomain(created.customDomainCreate), created: true };
   } catch (e) {
     const again = await railwayFindCustomDomain(host).catch(() => null);
-    if (again) return { ok: true, domain: again };
+    if (again) return { ok: true, domain: again, created: false };
+    const error = e instanceof Error ? e.message : String(e);
+    return { ok: false, error, limitReached: isRailwayDomainLimitError(error) };
+  }
+}
+
+/** Pede ao Railway nova emissão do certificado (mesmo CNAME/TXT; não muda o DNS do cliente). */
+export async function railwayIssueCertificate(
+  domainId: string,
+): Promise<{ ok: true } | { ok: false; error: string }> {
+  if (!isRailwayDomainApiConfigured()) return { ok: false, error: "Railway não configurado" };
+  try {
+    await railwayGraphql<{ customDomainIssueCertificate: boolean }>(
+      `mutation ($id: String!) { customDomainIssueCertificate(id: $id) }`,
+      { id: domainId },
+    );
+    return { ok: true };
+  } catch (e) {
     return { ok: false, error: e instanceof Error ? e.message : String(e) };
   }
+}
+
+export type RailwayGoLiveCertificate = "valid" | "issuing" | "failed" | "pending";
+
+export type RailwayGoLiveSummary = {
+  dns_ok: boolean;
+  certificate: RailwayGoLiveCertificate;
+  /** Falha de certificado que o Railway diz poder repetir (com DNS já confirmado). */
+  certificate_retryable: boolean;
+  records: Array<{
+    type: "CNAME" | "TXT" | "A";
+    host: string;
+    required: string;
+    current: string;
+    ok: boolean;
+  }>;
+  /** Próximo passo em linguagem simples (nulo quando já está tudo pronto). */
+  message: string | null;
+};
+
+function recordKind(recordType: string, requiredValue: string): "CNAME" | "TXT" | "A" {
+  const t = recordType.toUpperCase();
+  if (t.includes("TXT") || /^railway-verify=/i.test(requiredValue)) return "TXT";
+  if (/(^|_)A$/.test(t)) return "A";
+  return "CNAME";
+}
+
+function certificateState(raw: string | null): RailwayGoLiveCertificate {
+  const s = String(raw ?? "").toUpperCase();
+  if (s.includes("VALID") && !s.includes("VALIDATING")) return "valid";
+  if (s.includes("FAILED")) return "failed";
+  if (s.includes("ISSUING") || s.includes("VALIDATING")) return "issuing";
+  return "pending";
+}
+
+/** Estado DNS + certificado do Railway traduzido para o subscritor. */
+export function summarizeRailwayGoLive(domain: RailwayCustomDomainStatus): RailwayGoLiveSummary {
+  const records = domain.dnsRecords.map((r) => {
+    const type = recordKind(r.recordType, r.requiredValue);
+    const host = r.hostlabel.trim() || "@";
+    return {
+      type,
+      host,
+      required: type === "TXT" ? r.requiredValue.trim() : cleanDnsHost(r.requiredValue),
+      current: r.currentValue.trim(),
+      ok: /PROPAGATED/i.test(r.status),
+    };
+  });
+  const dnsOk = records.length > 0 && records.every((r) => r.ok);
+  const certificate = certificateState(domain.certificateStatus);
+  const pending = records.filter((r) => !r.ok);
+
+  let message: string | null = null;
+  if (pending.length > 0) {
+    const parts = pending.map((r) => {
+      const seen = r.current ? ` (o Railway vê hoje «${r.current.slice(0, 80)}»)` : " (o Railway ainda não vê nenhum valor)";
+      return `${r.type} «${r.host}» → ${r.required}${seen}`;
+    });
+    message =
+      `O alojamento ainda não confirmou: ${parts.join("; ")}. ` +
+      "Confirme o registo no painel DNS; depois da mudança a confirmação pode levar de alguns minutos até 1 hora.";
+  } else if (certificate === "failed") {
+    const why = (domain.certificateErrorMessage || "").trim();
+    message = `A emissão do certificado SSL falhou${why ? ` (${why.slice(0, 160)})` : ""}. O sistema volta a pedir automaticamente.`;
+  } else if (certificate !== "valid") {
+    message = "DNS confirmado. O certificado SSL está a ser emitido (normalmente poucos minutos).";
+  }
+
+  return {
+    dns_ok: dnsOk,
+    certificate,
+    certificate_retryable: certificate === "failed" && dnsOk && domain.certificateRetryable !== false,
+    records,
+    message,
+  };
 }
 
 export async function railwayRemoveCustomDomain(

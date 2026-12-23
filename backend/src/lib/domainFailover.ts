@@ -221,6 +221,7 @@ const FAILOVER_DOMAIN_SELECT = {
   httpsReachableCached: true,
   lastHealthError: true,
   lastHealthCheckAt: true,
+  liveAt: true,
 } as const;
 
 export type ConfirmFailoverTarget = (domain: FailoverDomain) => Promise<boolean>;

@@ -27,6 +27,8 @@ import {
   railwayRoutingCnameTarget,
   railwayRoutingCnameTargets,
   railwayVerificationTxt,
+  summarizeRailwayGoLive,
+  type RailwayGoLiveSummary,
 } from "../lib/railwayCustomDomains";
 import {
   vercelCnameHint,
@@ -52,6 +54,7 @@ import {
   planPrimaryDomainSwap,
   planRollbackTarget,
   promotePrimaryDomainForUser,
+  railwayGoLiveForFailingDomain,
   recordDomainRoutingEvent,
   runDomainHealthProbeAndUpdate,
   type RoutingDomainCandidate,
@@ -63,13 +66,34 @@ import { appendWorkspaceAuditLog } from "../lib/workspaceAudit";
 
 const ROUTING_BUSY_ERROR = "Operação de domínio em curso, tente de novo.";
 
-function railwayDnsHints(
-  domain: Awaited<ReturnType<typeof railwayFindCustomDomain>>,
-): { txt: { name: string; value: string } | null; cnameTarget: string | null } | null {
+/** Falha do Railway ao ligar o hostname → resposta ao subscritor sem texto cru da API. */
+function railwayAttachFailure(
+  hostname: string,
+  action: "add" | "verify",
+  failure: { error: string; limitReached: boolean },
+): { status: number; error: string } {
+  logHostingFailure(action, hostname, failure.error);
+  if (failure.limitReached) {
+    console.error(`[customDomain] LIMITE de Custom Domains do Railway atingido (${action}) ${hostname}`);
+    return {
+      status: 503,
+      error:
+        "Neste momento não é possível ativar mais domínios: a capacidade de domínios do alojamento está cheia. Contacte o suporte para libertar espaço.",
+    };
+  }
+  return { status: 502, error: friendlyHostingError(failure.error, action) };
+}
+
+function railwayDnsHints(domain: Awaited<ReturnType<typeof railwayFindCustomDomain>>): {
+  txt: { name: string; value: string } | null;
+  cnameTarget: string | null;
+  goLive: RailwayGoLiveSummary;
+} | null {
   if (!domain) return null;
   return {
     txt: railwayVerificationTxt(domain),
     cnameTarget: railwayRoutingCnameTarget(domain),
+    goLive: summarizeRailwayGoLive(domain),
   };
 }
 
@@ -131,6 +155,7 @@ function mapRow(
     isActive?: boolean;
     disabledReason?: string | null;
     routingPriority?: number;
+    liveAt?: Date | null;
     createdAt: Date;
     updatedAt: Date;
   },
@@ -138,6 +163,7 @@ function mapRow(
   railwayDns?: {
     txt?: { name: string; value: string } | null;
     cnameTarget?: string | null;
+    goLive?: RailwayGoLiveSummary | null;
   } | null,
 ) {
   const ssl = resolveCustomDomainSslState({
@@ -176,10 +202,18 @@ function mapRow(
     is_active: d.isActive ?? true,
     disabled_reason: d.disabledReason ?? null,
     routing_priority: d.routingPriority ?? 100,
+    live_at: d.liveAt?.toISOString() ?? null,
+    /** Verificado mas ainda nunca online: falhas de sondagem são ativação, não queda. */
+    activating: d.status === "verified" && !d.liveAt && !ssl.https_ready,
     created_at: d.createdAt.toISOString(),
     updated_at: d.updatedAt.toISOString(),
   };
   const isolated = d.hostingMode === "isolated_cf";
+  const goLive = isolated ? railwayDns?.goLive ?? null : null;
+  if (goLive) {
+    base.railway_go_live = goLive;
+    if (!ssl.https_ready && goLive.message) base.ssl_detail = goLive.message;
+  }
   /** Pendente, ou verificado ainda sem HTTPS: o afiliado precisa do CNAME único + os dois TXT. */
   const showIsolatedSetupDns =
     isolated && (d.status === "pending" || (d.status === "verified" && !ssl.https_ready));
@@ -226,13 +260,20 @@ async function persistSslProbeCache(
   live: CustomDomainSslLive | null,
 ): Promise<void> {
   if (!live || typeof live.httpsReachable !== "boolean") return;
+  const now = new Date();
   await systemPrisma.customDomain.update({
     where: { id: domainId },
     data: {
       httpsReachableCached: live.httpsReachable,
-      httpsReadyCheckedAt: new Date(),
+      httpsReadyCheckedAt: now,
     },
   });
+  if (live.httpsReachable) {
+    await systemPrisma.customDomain.updateMany({
+      where: { id: domainId, liveAt: null },
+      data: { liveAt: now },
+    });
+  }
 }
 
 /**
@@ -331,6 +372,9 @@ export const customDomainController = {
     if (!row) return res.status(404).json({ error: "Domínio não encontrado" });
     const live = await liveSslForDomain(row);
     await persistSslProbeCache(row.id, live);
+    if (live && live.httpsReachable === false && row.hostingMode === "isolated_cf") {
+      await railwayGoLiveForFailingDomain(row.hostname);
+    }
     const persisted =
       (await prisma.customDomain.findFirst({ where: { id: row.id, userId } })) ?? row;
     return res.json(mapRow(persisted, live, await railwayDnsHintsForRow(persisted)));
@@ -420,38 +464,52 @@ export const customDomainController = {
       where: { userId, isDefault: true, ...hostingCapablePurposeFilter },
       select: { id: true },
     });
-    const row = await prisma.customDomain.create({
-      data: {
-        userId,
-        hostname,
-        verificationToken: token,
-        // Nunca "verified" no create: falta sempre a prova de posse (TXT).
-        status: "pending",
-        verifiedAt: null,
-        isDefault: purpose !== "tracking" && !hostingDefaultExists,
-        purpose,
-        hostingMode,
-        isDefaultTracking:
-          (purpose === "tracking" || purpose === "both") && trackingCount === 0,
-        vercelDomainRegistered: false,
-        vercelVerificationJson: Prisma.JsonNull,
-      },
-    });
+
+    // Alojamento primeiro: se o Railway recusar (limite do plano, hostname noutro projeto), não fica linha pendente órfã.
+    let railwayDns: ReturnType<typeof railwayDnsHints> = null;
+    let railwayCreatedHere = false;
+    if (isRailwayDomainApiConfigured()) {
+      const attached = await railwayEnsureCustomDomain(hostname);
+      if (!attached.ok) {
+        const failure = railwayAttachFailure(hostname, "add", attached);
+        if (process.env.NODE_ENV === "production") {
+          return res.status(failure.status).json({ error: failure.error });
+        }
+      } else {
+        railwayDns = railwayDnsHints(attached.domain);
+        railwayCreatedHere = attached.created;
+      }
+    }
+
+    let row;
+    try {
+      row = await prisma.customDomain.create({
+        data: {
+          userId,
+          hostname,
+          verificationToken: token,
+          // Nunca "verified" no create: falta sempre a prova de posse (TXT).
+          status: "pending",
+          verifiedAt: null,
+          isDefault: purpose !== "tracking" && !hostingDefaultExists,
+          purpose,
+          hostingMode,
+          isDefaultTracking:
+            (purpose === "tracking" || purpose === "both") && trackingCount === 0,
+          vercelDomainRegistered: false,
+          vercelVerificationJson: Prisma.JsonNull,
+        },
+      });
+    } catch (e) {
+      if (railwayCreatedHere) await railwayRemoveCustomDomain(hostname).catch(() => null);
+      throw e;
+    }
 
     if (isFirst) {
       await ensureDefaultDomainForUser(userId);
     }
 
     await refreshCustomDomainCache();
-
-    let railwayDns: ReturnType<typeof railwayDnsHints> = null;
-    if (isRailwayDomainApiConfigured()) {
-      const attached = await railwayEnsureCustomDomain(hostname);
-      if (!attached.ok && process.env.NODE_ENV === "production") {
-        return res.status(502).json({ error: attached.error, ...mapRow(row) });
-      }
-      if (attached.ok) railwayDns = railwayDnsHints(attached.domain);
-    }
 
     return res.status(201).json(mapRow(row, null, railwayDns));
   },
@@ -490,7 +548,8 @@ export const customDomainController = {
     if (isRailwayDomainApiConfigured()) {
       const attached = await railwayEnsureCustomDomain(row.hostname);
       if (!attached.ok) {
-        return res.status(502).json({ error: attached.error });
+        const failure = railwayAttachFailure(row.hostname, "verify", attached);
+        return res.status(failure.status).json({ error: failure.error });
       }
       railwayDomain = attached.domain;
     }
@@ -546,8 +605,10 @@ export const customDomainController = {
             dns: dnsPayload,
           });
         }
+        const pendingDetail = liveRailway ? summarizeRailwayGoLive(liveRailway).message : null;
         return res.status(400).json({
           error:
+            pendingDetail ??
             "O Railway ainda não validou o domínio. Confirme o CNAME/ALIAS único e o TXT Railway, aguarde a propagação e tente de novo.",
           dns: dnsPayload,
         });
@@ -715,7 +776,8 @@ export const customDomainController = {
     if (isRailwayDomainApiConfigured()) {
       const attached = await railwayEnsureCustomDomain(domain.hostname);
       if (!attached.ok) {
-        return res.status(502).json({ error: attached.error });
+        const failure = railwayAttachFailure(domain.hostname, "add", attached);
+        return res.status(failure.status).json({ error: failure.error });
       }
       railwayDns = railwayDnsHints(attached.domain);
     } else if (process.env.NODE_ENV === "production") {

@@ -73,6 +73,7 @@ export const continuityController = {
           lastHttpStatus: true,
           rootPresellId: true,
           disabledReason: true,
+          liveAt: true,
         },
       });
     } catch (e) {

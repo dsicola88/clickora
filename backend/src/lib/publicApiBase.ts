@@ -27,6 +27,7 @@ export function publicApiBaseFromRequest(req: Request): string {
 /**
  * Hostname preferido para /api/track da conta (sem fallback de request).
  * Ordem: is_default_tracking (saudável e ativo) → purpose=tracking → qualquer both/tracking verificado.
+ * Só domínios que já responderam em HTTPS (`live_at`): um domínio ainda a ativar SSL partiria o pixel e o hop.
  */
 export async function preferredTrackApiBaseForUser(userId: string): Promise<string | null> {
   try {
@@ -39,6 +40,7 @@ export async function preferredTrackApiBaseForUser(userId: string): Promise<stri
             status: "verified",
             isActive: true,
             healthStatus: { not: "down" },
+            liveAt: { not: null },
             isDefaultTracking: true,
             OR: [{ purpose: "tracking" }, { purpose: "both" }],
           },
@@ -50,6 +52,7 @@ export async function preferredTrackApiBaseForUser(userId: string): Promise<stri
             status: "verified",
             isActive: true,
             healthStatus: { not: "down" },
+            liveAt: { not: null },
             purpose: "tracking",
           },
           orderBy: [{ routingPriority: "asc" }, { createdAt: "asc" }],
@@ -61,6 +64,7 @@ export async function preferredTrackApiBaseForUser(userId: string): Promise<stri
             status: "verified",
             isActive: true,
             healthStatus: { not: "down" },
+            liveAt: { not: null },
             purpose: "both",
           },
           orderBy: [{ isDefault: "desc" }, { routingPriority: "asc" }, { createdAt: "asc" }],
