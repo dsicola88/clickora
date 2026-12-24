@@ -261,7 +261,10 @@ function mapRow(
       ? {
           host: hint.host,
           target: unique,
-          note: `Hosting isolado: CNAME/ALIAS «${hint.host}» → ${unique}. Não use o A da Vercel 216.198.79.1.`,
+          note:
+          hint.host === "www" && !d.hostname.trim().toLowerCase().startsWith("www.")
+            ? `URL com SSL: https://www.${d.hostname}. CNAME www → ${unique}. Redireccione o domínio raiz para https://www.${d.hostname}.`
+            : `Hosting isolado: CNAME/ALIAS «${hint.host}» → ${unique}. Não use o A da Vercel 216.198.79.1.`,
         }
       : hint;
   } else if (d.status === "verified" && d.vercelDomainRegistered && d.hostingMode !== "isolated_cf") {

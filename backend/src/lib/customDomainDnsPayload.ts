@@ -40,6 +40,8 @@ export function buildPendingDnsPayload(
         }
       : fallback;
     const edgeTxt = opts.edgeTxt?.name && opts.edgeTxt?.value ? opts.edgeTxt : null;
+    const stored = hostname.trim().toLowerCase();
+    const adsHost = cname.host === "www" && !stored.startsWith("www.") ? `www.${stored}` : stored;
     return {
       mode: "isolated_cf" as const,
       cname,
@@ -55,7 +57,9 @@ export function buildPendingDnsPayload(
           }
         : {}),
       note: edgeTxt
-        ? `Hosting isolado: CNAME/ALIAS para ${edge}, TXT _dclickora-verify e TXT ${edgeTxt.name}. Não use o A da Vercel.`
+        ? adsHost.startsWith("www.") && cname.host === "www" && !stored.startsWith("www.")
+          ? `URL com SSL: https://${adsHost}. CNAME www → ${edge}. TXT _dclickora-verify e TXT ${edgeTxt.name}. Redireccione o domínio raiz para https://${adsHost}.`
+          : `Hosting isolado: CNAME/ALIAS para ${edge}, TXT _dclickora-verify e TXT ${edgeTxt.name}. Não use o A da Vercel.`
         : `Hosting isolado: aponte o DNS para ${edge} e o TXT de posse. O certificado SSL é emitido automaticamente — sem Vercel partilhado.`,
     };
   }

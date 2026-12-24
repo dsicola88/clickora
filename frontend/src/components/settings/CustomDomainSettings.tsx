@@ -27,6 +27,7 @@ import {
   inferDnsRecordKind,
   normalizeDomainStatus,
   mergeCustomDomainDto,
+  adsHostname,
   resolveHostingDnsHint,
   resolvePendingDnsForDisplay,
 } from "@/lib/customDomainDnsDisplay";
@@ -496,6 +497,7 @@ export function CustomDomainSettings() {
             const dns = resolvePendingDnsForDisplay(d);
             const isPending = normalizeDomainStatus(d.status) === "pending";
             const hostingHint = resolveHostingDnsHint(d);
+            const publicHost = adsHostname({ ...d, pending_dns: dns, hosting_dns_hint: hostingHint });
             const showSetupDns = Boolean(dns) && !d.hosting_legacy_vercel && (isPending || d.https_ready !== true);
             return (
               <div
@@ -504,7 +506,7 @@ export function CustomDomainSettings() {
               >
                 <div className="flex flex-wrap items-center justify-between gap-2">
                   <div className="flex flex-wrap items-center gap-2 min-w-0">
-                    <code className="text-sm font-mono break-all">https://{d.hostname}</code>
+                    <code className="text-sm font-mono break-all">https://{publicHost}</code>
                     <span
                       className={`text-xs px-2 py-0.5 rounded-full ${
                         normalizeDomainStatus(d.status) === "verified"
@@ -826,7 +828,7 @@ export function CustomDomainSettings() {
                   d.purpose !== "tracking" && (
                   <div className="space-y-2 pt-3 border-t border-border/40">
                     <Label className="text-xs font-medium text-card-foreground">
-                      {fill(t("pages.settings.rootPresell"), { url: `https://${d.hostname}/` })}
+                      {fill(t("pages.settings.rootPresell"), { url: `https://${publicHost}/` })}
                     </Label>
                     <Select
                       value={d.root_presell_id ?? "__auto__"}

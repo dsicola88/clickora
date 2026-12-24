@@ -44,6 +44,15 @@ export function isolatedLanderConfigured(): boolean {
 export function isolatedHostingDnsHint(hostname: string): { host: string; target: string; note: string } {
   const target = isolatedLanderCnameTarget();
   const host = dnsRecordNameForHostname(hostname);
+  if (host === "@" && isCloudflareSaasConfigured()) {
+    return {
+      host: "www",
+      target,
+      note:
+        `O SSL emite em www: CNAME «www» → ${target}. A URL do anúncio é https://www.${hostname}. ` +
+        `Redireccione o domínio raiz para esse endereço. Não use ALIAS no @ — a Cloudflare não emite certificado no domínio raiz.`,
+    };
+  }
   if (host === "@") {
     return {
       host: "@",

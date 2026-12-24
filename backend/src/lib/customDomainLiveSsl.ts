@@ -6,7 +6,7 @@ import {
 } from "./vercelProjectDomains";
 import type { CustomDomainSslLive } from "./customDomainSslState";
 import { checkIsolatedDnsPointer, probeIsolatedHostnameHttps } from "./isolatedDomainDnsCheck";
-import { edgeAllRoutingTargets } from "./isolatedEdgeDomains";
+import { edgeAllRoutingTargets, isolatedServiceHostname } from "./isolatedEdgeDomains";
 
 export type CustomDomainLiveSslInput = {
   status: string;
@@ -26,13 +26,14 @@ export async function probeCustomDomainLiveSsl(
   if (row.status !== "verified") return null;
 
   const isolated = row.hostingMode === "isolated_cf" || !row.vercelDomainRegistered;
+  const serviceHost = isolated ? isolatedServiceHostname(row.hostname) : row.hostname;
   let httpsReachable = isolated
-    ? await probeIsolatedHostnameHttps(row.hostname)
+    ? await probeIsolatedHostnameHttps(serviceHost)
     : await probeHostnameHttps(row.hostname);
 
   if (isolated) {
     const extraTargets = await edgeAllRoutingTargets(row.hostname).catch(() => [] as string[]);
-    const pointer = await checkIsolatedDnsPointer(row.hostname, undefined, undefined, extraTargets);
+    const pointer = await checkIsolatedDnsPointer(serviceHost, undefined, undefined, extraTargets);
     if (!pointer.ok) httpsReachable = false;
     return { httpsReachable, vercelVerified: null, vercelMisconfigured: pointer.ok ? null : true };
   }

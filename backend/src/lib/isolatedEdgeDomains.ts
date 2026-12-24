@@ -46,6 +46,26 @@ function fromRailway(d: RailwayCustomDomainStatus): EdgeDomain {
   return { provider: "railway", id: d.id, hostname: d.domain, verified: d.verified, railway: d };
 }
 
+/**
+ * Hostname onde o Cloudflare for SaaS emite o certificado.
+ * No domínio raiz o ALIAS achata para endereços A da Cloudflare e a zona gratuita não tem
+ * «apex proxying»: a validação fica presa para sempre («does not CNAME»). O certificado sai
+ * num CNAME real em `www`. Subdomínios (`go.marca.com`) já são CNAME e ficam como estão.
+ */
+export function cloudflareCertificateHostname(hostname: string): string {
+  const host = hostname.trim().toLowerCase().replace(/\.$/, "");
+  if (!host || host.startsWith("www.")) return host;
+  if (dnsRecordNameForHostname(host) !== "@") return host;
+  return `www.${host}`;
+}
+
+/** Hostname que o probe HTTPS/DNS deve usar. Sem Cloudflare, é o hostname guardado na conta. */
+export function isolatedServiceHostname(hostname: string): string {
+  const host = hostname.trim().toLowerCase().replace(/\.$/, "");
+  if (!isCloudflareSaasConfigured()) return host;
+  return cloudflareCertificateHostname(host);
+}
+
 export function isEdgeDomainApiConfigured(): boolean {
   return isCloudflareSaasConfigured() || isRailwayDomainApiConfigured();
 }
@@ -59,8 +79,14 @@ export function edgeProviderForNewDomains(): EdgeProvider | null {
 /** Cloudflare primeiro: um hostname já criado lá (domínio novo ou em migração) manda sobre o Railway. */
 export async function edgeFindDomain(hostname: string): Promise<EdgeDomain | null> {
   if (isCloudflareSaasConfigured()) {
-    const cf = await cloudflareFindCustomHostname(hostname).catch(() => null);
+    const certHost = cloudflareCertificateHostname(hostname);
+    const cf = await cloudflareFindCustomHostname(certHost).catch(() => null);
     if (cf) return fromCloudflare(cf);
+    // Apex antigo, criado antes do certificado passar para www: só conta se o SSL já estiver activo.
+    if (certHost !== hostname.trim().toLowerCase().replace(/\.$/, "")) {
+      const apex = await cloudflareFindCustomHostname(hostname).catch(() => null);
+      if (apex && apex.status === "active" && apex.sslStatus === "active") return fromCloudflare(apex);
+    }
   }
   if (isRailwayDomainApiConfigured()) {
     const rw = await railwayFindCustomDomain(hostname).catch(() => null);
@@ -79,7 +105,13 @@ export async function edgeEnsureDomain(
   if (existing) return { ok: true, domain: existing, created: false };
   const provider = edgeProviderForNewDomains();
   if (provider === "cloudflare") {
-    const out = await cloudflareEnsureCustomHostname(hostname);
+    const certHost = cloudflareCertificateHostname(hostname);
+    const stored = hostname.trim().toLowerCase().replace(/\.$/, "");
+    if (certHost !== stored) {
+      // O hostname do apex nunca activa nesta conta: tirá-lo evita a validação presa.
+      await cloudflareRemoveCustomHostname(stored).catch(() => undefined);
+    }
+    const out = await cloudflareEnsureCustomHostname(certHost);
     return out.ok ? { ok: true, domain: fromCloudflare(out.domain), created: out.created } : out;
   }
   if (provider === "railway") {
@@ -95,8 +127,12 @@ export async function edgeEnsureDomain(
 
 /** Remove de todos os alojamentos (um domínio em migração pode existir nos dois). */
 export async function edgeRemoveDomain(hostname: string): Promise<{ ok: true } | { ok: false; error: string }> {
+  const certHost = cloudflareCertificateHostname(hostname);
   const results = await Promise.all([
     cloudflareRemoveCustomHostname(hostname),
+    ...(certHost === hostname.trim().toLowerCase().replace(/\.$/, "")
+      ? []
+      : [cloudflareRemoveCustomHostname(certHost)]),
     railwayRemoveCustomDomain(hostname),
   ]);
   const failed = results.find((r): r is { ok: false; error: string } => !r.ok);
@@ -199,7 +235,20 @@ export function summarizeCloudflareGoLive(
     });
     message =
       `Falta confirmar no DNS: ${parts.join("; ")}. ` +
-      "No domínio raiz use ALIAS/CNAME flattening. Depois da mudança a confirmação pode levar de alguns minutos até 1 hora.";
+      (label === "@"
+        ? "No domínio raiz use ALIAS/CNAME flattening. "
+        : label === "www"
+          ? `O CNAME tem de ser real em www (não ALIAS no @). A URL do anúncio é https://${domain.hostname}. `
+          : "") +
+      "Depois da mudança a confirmação pode levar de alguns minutos até 1 hora.";
+  } else if (!hostnameActive) {
+    const why = (domain.verificationErrors[0] || "").trim();
+    message =
+      label === "@"
+        ? `O Cloudflare não emite SSL no domínio raiz: o ALIAS não é um CNAME para ${target}. ` +
+          `Crie o CNAME «www» → ${target} e use https://www.${domain.hostname} nos anúncios.`
+        : `O CNAME ainda não foi aceite pela Cloudflare${why ? ` (${why.slice(0, 160)})` : ""}. ` +
+          `Confirme «${label}» → ${target} e o TXT de posse.`;
   } else if (certificate === "failed") {
     const why = (domain.sslValidationErrors[0] || domain.verificationErrors[0] || "").trim();
     message = `A emissão do certificado SSL falhou${why ? ` (${why.slice(0, 160)})` : ""}. O sistema volta a pedir automaticamente.`;

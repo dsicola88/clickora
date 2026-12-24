@@ -1,7 +1,7 @@
 import { systemPrisma } from "./prisma";
 import { isVercelConfigured, probeHostnameHttps, vercelGetProjectDomain } from "./vercelProjectDomains";
 import { probeIsolatedHostnameHttps, checkIsolatedDnsPointer } from "./isolatedDomainDnsCheck";
-import { edgeAllRoutingTargets } from "./isolatedEdgeDomains";
+import { edgeAllRoutingTargets, isolatedServiceHostname } from "./isolatedEdgeDomains";
 import { resolveCustomDomainSslState } from "./customDomainSslState";
 
 export type DomainGoLiveSummary = {
@@ -74,10 +74,11 @@ export async function summarizeUserDomainGoLive(userId: string): Promise<DomainG
       }
     }),
     ...toProbeIsolated.map(async (r) => {
+      const serviceHost = isolatedServiceHostname(r.hostname);
       const extraTargets = await edgeAllRoutingTargets(r.hostname).catch(() => [] as string[]);
       const [httpsProbe, pointer] = await Promise.all([
-        probeIsolatedHostnameHttps(r.hostname),
-        checkIsolatedDnsPointer(r.hostname, undefined, undefined, extraTargets),
+        probeIsolatedHostnameHttps(serviceHost),
+        checkIsolatedDnsPointer(serviceHost, undefined, undefined, extraTargets),
       ]);
       const httpsReachable = httpsProbe && pointer.ok;
       liveByHost.set(r.hostname, {

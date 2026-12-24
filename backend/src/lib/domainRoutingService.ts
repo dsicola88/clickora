@@ -19,6 +19,7 @@ import {
   edgeFindDomain,
   edgeGoLive,
   edgeRetryCertificate,
+  isolatedServiceHostname,
   type EdgeGoLiveSummary,
 } from "./isolatedEdgeDomains";
 import { refreshCustomDomainCache } from "./customDomainCache";
@@ -691,8 +692,9 @@ const DNS_TIMEOUT_MS = 2_500;
 async function probeIsolatedDomainDns(
   hostname: string,
 ): Promise<{ ok: boolean; error: string | null }> {
+  const host = isolatedServiceHostname(hostname);
   const extra = await edgeAllRoutingTargets(hostname).catch(() => [] as string[]);
-  const pointer = await checkIsolatedDnsPointer(hostname, undefined, undefined, extra);
+  const pointer = await checkIsolatedDnsPointer(host, undefined, undefined, extra);
   if (pointer.ok) return { ok: true, error: null };
   return { ok: false, error: isolatedDnsPointerError(pointer.reason) };
 }
@@ -701,11 +703,12 @@ async function probeIsolatedDomainHttp(
   hostname: string,
   timeoutMs: number,
 ): Promise<{ healthy: boolean; status: number | null; reason?: string }> {
-  const ready = await probeIsolatedHostnameHttps(hostname);
+  const host = isolatedServiceHostname(hostname);
+  const ready = await probeIsolatedHostnameHttps(host);
   if (!ready) {
     return { healthy: false, status: null, reason: "isolated_edge" };
   }
-  return probeDomainHttpWithRetry(`https://${hostname}/`, timeoutMs);
+  return probeDomainHttpWithRetry(`https://${host}/`, timeoutMs);
 }
 
 /** Resolve A/AAAA/CNAME com timeout; qualquer registo válido conta como DNS OK. */

@@ -55,7 +55,9 @@ describe("isolatedLanderEdge", () => {
     process.env.CLOUDFLARE_SAAS_CNAME_TARGET = "edge.dclickora.com";
     try {
       const h = isolatedHostingDnsHint("truefindlab.blog");
+      assert.equal(h.host, "www");
       assert.equal(h.target, "edge.dclickora.com");
+      assert.match(h.note, /https:\/\/www\.truefindlab\.blog/);
       assert.doesNotMatch(h.note, /railway/i);
     } finally {
       for (const k of keys) {

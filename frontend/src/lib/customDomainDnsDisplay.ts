@@ -181,6 +181,18 @@ export function resolvePendingDnsForDisplay(d: CustomDomainDto): CustomDomainPen
   return buildLegacyDclickoraDns(d.hostname, token);
 }
 
+/**
+ * Hostname com certificado. No Cloudflare gratuito o apex não recebe SSL: o CNAME real é `www`.
+ */
+export function adsHostname(d: Pick<CustomDomainDto, "hostname" | "hosting_dns_hint" | "pending_dns">): string {
+  const pendingHost =
+    d.pending_dns && "cname" in d.pending_dns ? d.pending_dns.cname?.host : undefined;
+  const label = pendingHost || d.hosting_dns_hint?.host;
+  const host = d.hostname.trim().toLowerCase();
+  if (label === "www" && host && !host.startsWith("www.")) return `www.${host}`;
+  return d.hostname;
+}
+
 /** Referência CNAME/A para domínio verificado isolado. Legado Vercel → null (migrar). */
 export function resolveHostingDnsHint(d: CustomDomainDto): { host: string; target: string; note: string } | null {
   if (normalizeDomainStatus(d.status) !== "verified") return null;
