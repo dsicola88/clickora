@@ -1,6 +1,6 @@
 import crypto from "node:crypto";
 import { getMicrosoftAdsApiClientConfigFromEnv } from "../modules/microsoftAds/microsoftAds.service";
-import { getPrimaryFrontendOrigin } from "./googleAdsOAuthFlow";
+import { getPrimaryFrontendOrigin, publicApiBaseForAdsOAuth } from "./googleAdsOAuthFlow";
 
 type StatePayload = { u: string; exp: number };
 
@@ -34,10 +34,10 @@ export function verifyMicrosoftAdsOAuthState(state: string): { userId: string } 
 export function getMicrosoftAdsOAuthRedirectUri(): string {
   const o = process.env.MICROSOFT_ADS_OAUTH_REDIRECT_URI?.trim();
   if (o) return o.replace(/\/$/, "");
-  const base = process.env.API_PUBLIC_URL?.replace(/\/$/, "");
+  const base = publicApiBaseForAdsOAuth();
   if (!base) {
     throw new Error(
-      "Defina API_PUBLIC_URL ou MICROSOFT_ADS_OAUTH_REDIRECT_URI para o callback OAuth Microsoft Ads.",
+      "A ligação ao Microsoft Ads não está disponível neste momento. Tente novamente dentro de instantes.",
     );
   }
   return `${base}/integrations/microsoft-ads/oauth/callback`;

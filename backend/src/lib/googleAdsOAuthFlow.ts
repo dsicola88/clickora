@@ -32,16 +32,38 @@ export function verifyGoogleAdsOAuthState(state: string): { userId: string } | n
   }
 }
 
+/** Callback público do site. O browser e o proxy `/api` da Vercel chegam a esta rota. */
+export const PRODUCTION_GOOGLE_ADS_OAUTH_REDIRECT_URI =
+  "https://www.dclickora.com/api/integrations/google-ads/oauth/callback";
+
 /**
- * URI exacta registada na Google Cloud (tipo Web). Por defeito: API_PUBLIC_URL + /integrations/google-ads/oauth/callback
+ * Base pública da API com sufixo `/api`.
+ * Aceita `API_PUBLIC_URL`, `PUBLIC_API_URL` e `BACKEND_PUBLIC_URL`, com ou sem `/api`.
+ */
+export function publicApiBaseForAdsOAuth(): string {
+  const raw = (
+    process.env.API_PUBLIC_URL?.trim() ||
+    process.env.PUBLIC_API_URL?.trim() ||
+    process.env.BACKEND_PUBLIC_URL?.trim() ||
+    ""
+  ).replace(/\/$/, "");
+  if (raw) return /\/api$/i.test(raw) ? raw : `${raw}/api`;
+  if (process.env.NODE_ENV === "production") return "https://www.dclickora.com/api";
+  return "";
+}
+
+/**
+ * URI exacta registada na Google Cloud (tipo Web).
+ * Por defeito: base pública da API + /integrations/google-ads/oauth/callback.
+ * Em produção, sem variável, usa o callback do site — o mesmo valor de `backend/.env.example`.
  */
 export function getGoogleAdsOAuthRedirectUri(): string {
   const o = process.env.GOOGLE_ADS_OAUTH_REDIRECT_URI?.trim();
   if (o) return o.replace(/\/$/, "");
-  const base = process.env.API_PUBLIC_URL?.replace(/\/$/, "");
+  const base = publicApiBaseForAdsOAuth();
   if (!base) {
     throw new Error(
-      "Defina API_PUBLIC_URL ou GOOGLE_ADS_OAUTH_REDIRECT_URI para o callback OAuth Google Ads.",
+      "A ligação ao Google Ads não está disponível neste momento. Tente novamente dentro de instantes.",
     );
   }
   return `${base}/integrations/google-ads/oauth/callback`;

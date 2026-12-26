@@ -1544,7 +1544,7 @@ export const integrationsController = {
         error:
           e instanceof Error
             ? e.message
-            : "Falha ao construir o URL de autorização. Confirme API_PUBLIC_URL ou GOOGLE_ADS_OAUTH_REDIRECT_URI.",
+            : "A ligação ao Google Ads não está disponível neste momento. Tente novamente dentro de instantes.",
       });
     }
   },
@@ -1765,7 +1765,7 @@ export const integrationsController = {
         error:
           e instanceof Error
             ? e.message
-            : "Falha ao construir o URL de autorização. Confirme API_PUBLIC_URL ou MICROSOFT_ADS_OAUTH_REDIRECT_URI.",
+            : "A ligação ao Microsoft Ads não está disponível neste momento. Tente novamente dentro de instantes.",
       });
     }
   },
