@@ -5,6 +5,7 @@ import {
   isolatedPathKeyFromPathname,
   rehomeSnapshotTrackUrls,
 } from "./isolatedLanderService";
+import { pickPresellHeroImage } from "./presellHeroImage";
 
 const ID = "5f481f91-493a-46c8-9eaa-f1c29bfda675";
 
@@ -43,5 +44,14 @@ describe("rehomeSnapshotTrackUrls", () => {
     assert.ok(out.includes(`https://www.marca.online/api/track/pixel/${ID}.gif`));
     assert.ok(out.includes("https://outro.com/api/track/r/x"));
     assert.equal(rehomeSnapshotTrackUrls(out, "www.marca.online"), out);
+  });
+});
+
+describe("pickPresellHeroImage", () => {
+  it("ignora URLs sem domínio real", () => {
+    assert.equal(
+      pickPresellHeroImage({ productImages: ["https://assets/social-default.png", "https://cdn.test/p.webp"] }),
+      "https://cdn.test/p.webp",
+    );
   });
 });

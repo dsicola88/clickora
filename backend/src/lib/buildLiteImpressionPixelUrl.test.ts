@@ -5,6 +5,8 @@ import {
   buildOfferForwardParamKeys,
   liteOfferForwardParams,
   liteTrackClickParams,
+  hopOfferForwardParams,
+  withOfferForwardParams,
 } from "./buildLiteImpressionPixelUrl";
 
 describe("buildLiteImpressionPixelUrl", () => {
@@ -67,5 +69,21 @@ describe("liteOfferForwardParams", () => {
       { offerQueryForwardAllowlist: "tid" },
     );
     assert.equal(p.toString(), "sub1=s1&tid=T9");
+  });
+});
+
+describe("offer forwarding on isolated landers", () => {
+  const settings = { offerQueryForwardAllowlist: "kw, to, network" };
+  it("leva a allowlist da chegada para o CTA", () => {
+    const q = withOfferForwardParams("gclid=G&sub1=A", "gclid=G&sub1=A&KW=x&to=https://evil.test&network=n&other=1", settings);
+    assert.equal(q, "gclid=G&sub1=A&kw=x");
+    assert.equal(withOfferForwardParams("", "kw={keyword}", settings), "");
+  });
+  it("o hop funde sub1/sub2 e a allowlist", () => {
+    assert.deepEqual(hopOfferForwardParams({ sub1: "A", kw: "x", to: "https://e.test", other: "1" }, settings, { sub2: "B" }), {
+      sub1: "A",
+      kw: "x",
+      sub2: "B",
+    });
   });
 });

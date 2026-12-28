@@ -28,6 +28,7 @@ import {
   edgeRoutingCnameTarget,
   edgeVerificationTxt,
   isEdgeDomainApiConfigured,
+  isolatedServiceHostname,
   publicDomainHostname,
   type EdgeDomain,
   type EdgeGoLiveSummary,
@@ -267,7 +268,7 @@ function mapRow(
           note:
           hint.host === "www" && !d.hostname.trim().toLowerCase().startsWith("www.")
             ? `URL com SSL: https://www.${d.hostname}. CNAME www → ${unique}. Redireccione o domínio raiz para https://www.${d.hostname}.`
-            : `Hosting isolado: CNAME/ALIAS «${hint.host}» → ${unique}. Não use o A da Vercel 216.198.79.1.`,
+            : `Hosting isolado: ${hint.host === "@" ? "ALIAS" : "CNAME"} «${hint.host}» → ${unique}. Não use o A da Vercel 216.198.79.1.`,
         }
       : hint;
   } else if (d.status === "verified" && d.vercelDomainRegistered && d.hostingMode !== "isolated_cf") {
@@ -616,7 +617,7 @@ export const customDomainController = {
 
     const extraTargets = await edgeAllRoutingTargets(row.hostname).catch(() => [] as string[]);
     const pointer = await checkIsolatedDnsPointer(
-      row.hostname,
+      isolatedServiceHostname(row.hostname),
       undefined,
       isolatedLanderCnameTarget(),
       extraTargets,
@@ -641,7 +642,7 @@ export const customDomainController = {
         return res.status(400).json({
           error:
             pendingDetail ??
-            "O alojamento ainda não validou o domínio. Confirme o CNAME/ALIAS e os TXT indicados, aguarde a propagação e tente de novo.",
+            "O alojamento ainda não validou o domínio. Confirme o CNAME e os TXT indicados, aguarde a propagação e tente de novo.",
           dns: dnsPayload,
         });
       }

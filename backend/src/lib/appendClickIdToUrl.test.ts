@@ -1,6 +1,6 @@
 import { describe, it } from "node:test";
 import assert from "node:assert/strict";
-import { appendClickIdToAffiliateUrl } from "./appendClickIdToUrl";
+import { appendClickIdToAffiliateUrl, appendParentClickIdToLanderUrl } from "./appendClickIdToUrl";
 
 describe("appendClickIdToAffiliateUrl", () => {
   const uuid = "aaaaaaaa-bbbb-4ccc-dddd-eeeeeeeeeeee";
@@ -141,5 +141,14 @@ describe("appendClickIdToAffiliateUrl", () => {
     const u = new URL(out);
     assert.equal(u.searchParams.get("cid"), "campaign_name");
     assert.equal(u.searchParams.get("sid1"), uuid);
+  });
+});
+
+describe("appendParentClickIdToLanderUrl", () => {
+  it("só acrescenta clickora_click_id à lander", () => {
+    const uuid = "aaaaaaaa-bbbb-4ccc-dddd-eeeeeeeeeeee";
+    const u = new URL(appendParentClickIdToLanderUrl("https://www.marca.test/oferta?gclid=G1", uuid));
+    assert.equal(u.searchParams.get("clickora_click_id"), uuid);
+    assert.deepEqual([...u.searchParams.keys()], ["gclid", "clickora_click_id"]);
   });
 });

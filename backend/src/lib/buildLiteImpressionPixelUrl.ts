@@ -144,6 +144,48 @@ export function liteOfferForwardParams(req: Pick<Request, "query">, settings: un
   return out;
 }
 
+/** Parâmetros internos do hop: nunca passam da chegada para o CTA. */
+const HOP_RESERVED_KEYS = new Set(["to", "network", "parent_click_id", "clickora_click_id"]);
+
+/**
+ * Junta à query do CTA as chaves da allowlist da presell que a atribuição base não leva.
+ * `landingQuery` é a query original da chegada.
+ */
+export function withOfferForwardParams(
+  attributionQuery: string | null | undefined,
+  landingQuery: string | null | undefined,
+  settings: unknown,
+): string {
+  const out = new URLSearchParams((attributionQuery || "").replace(/^\?/, ""));
+  const landing = new URLSearchParams((landingQuery || "").replace(/^\?/, ""));
+  for (const key of buildOfferForwardParamKeys(settings)) {
+    if (out.has(key) || HOP_RESERVED_KEYS.has(key)) continue;
+    for (const [k, v] of landing) {
+      if (k.toLowerCase() !== key) continue;
+      const value = v.trim();
+      if (value && value.length <= 512 && !isUnreplacedMacro(value)) out.set(key, value);
+      break;
+    }
+  }
+  return out.toString();
+}
+
+/** sub1/sub2 + allowlist presentes no pedido do hop, para fundir no hoplink. */
+export function hopOfferForwardParams(
+  query: Record<string, unknown>,
+  settings: unknown,
+  subs: { sub1?: string | null; sub2?: string | null } = {},
+): Record<string, string> {
+  const out: Record<string, string> = {};
+  for (const [k, v] of liteOfferForwardParams({ query: query as Request["query"] }, settings)) {
+    if (HOP_RESERVED_KEYS.has(k) || v.length > 512) continue;
+    out[k] = v;
+  }
+  if (!out.sub1 && subs.sub1) out.sub1 = subs.sub1;
+  if (!out.sub2 && subs.sub2) out.sub2 = subs.sub2;
+  return out;
+}
+
 /**
  * URL do pixel 1×1 para HTML lite — mesma atribuição que a SPA (`PublicPresell` / `pixel.gif`).
  * Sem `<script>`: só `<img>` no documento estático.

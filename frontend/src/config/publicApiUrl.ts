@@ -123,7 +123,27 @@ type AccountDomainForTrack = {
   is_default?: boolean | null;
   is_default_tracking?: boolean | null;
   created_at?: string | null;
+  is_active?: boolean | null;
+  health_status?: string | null;
+  live_at?: string | null;
+  https_ready?: boolean | null;
+  routing_priority?: number | null;
 };
+
+/** Mesmo filtro de `preferredTrackApiBaseForUser`: ativo, sem queda e já online em HTTPS. */
+function isUsableTrackDomain(d: AccountDomainForTrack): boolean {
+  if (String(d.status).toLowerCase() !== "verified") return false;
+  if (d.is_active === false || d.health_status === "down") return false;
+  return d.live_at !== null || d.https_ready === true;
+}
+
+function byPriorityThenCreated(a: AccountDomainForTrack, b: AccountDomainForTrack): number {
+  const diff = (a.routing_priority ?? 100) - (b.routing_priority ?? 100);
+  if (diff !== 0) return diff;
+  const ta = a.created_at ? Date.parse(a.created_at) : 0;
+  const tb = b.created_at ? Date.parse(b.created_at) : 0;
+  return ta - tb;
+}
 
 /**
  * Preferência de domínio de tracking da conta (purpose tracking/both).
@@ -135,24 +155,19 @@ export function getTrackApiBaseForAccountDomains(
 ): string | null {
   const eligible = domains.filter(
     (d) =>
-      String(d.status).toLowerCase() === "verified" &&
+      isUsableTrackDomain(d) &&
       (d.purpose === "tracking" || d.purpose === "both" || d.purpose == null),
   );
   if (!eligible.length) return null;
-  const byCreatedAsc = (a: AccountDomainForTrack, b: AccountDomainForTrack) => {
-    const ta = a.created_at ? Date.parse(a.created_at) : 0;
-    const tb = b.created_at ? Date.parse(b.created_at) : 0;
-    return ta - tb;
-  };
-  /** Mesma ordem que `preferredTrackApiBaseForUser`: default → tracking (mais antigo) → both. */
+  /** Mesma ordem que `preferredTrackApiBaseForUser`: default → tracking (prioridade, mais antigo) → both. */
   const preferred =
     eligible.find((d) => d.is_default_tracking) ??
-    [...eligible].filter((d) => d.purpose === "tracking").sort(byCreatedAsc)[0] ??
+    [...eligible].filter((d) => d.purpose === "tracking").sort(byPriorityThenCreated)[0] ??
     [...eligible]
       .filter((d) => d.purpose === "both" || d.purpose == null)
       .sort((a, b) => {
         if (Boolean(a.is_default) !== Boolean(b.is_default)) return a.is_default ? -1 : 1;
-        return byCreatedAsc(a, b);
+        return byPriorityThenCreated(a, b);
       })[0] ??
     eligible[0];
   if (!preferred?.hostname) return null;
@@ -164,7 +179,7 @@ export function getLanderApiBaseForAccountDomains(
   domains: Array<AccountDomainForTrack>,
 ): string | null {
   const hosting = domains.filter(
-    (d) => String(d.status).toLowerCase() === "verified" && d.purpose !== "tracking",
+    (d) => isUsableTrackDomain(d) && d.purpose !== "tracking",
   );
   if (!hosting.length) return null;
   const preferred =

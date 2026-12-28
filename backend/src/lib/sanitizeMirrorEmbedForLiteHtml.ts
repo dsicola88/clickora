@@ -183,6 +183,38 @@ function absolutizeLiteVendorHrefs(root: HTMLElement, sourceUrl: string): void {
   });
 }
 
+/**
+ * Coluna vazia com largura fixa (ex.: logótipo removido na importação) empurra o texto
+ * vizinho para fora do ecrã no telemóvel.
+ */
+function collapseEmptyFlexSpacers(root: HTMLElement): void {
+  root.querySelectorAll("div[style]").forEach((node) => {
+    const el = node as HTMLElement;
+    const style = el.getAttribute("style") || "";
+    if (!/(?:^|;)\s*flex\s*:\s*0\s+0\s+\d+px/i.test(style)) return;
+    if (/background|border|url\(/i.test(style)) return;
+    if (el.getAttribute("class") || el.getAttribute("id")) return;
+    if (el.innerHTML.replace(/&nbsp;|\s/gi, "") !== "") return;
+    const parentStyle = (el.parentNode as HTMLElement | null)?.getAttribute?.("style") || "";
+    if (!/display\s*:\s*flex/i.test(parentStyle)) return;
+    el.remove();
+  });
+}
+
+/** Preload gerado pela Clickora com host inválido (`https://assets/…`) em snapshots antigos. */
+function dropInvalidPreloads(root: HTMLElement): void {
+  root.querySelectorAll('link[rel="preload"][as="image"]').forEach((node) => {
+    const el = node as HTMLElement;
+    const href = (el.getAttribute("href") || "").trim();
+    if (!/^https?:\/\//i.test(href)) return;
+    try {
+      if (!new URL(href).hostname.includes(".")) el.remove();
+    } catch {
+      el.remove();
+    }
+  });
+}
+
 export type SanitizeMirrorEmbedOptions = {
   trackHref?: string;
   sourceUrl?: string;
@@ -209,6 +241,7 @@ export function sanitizeMirrorEmbedForLiteHtml(html: string, opts: SanitizeMirro
     sanitizeMirrorUntrustedAnchors(root, { stripUnknownExternal: false });
     repairDeadLiteOfferCtas(root, (opts.trackHref || "").trim());
     if (opts.sourceUrl) absolutizeLiteVendorHrefs(root, opts.sourceUrl);
+    collapseEmptyFlexSpacers(root);
     out = root.toString();
   } catch {
     /* regex fallback acima */
@@ -230,6 +263,8 @@ export function repairIsolatedPublishedHtml(
     const root = parse(html, { comment: true });
     repairDeadLiteOfferCtas(root, (opts.trackHref || "").trim());
     if (opts.sourceUrl) absolutizeLiteVendorHrefs(root, opts.sourceUrl);
+    collapseEmptyFlexSpacers(root);
+    dropInvalidPreloads(root);
     return root.toString();
   } catch {
     return html;

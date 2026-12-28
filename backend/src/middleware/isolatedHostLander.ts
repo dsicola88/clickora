@@ -70,7 +70,8 @@ export async function isolatedHostLanderMiddleware(
       return;
     }
     res.setHeader("Content-Type", "text/html; charset=utf-8");
-    res.setHeader("Cache-Control", attributionQuery ? "private, no-store" : "private, max-age=60");
+    const hasQuery = Boolean(attributionQuery) || (req.originalUrl || "").includes("?");
+    res.setHeader("Cache-Control", hasQuery ? "private, no-store" : "private, max-age=60");
     res.setHeader("X-Isolated-Lander", result.source);
     res.setHeader("X-Robots-Tag", "noindex, nofollow");
     if (req.method === "HEAD") {

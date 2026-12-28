@@ -146,3 +146,28 @@ describe("account tracking on the public hostname", () => {
     ).toBe("https://www.marca.online/api");
   });
 });
+
+describe("account tracking domain eligibility", () => {
+  const live = { status: "verified", purpose: "both", live_at: "2026-12-01T00:00:00.000Z" };
+
+  it("skips paused, down and not-yet-live domains like the backend", () => {
+    expect(
+      getTrackApiBaseForAccountDomains([
+        { ...live, hostname: "paused.test", is_default_tracking: true, is_active: false },
+        { ...live, hostname: "down.test", health_status: "down", is_default: true },
+        { ...live, hostname: "new.test", live_at: null, purpose: "tracking" },
+        { ...live, hostname: "ok.test" },
+      ]),
+    ).toBe("https://ok.test/api");
+    expect(getTrackApiBaseForAccountDomains([{ ...live, hostname: "new.test", live_at: null }])).toBeNull();
+  });
+
+  it("respects routing priority", () => {
+    expect(
+      getTrackApiBaseForAccountDomains([
+        { ...live, hostname: "b.test", purpose: "tracking", routing_priority: 50 },
+        { ...live, hostname: "a.test", purpose: "tracking", routing_priority: 10 },
+      ]),
+    ).toBe("https://a.test/api");
+  });
+});

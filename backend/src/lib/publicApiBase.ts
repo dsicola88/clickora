@@ -9,6 +9,7 @@ import {
   type PublicHostnameDomain,
 } from "./isolatedEdgeDomains";
 import { getVerifiedOwnerIdForHostname } from "./customDomainCache";
+import { getPublicPresellHost } from "./publicPresellHost";
 
 function inferHttpsForPublicHost(host: string): boolean {
   const h = host.toLowerCase().split(":")[0] ?? "";
@@ -106,6 +107,18 @@ export async function preferredTrackApiBaseForUser(userId: string): Promise<stri
     return `https://${publicDomainHostname(preferred)}/api`;
   } catch {
     return null;
+  }
+}
+
+/** O URL aponta para uma página num domínio verificado desta conta (ou no host técnico de presells). */
+export function isAccountLanderUrl(url: string, userId: string): boolean {
+  try {
+    const u = new URL(url);
+    if (/^\/(?:api|track)\//i.test(u.pathname)) return false;
+    const host = u.hostname.toLowerCase();
+    return getVerifiedOwnerIdForHostname(host) === userId || host === getPublicPresellHost();
+  } catch {
+    return false;
   }
 }
 

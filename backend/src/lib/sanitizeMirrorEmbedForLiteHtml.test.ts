@@ -117,3 +117,25 @@ describe("sanitizeMirrorEmbedForLiteHtml", () => {
     assert.match(out, /href="https:\/\/denta-vive\.com\/common\/privacy\.html"/);
   });
 });
+
+describe("espaçadores vazios do espelho", () => {
+  const row = (inner: string) =>
+    `<div style="display:flex;"><div style="flex:0 0 200px; padding:10px;">${inner}</div><div style="flex:1 1 500px;">Texto</div></div>`;
+
+  it("remove a coluna vazia de largura fixa", () => {
+    assert.doesNotMatch(sanitizeMirrorEmbedForLiteHtml(row("\n  ")), /0 0 200px/);
+    assert.doesNotMatch(repairIsolatedPublishedHtml(row(" ")), /0 0 200px/);
+  });
+
+  it("mantém a coluna quando tem conteúdo", () => {
+    assert.match(sanitizeMirrorEmbedForLiteHtml(row('<img src="https://cdn.test/a.png">')), /0 0 200px/);
+  });
+
+  it("remove preload com host inválido em snapshots", () => {
+    const out = repairIsolatedPublishedHtml(
+      '<html><head><link rel="preload" as="image" href="https://assets/x.png"/><link rel="preload" as="image" href="https://cdn.test/y.png"/></head><body></body></html>',
+    );
+    assert.doesNotMatch(out, /https:\/\/assets\//);
+    assert.match(out, /cdn\.test\/y\.png/);
+  });
+});

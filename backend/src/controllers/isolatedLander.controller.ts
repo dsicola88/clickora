@@ -25,12 +25,21 @@ export const isolatedLanderController = {
       lang && !/[?&]lang=/.test(path) ? `${path}${path.includes("?") ? "&" : "?"}lang=${encodeURIComponent(lang)}` : path;
 
     const attributionQuery = liteTrackClickParams(req).toString();
-    const result = await serveIsolatedLanderHtml(host, servePath, attributionQuery);
+    /** O lander-worker envia a query da chegada fora de `path`. */
+    const landing = new URLSearchParams(path.includes("?") ? path.slice(path.indexOf("?") + 1) : "");
+    for (const [k, v] of Object.entries(req.query)) {
+      if (k === "host" || k === "path" || k === "pathname" || landing.has(k)) continue;
+      const value = typeof v === "string" ? v : Array.isArray(v) && typeof v[0] === "string" ? v[0] : "";
+      if (value) landing.set(k, value);
+    }
+    const landingQuery = landing.toString();
+    const result = await serveIsolatedLanderHtml(host, servePath, attributionQuery, landingQuery);
     if (!result.ok) {
       return res.status(result.status).type("text/plain").send(result.error);
     }
     res.setHeader("Content-Type", "text/html; charset=utf-8");
-    res.setHeader("Cache-Control", attributionQuery ? "private, no-store" : "private, max-age=60");
+    const hasQuery = Boolean(attributionQuery || landingQuery);
+    res.setHeader("Cache-Control", hasQuery ? "private, no-store" : "private, max-age=60");
     res.setHeader("X-Isolated-Lander", result.source);
     res.setHeader("X-Robots-Tag", "noindex, nofollow");
     return res.status(200).send(result.html);

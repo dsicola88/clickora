@@ -4,6 +4,7 @@
  */
 import dns from "node:dns/promises";
 import { isolatedLanderCnameTarget } from "./isolatedLanderEdge";
+import { isCloudflareSaasConfigured } from "./cloudflareCustomHostnames";
 
 export const VERCEL_SHARED_APEX_A = "216.198.79.1";
 
@@ -153,6 +154,15 @@ export async function probeIsolatedHostnameHttps(hostname: string): Promise<bool
 }
 
 export function isolatedDnsPointerError(reason: "vercel" | "mismatch" | "unresolved" | "timeout"): string {
+  if (isCloudflareSaasConfigured() && reason !== "timeout") {
+    if (reason === "vercel") {
+      return "O DNS ainda aponta para a Vercel partilhada (A 216.198.79.1 ou CNAME vercel-dns). Remova esses registos e crie o CNAME indicado pela dclickora.";
+    }
+    if (reason === "unresolved") {
+      return "O domínio ainda não resolve. Crie o CNAME com o nome e o alvo indicados (no domínio raiz, o nome é www) e os TXT de posse.";
+    }
+    return "O CNAME ainda não aponta para o alvo indicado pela dclickora. Actualize o DNS e volte a verificar.";
+  }
   if (reason === "vercel") {
     return "O DNS ainda aponta para a Vercel partilhada (A 216.198.79.1 ou CNAME vercel-dns). Remova esses registos e aponte CNAME/ALIAS para o alvo indicado pela dclickora.";
   }

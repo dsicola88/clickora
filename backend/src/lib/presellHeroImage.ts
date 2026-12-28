@@ -13,9 +13,12 @@ export function isWeakPresellHeroUrl(url: string): boolean {
   if (!/^https?:\/\//i.test(raw)) return true;
   let path = raw.toLowerCase();
   try {
-    path = new URL(raw).pathname.toLowerCase();
+    const parsed = new URL(raw);
+    /** `https://assets/…` — caminho relativo mal absolutizado na importação. */
+    if (!parsed.hostname.includes(".")) return true;
+    path = parsed.pathname.toLowerCase();
   } catch {
-    /* keep raw */
+    return true;
   }
   if (path.endsWith(".svg") || path.endsWith(".gif") || path.endsWith(".ico")) return true;
   return /(?:^|\/)(?:btn|button|icon|logo|sprite|pixel|favicon|arrow|arw|badge|star|check|spinner|loader)[-._]/i.test(

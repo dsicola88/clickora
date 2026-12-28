@@ -7,9 +7,15 @@ import prisma, { systemPrisma } from "../lib/prisma";
 import { evaluateSubscriptionAccess } from "../lib/subscription";
 import { createPostbackToken, verifyPostbackToken } from "../lib/postbackToken";
 import { resolveAdsPostbackAuth } from "../lib/adsPostbackAuth";
-import { publicApiBaseFromRequest, rehomeAccountDomainUrl, usableTrackApiBaseForUser } from "../lib/publicApiBase";
+import {
+  isAccountLanderUrl,
+  publicApiBaseFromRequest,
+  rehomeAccountDomainUrl,
+  usableTrackApiBaseForUser,
+} from "../lib/publicApiBase";
 import { publicDomainHostname } from "../lib/isolatedEdgeDomains";
-import { appendClickIdToAffiliateUrl } from "../lib/appendClickIdToUrl";
+import { hopOfferForwardParams } from "../lib/buildLiteImpressionPixelUrl";
+import { appendClickIdToAffiliateUrl, appendParentClickIdToLanderUrl } from "../lib/appendClickIdToUrl";
 import { expandCompactClickId } from "../lib/affiliatePlatforms/outboundClickParams";
 import { canonicalPlatformId } from "../lib/affiliatePlatforms/parseAffiliatePostback";
 import { syncDirectGclidConversionToGoogleAds } from "../modules/googleAds/googleAds.service";
@@ -799,7 +805,11 @@ async function redirectToOffer(req: Request, res: Response) {
     utm_term,
     utm_content,
   });
-  const redirectTo = appendClickIdToAffiliateUrl(landed, click.id, offerNetwork);
+  /** sub1/sub2 + allowlist da presell; depois do ID do clique, para nunca ocupar a chave da rede. */
+  const redirectTo = forwardAdQueryToUrl(
+    appendClickIdToAffiliateUrl(landed, click.id, offerNetwork),
+    hopOfferForwardParams(req.query as Record<string, unknown>, page.settings, { sub1, sub2 }),
+  );
   recordTrackRedirectLatency(performance.now() - t0);
   return res.redirect(302, redirectTo);
 }
@@ -1137,9 +1147,20 @@ async function rotatorRedirectToTarget(req: Request, res: Response) {
       utm_campaign: campaign,
       utm_term,
       utm_content,
+      gad_source: rotGadSource,
+      gad_campaignid: rotGadCampaignId,
     });
     rememberRotatorHopDest(rotatorId, landed);
-    const redirectTo = appendClickIdToAffiliateUrl(landed, click.id, offerNetwork);
+    const toOwnLander = isAccountLanderUrl(finalUrl, rot.userId);
+    const redirectTo = forwardAdQueryToUrl(
+      toOwnLander
+        ? appendParentClickIdToLanderUrl(landed, click.id)
+        : appendClickIdToAffiliateUrl(landed, click.id, offerNetwork),
+      {
+        ...hopOfferForwardParams(req.query as Record<string, unknown>, rot.contextPresell.settings, { sub1, sub2 }),
+        ...(toOwnLander && sub3 ? { sub3 } : {}),
+      },
+    );
     if (
       rot.stickySession &&
       armIdForMeta &&
@@ -2118,8 +2139,12 @@ export const trackController = {
           utm_content: realUtmDimensionBody(q.utm_content),
         })
       : "";
+    const forwardPreview = hopOfferForwardParams(req.query as Record<string, unknown>, page.settings, {
+      sub1: q.sub1,
+      sub2: q.sub2,
+    });
     const finalOfferPreview = landed
-      ? appendClickIdToAffiliateUrl(landed, sampleClickId, offerNetwork)
+      ? forwardAdQueryToUrl(appendClickIdToAffiliateUrl(landed, sampleClickId, offerNetwork), forwardPreview)
       : "";
 
     const proxyBypass = shouldBypassProxyBlockForPaidClick({
@@ -2150,6 +2175,9 @@ export const trackController = {
           utm_campaign: q.utm_campaign ?? q.campaign,
         })) {
           if (v) u.searchParams.set(k, v);
+        }
+        for (const [k, v] of Object.entries(forwardPreview)) {
+          if (!u.searchParams.has(k)) u.searchParams.set(k, v);
         }
         return u.toString();
       } catch {

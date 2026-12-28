@@ -51,6 +51,20 @@ function shouldWriteNetworkParam(key: string, existing: string | null): boolean 
 }
 
 /**
+ * Destino é uma lander da própria conta: só `clickora_click_id`, para que as chaves da rede
+ * não ocupem os subs do tráfego. A rede recebe o seu parâmetro no hop `/track/r/` da lander.
+ */
+export function appendParentClickIdToLanderUrl(destUrl: string, clickId: string): string {
+  try {
+    const u = new URL(destUrl);
+    u.searchParams.set("clickora_click_id", clickId);
+    return u.toString();
+  } catch {
+    return destUrl;
+  }
+}
+
+/**
  * Acrescenta o UUID do clique ao URL da oferta.
  * Escreve sempre `clickora_click_id` e o(s) parâmetro(s) da rede.
  * Não substitui um UUID que a oferta já traz.

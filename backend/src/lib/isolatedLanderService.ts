@@ -17,6 +17,8 @@ import { isWeakPresellHeroUrl } from "./presellHeroImage";
 import { hostingCapablePurposeFilter } from "./customDomainPurpose";
 import { hostnameLookupVariants } from "./requestHost";
 import { publicDomainHostname } from "./isolatedEdgeDomains";
+import { withOfferForwardParams } from "./buildLiteImpressionPixelUrl";
+import { applyIsolatedTrustFooter } from "./isolatedTrustFooter";
 import {
   ISOLATED_GATE_TYPES,
   isIsolatedCookieRedirectEnabled,
@@ -235,7 +237,9 @@ async function readSnapshotHtml(domainId: string, pathKey: string): Promise<stri
 export async function serveIsolatedLanderHtml(
   hostname: string,
   pathname: string,
-  attributionQuery?: string | null,
+  baseAttributionQuery?: string | null,
+  /** Query da chegada quando não vem em `pathname` (lander-worker). */
+  landingQuery?: string | null,
 ): Promise<{ ok: true; html: string; source: string } | { ok: false; status: number; error: string }> {
   const host = hostname.trim().toLowerCase().replace(/\.$/, "");
   if (!host) return { ok: false, status: 400, error: "host em falta" };
@@ -255,6 +259,13 @@ export async function serveIsolatedLanderHtml(
     }
     return { ok: false, status: 404, error: "lander não encontrada" };
   }
+
+  const qIdx = pathname.indexOf("?");
+  const attributionQuery = withOfferForwardParams(
+    baseAttributionQuery,
+    landingQuery || (qIdx >= 0 ? pathname.slice(qIdx + 1) : ""),
+    resolved.page.settings,
+  );
 
   const snapshotKeys = [
     lookup.kind === "root" ? "_root" : lookup.pathKey,
@@ -360,7 +371,15 @@ export async function serveIsolatedLanderHtml(
     );
     return {
       ok: true,
-      html: applyIsolatedLandingAttribution(rehomeSnapshotTrackUrls(repaired, host), attributionQuery),
+      html: applyIsolatedLandingAttribution(
+        applyIsolatedTrustFooter(
+          rehomeSnapshotTrackUrls(repaired, host),
+          settings,
+          resolved.page.content,
+          resolved.page.language,
+        ),
+        attributionQuery,
+      ),
       source: "snapshot",
     };
   }
@@ -384,9 +403,14 @@ export async function serveIsolatedLanderHtml(
   });
   return {
     ok: true,
-    html: upgradeIsolatedCookieChoiceKey(
-      applyIsolatedCookiePolicyLink(built.html, resolved.page.settings, resolved.page.language),
-      resolved.page.id,
+    html: applyIsolatedTrustFooter(
+      upgradeIsolatedCookieChoiceKey(
+        applyIsolatedCookiePolicyLink(built.html, resolved.page.settings, resolved.page.language),
+        resolved.page.id,
+      ),
+      resolved.page.settings,
+      resolved.page.content,
+      resolved.page.language,
     ),
     source: built.source,
   };

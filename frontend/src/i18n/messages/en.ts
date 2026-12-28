@@ -2269,7 +2269,7 @@ export const en = {
       hostingModeShared: "Vercel (legacy)",
       hostingModeIsolated: "Isolated hosting with automatic SSL",
       hostingModeHint:
-        "All new domains use isolated hosting (off Vercel) with an automatic SSL certificate. Add the CNAME/ALIAS and both TXT records from the table to your DNS.",
+        "All new domains use isolated hosting (off Vercel) with an automatic SSL certificate. Add the CNAME and both TXT records from the table to your DNS.",
       hostingModeSwitched: "Migrated to isolated hosting — update DNS and verify again.",
       hostingModeFailed: "Could not migrate hosting.",
       hostingLegacyBanner:
@@ -2292,7 +2292,7 @@ export const en = {
       refreshSecurity: "Refresh security",
       sslReady: "HTTPS is ready — you can use this domain in ads.",
       sslStillProvisioning:
-        "SSL is still provisioning. Confirm the CNAME/ALIAS and TXT records from the table on the exact hostname and wait 1–5 minutes.",
+        "SSL is still provisioning. Confirm the CNAME and TXT records from the table on the exact hostname and wait 1–5 minutes.",
       sslCheckFailed: "Could not check HTTPS. Try again.",
       removeConfirm: "Remove {host}?",
       dnsPasteTitle: "Values to paste on the domain",
@@ -2339,7 +2339,7 @@ export const en = {
       vercelDocs: "Vercel domains documentation",
       dnsFootnoteTail: "(apex → A record 216.198.79.1; subdomain → CNAME to cname.vercel-dns.com). TXT when Vercel asks for it to verify.",
       dnsFootnoteIsolated:
-        "Isolated hosting: CNAME/ALIAS to the target shown in the table (on the root domain use ALIAS / CNAME flattening). Do not use A 216.198.79.1 or cname.vercel-dns.com. Both TXT records (dclickora ownership and SSL) are required.",
+        "Isolated hosting: create the CNAME with the name and target shown in the table. Do not use A 216.198.79.1 or cname.vercel-dns.com. Both TXT records (dclickora ownership and SSL) are required.",
       apiTitle: "API keys (B2B)",
       apiDesc: "Server-to-server integrations. Scopes: read = GET (dashboard, funnel, campaigns, rotators, presells); write = create/edit. Key management and MFA stay in the app session.",
       newKey: "New key (copy it now):",
