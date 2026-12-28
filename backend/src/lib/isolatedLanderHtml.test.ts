@@ -110,9 +110,11 @@ describe("isolatedLanderHtml", () => {
     assert.ok(bannerAt < outerBodyClose, "banner deve ficar no documento exterior");
     assert.match(html, /class="mirror"/);
     assert.doesNotMatch(html, /class="mirror fold"/);
-    assert.match(html, /padding-bottom:12rem!important/);
-    assert.match(html, /\.fold-cta\{bottom:12rem!important\}/);
-    assert.match(html, /padding-bottom:16rem!important/);
+    assert.match(html, /padding-bottom:var\(--ck-banner-h,12rem\)!important/);
+    assert.match(html, /\.fold-cta\{bottom:var\(--ck-banner-h,12rem\)!important\}/);
+    assert.match(html, /padding-bottom:var\(--ck-banner-h,16rem\)!important/);
+    assert.match(html, /ck-banner-space-js/);
+    assert.match(html, /DOMContentLoaded/);
     assert.match(html, /#ck-banner\[data-cookie-style="cornerCard"\]/);
     assert.match(html, /#ck-banner\[data-cookie-style="floatingCard"\]/);
     assert.match(html, /ck-banner-space/);
@@ -127,8 +129,10 @@ describe("isolatedLanderHtml", () => {
 <script>if (b) b.remove();</script>
 </body></html>`;
     const out = upgradeIsolatedCookieBannerSpace(stale);
-    assert.match(out, /padding-bottom:12rem!important/);
-    assert.match(out, /\.fold-cta\{bottom:12rem!important\}/);
+    assert.match(out, /padding-bottom:var\(--ck-banner-h,12rem\)!important/);
+    assert.match(out, /\.fold-cta\{bottom:var\(--ck-banner-h,12rem\)!important\}/);
+    assert.match(out, /ck-banner-space-js/);
+    assert.match(out, /DOMContentLoaded/);
     assert.match(out, /getElementById\("ck-banner-space"\)/);
     assert.doesNotMatch(out, /body\{padding-bottom:11rem\}<\/style>/);
   });

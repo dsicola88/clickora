@@ -3234,7 +3234,7 @@ export const ptBR = {
             "costPerConv": "Custo / conv.",
             "roas": "ROAS",
             "capture": "Captura (Clickora / Google)",
-            "captureHint": "{tracking} / {google} cliques · campanhas importadas",
+            "captureHint": "{tracking} / {google} visitas · campanhas importadas",
             "noGoogleClicks": "Sem cliques Google no período nas importadas",
             "importedSum":
               "Soma das importadas: {impr} impr. · {clicks} cliques · {cost} · {conv} conv. — pode diferir um pouco do total da conta se nem todas as campanhas estiverem importadas.",

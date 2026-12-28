@@ -131,6 +131,18 @@ describe("espaçadores vazios do espelho", () => {
     assert.match(sanitizeMirrorEmbedForLiteHtml(row('<img src="https://cdn.test/a.png">')), /0 0 200px/);
   });
 
+  it("botão de compra sem link passa a /track/r/", () => {
+    const raw =
+      '<div class="esapxh"><div class="itbjfe"><div><span>JETZT KAUFEN</span></div></div></div><p>Buy now and save</p>';
+    const out = repairIsolatedPublishedHtml(raw, {
+      trackHref: "https://www.marca.test/api/track/r/abc",
+    });
+    assert.match(out, /<a href="https:\/\/www\.marca\.test\/api\/track\/r\/abc"[^>]*class="esapxh"/);
+    assert.equal((out.match(/\/track\/r\/abc/g) || []).length, 1);
+    assert.match(out, /Buy now and save/);
+    assert.doesNotMatch(out, /<a[^>]*>\s*<p>/);
+  });
+
   it("remove preload com host inválido em snapshots", () => {
     const out = repairIsolatedPublishedHtml(
       '<html><head><link rel="preload" as="image" href="https://assets/x.png"/><link rel="preload" as="image" href="https://cdn.test/y.png"/></head><body></body></html>',

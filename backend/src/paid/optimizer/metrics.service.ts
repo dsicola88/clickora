@@ -54,6 +54,8 @@ export async function collectCampaignMetricsBundle(args: {
     userId: args.userId,
     campaignId: args.campaignId,
     since: args.since,
+    until: args.to,
+    googleCampaignId: args.platform === "google_ads" ? args.externalCampaignId : null,
   });
 
   let googleCostMicros: number | null = null;

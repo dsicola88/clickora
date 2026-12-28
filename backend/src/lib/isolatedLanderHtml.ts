@@ -98,7 +98,7 @@ function insertBeforeLast(html: string, needle: RegExp, snippet: string): string
 }
 
 const COOKIE_BANNER_SPACE =
-  `<style id="ck-banner-space">body{padding-bottom:12rem!important}.fold-cta{bottom:12rem!important}@media (max-width:640px){body{padding-bottom:16rem!important}.fold-cta{bottom:16rem!important}#ck-banner[data-cookie-style="cornerCard"],#ck-banner[data-cookie-style="floatingCard"]{left:0!important;right:0!important;bottom:0!important;width:auto!important;max-width:none!important;transform:none!important;border-radius:16px 16px 0 0!important}}</style>`;
+  `<style id="ck-banner-space">body{padding-bottom:var(--ck-banner-h,12rem)!important}.fold-cta{bottom:var(--ck-banner-h,12rem)!important}@media (max-width:640px){body{padding-bottom:var(--ck-banner-h,16rem)!important}.fold-cta{bottom:var(--ck-banner-h,16rem)!important}#ck-banner[data-cookie-style="cornerCard"],#ck-banner[data-cookie-style="floatingCard"]{left:0!important;right:0!important;bottom:0!important;width:auto!important;max-width:none!important;transform:none!important;border-radius:16px 16px 0 0!important}}</style><script id="ck-banner-space-js">(function(){function s(){var b=document.getElementById("ck-banner");if(!b){if(document.readyState==="loading")return;document.documentElement.style.removeProperty("--ck-banner-h");return}document.documentElement.style.setProperty("--ck-banner-h",Math.ceil(b.getBoundingClientRect().height)+"px")}if(document.readyState==="loading")document.addEventListener("DOMContentLoaded",s);else s();window.addEventListener("resize",s)})();</script>`;
 
 function cookieNoticePath(lang?: string | null): string {
   const loc = (lang || "").trim();
@@ -217,6 +217,9 @@ export function injectIsolatedCookieBanner(
     if (b) b.remove();
     var s=document.getElementById("ck-banner-space");
     if (s) s.remove();
+    var j=document.getElementById("ck-banner-space-js");
+    if (j) j.remove();
+    document.documentElement.style.removeProperty("--ck-banner-h");
   }
   try {
     if (localStorage.getItem("${choiceKey}")) {
@@ -251,14 +254,17 @@ export function upgradeIsolatedCookieBannerSpace(html: string): string {
   if (!/id="ck-banner"/i.test(html)) return html;
   let out = html;
   if (/id="ck-banner-space"/i.test(out)) {
-    out = out.replace(/<style id="ck-banner-space">[\s\S]*?<\/style>/i, COOKIE_BANNER_SPACE);
+    out = out.replace(
+      /<style id="ck-banner-space">[\s\S]*?<\/style>(?:\s*<script id="ck-banner-space-js">[\s\S]*?<\/script>)?/i,
+      COOKIE_BANNER_SPACE,
+    );
   } else if (/<\/head>/i.test(out)) {
     out = out.replace(/<\/head>/i, `${COOKIE_BANNER_SPACE}\n</head>`);
   }
   if (!/getElementById\("ck-banner-space"\)/.test(out)) {
     out = out.replace(
       /if \(b\) b\.remove\(\);/g,
-      'if (b) b.remove(); var s=document.getElementById("ck-banner-space"); if (s) s.remove();',
+      'if (b) b.remove(); var s=document.getElementById("ck-banner-space"); if (s) s.remove(); var j=document.getElementById("ck-banner-space-js"); if (j) j.remove(); document.documentElement.style.removeProperty("--ck-banner-h");',
     );
   }
   return out;

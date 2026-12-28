@@ -469,6 +469,8 @@ export async function fetchGoogleAdsCampaignsMetrics(
     select: { userId: true },
   });
   const since = new Date(`${range.from}T00:00:00.000Z`);
+  /** Fim exclusivo: o dia `to` entra inteiro, os dias seguintes ficam de fora. */
+  const until = new Date(new Date(`${range.to}T00:00:00.000Z`).getTime() + 24 * 60 * 60 * 1000);
   const trackingByCampaign = new Map<string, number>();
   if (project?.userId && Number.isFinite(since.getTime())) {
     /** Só campanhas com ID Google — não inventar captura 0% por corte artificial a 60. */
@@ -483,8 +485,11 @@ export async function fetchGoogleAdsCampaignsMetrics(
               userId: project.userId,
               campaignId: c.id,
               since,
+              until: Number.isFinite(until.getTime()) ? until : null,
+              googleCampaignId: c.externalCampaignId,
             });
-            return [c.id, t.clicks] as const;
+            /** Clique Google = visita à Final URL. O hop para a oferta é outro passo do funil. */
+            return [c.id, t.impressions] as const;
           } catch {
             return [c.id, 0] as const;
           }

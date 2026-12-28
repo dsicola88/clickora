@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 
 import { computeClickCapture } from "./google-ads-click-capture";
+import { googleCampaignIdDigits } from "./optimizer/tracking-metrics";
 
 describe("computeClickCapture", () => {
   it("marca risco quando captura < 50% com ≥10 cliques Google", () => {
@@ -22,5 +23,14 @@ describe("computeClickCapture", () => {
     assert.equal(r.click_delta, null);
     assert.equal(r.funnel_risk, false);
     assert.equal(r.tracking_clicks, 12);
+  });
+});
+
+describe("googleCampaignIdDigits", () => {
+  it("aceita só o ID numérico da campanha Google", () => {
+    assert.equal(googleCampaignIdDigits("24671294052"), "24671294052");
+    assert.equal(googleCampaignIdDigits("customers/1/campaigns/99"), null);
+    assert.equal(googleCampaignIdDigits(""), null);
+    assert.equal(googleCampaignIdDigits("abc"), null);
   });
 });

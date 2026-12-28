@@ -3233,7 +3233,7 @@ export const es = {
             "costPerConv": "Coste / conv.",
             "roas": "ROAS",
             "capture": "Captura (Clickora / Google)",
-            "captureHint": "{tracking} / {google} clics · campañas importadas",
+            "captureHint": "{tracking} / {google} visitas · campañas importadas",
             "noGoogleClicks": "Sin clics Google en el periodo en las importadas",
             "importedSum":
               "Suma de importadas: {impr} impr. · {clicks} clics · {cost} · {conv} conv. — puede diferir ligeramente del total de la cuenta si no todas las campañas están importadas.",

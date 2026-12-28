@@ -124,6 +124,48 @@ function repairDeadLiteOfferCtas(root: HTMLElement, trackHref: string): void {
     el.setAttribute("rel", "noopener noreferrer");
     el.setAttribute("data-clickora-offer", "1");
   });
+  promoteDeadPurchaseControls(root, trackHref);
+}
+
+/**
+ * Texto de compra curto. Mais estreito que o CTA de âncoras: um bloco de texto
+ * só vira link quando a etiqueta é inequivocamente o botão de encomenda.
+ */
+const DEAD_PURCHASE_LABEL =
+  /^(?:jetzt\s+(?:kaufen|bestellen)|buy\s*now|order\s*now|shop\s*now|add\s+to\s+cart|comprar(?:\s+agora)?|acheter(?:\s+maintenant)?|in\s+den\s+warenkorb)$/i;
+
+const DEAD_PURCHASE_TAGS = new Set(["div", "span", "button", "p"]);
+
+function escapeAttr(s: string): string {
+  return s.replace(/&/g, "&amp;").replace(/"/g, "&quot;").replace(/</g, "&lt;");
+}
+
+/**
+ * Espelhos de checkout (ex.: «JETZT KAUFEN») ficam em `<div>` depois de remover o script.
+ * O visitante vê o botão e o toque não faz nada. O bloco exterior com essa etiqueta passa a `/track/r/`.
+ */
+function promoteDeadPurchaseControls(root: HTMLElement, trackHref: string): void {
+  const href = escapeAttr(trackHref);
+  root.querySelectorAll("div, span, button, p").forEach((node) => {
+    const el = node as HTMLElement;
+    const tag = (el.tagName || "").toLowerCase();
+    if (!DEAD_PURCHASE_TAGS.has(tag)) return;
+    if (el.closest("a")) return;
+    if (el.querySelector("a, button, input, select, textarea")) return;
+    const text = (el.textContent || "").replace(/\s+/g, " ").trim();
+    if (!DEAD_PURCHASE_LABEL.test(text)) return;
+    const parent = el.parentNode as HTMLElement | null;
+    const parentTag = (parent?.tagName || "").toLowerCase();
+    const parentText = (parent?.textContent || "").replace(/\s+/g, " ").trim();
+    if (parent && parentText === text && DEAD_PURCHASE_TAGS.has(parentTag)) return;
+    const cls = el.getAttribute("class");
+    const style = el.getAttribute("style");
+    el.replaceWith(
+      `<a href="${href}" target="_top" rel="noopener noreferrer" data-clickora-offer="1"${
+        cls ? ` class="${escapeAttr(cls)}"` : ""
+      }${style ? ` style="${escapeAttr(style)}"` : ""}>${el.innerHTML}</a>`,
+    );
+  });
 }
 
 /** Avisos legais da Clickora ficam no host da lander — nunca no domínio do vendedor. */
