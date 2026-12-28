@@ -66,6 +66,36 @@ export function isolatedServiceHostname(hostname: string): string {
   return cloudflareCertificateHostname(host);
 }
 
+export type PublicHostnameDomain = {
+  hostname: string;
+  hostingMode?: string | null;
+  vercelDomainRegistered?: boolean | null;
+};
+
+/**
+ * Hostname a usar em links públicos (presell, tracking, rotadores): o que tem certificado.
+ * Só domínios no hosting isolado mudam; os restantes mantêm o hostname guardado.
+ */
+export function publicDomainHostname(domain: PublicHostnameDomain): string {
+  if (domain.hostingMode !== "isolated_cf" || domain.vercelDomainRegistered) return domain.hostname;
+  return isolatedServiceHostname(domain.hostname) || domain.hostname;
+}
+
+/** Move um URL gravado no hostname guardado para o hostname público do mesmo domínio. */
+export function rehomeDomainUrl(url: string, domain: PublicHostnameDomain): string {
+  const stored = domain.hostname.trim().toLowerCase().replace(/\.$/, "");
+  const target = publicDomainHostname(domain).trim().toLowerCase();
+  if (!stored || !target || stored === target) return url;
+  try {
+    const u = new URL(url.trim());
+    if (u.hostname.toLowerCase().replace(/\.$/, "") !== stored) return url;
+    u.hostname = target;
+    return u.toString();
+  } catch {
+    return url;
+  }
+}
+
 export function isEdgeDomainApiConfigured(): boolean {
   return isCloudflareSaasConfigured() || isRailwayDomainApiConfigured();
 }

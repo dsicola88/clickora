@@ -19,6 +19,7 @@ import { autoFailoverEnabled, autoRecoveryHoldMs } from "../lib/domainFailover";
 import { domainAlertsEnabled } from "../lib/domainContinuityAlerts";
 import { getDomainContinuitySnapshot } from "../lib/domainContinuityMetrics";
 import { isPlatformMainHostname } from "../lib/publicPresellHost";
+import { publicDomainHostname } from "../lib/isolatedEdgeDomains";
 
 const DAY_MS = 24 * 60 * 60_000;
 
@@ -48,6 +49,7 @@ export const continuityController = {
         lastHttpStatus: number | null;
         rootPresellId: string | null;
         disabledReason: string | null;
+        hostingMode: string;
       }
     >;
     try {
@@ -74,6 +76,8 @@ export const continuityController = {
           rootPresellId: true,
           disabledReason: true,
           liveAt: true,
+          hostingMode: true,
+          vercelDomainRegistered: true,
         },
       });
     } catch (e) {
@@ -194,6 +198,7 @@ export const continuityController = {
     const continuityDomains: ContinuityDomain[] = domains.map((d) => ({
       id: d.id,
       hostname: d.hostname,
+      publicHostname: publicDomainHostname(d),
       status: d.status,
       purpose: String(d.purpose),
       isActive: d.isActive,

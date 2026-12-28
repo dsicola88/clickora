@@ -1,4 +1,7 @@
 import type { CustomDomainDto, DomainBindingDto } from "@/types/api";
+import { adsHostname } from "@/lib/customDomainDnsDisplay";
+
+export { adsHostname };
 
 /** Mensagem quando não existe onde publicar (sem domínio próprio nem domínio técnico isolado). */
 export const PUBLIC_DOMAIN_REQUIRED_MESSAGE =
@@ -26,8 +29,16 @@ export function rehomePlatformTrackUrls<T>(value: T, apiBase: string): T {
   } catch {
     return value;
   }
+  const baseHost = new URL(base).hostname.toLowerCase();
+  /** CTAs gravados no apex do mesmo domínio passam para o `www` que tem certificado. */
+  const apexRe = baseHost.startsWith("www.")
+    ? new RegExp(`https?://${baseHost.slice(4).replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}/api/track/`, "gi")
+    : null;
   const walk = (v: unknown): unknown => {
-    if (typeof v === "string") return v.replace(PLATFORM_TRACK_URL_RE, `${base}/track/`);
+    if (typeof v === "string") {
+      const next = v.replace(PLATFORM_TRACK_URL_RE, `${base}/track/`);
+      return apexRe ? next.replace(apexRe, `${base}/track/`) : next;
+    }
     if (Array.isArray(v)) return v.map(walk);
     if (v && typeof v === "object") {
       return Object.fromEntries(Object.entries(v as Record<string, unknown>).map(([k, x]) => [k, walk(x)]));
@@ -210,33 +221,33 @@ export function getPublicPresellOriginForPresell(
     });
   for (const b of activeBindings) {
     const match = adReady.find((d) => d.id === b.custom_domain_id);
-    if (match) return `https://${match.hostname}`;
+    if (match) return `https://${adsHostname(match)}`;
   }
 
   // 2) Override legado da presell (`custom_domain_id`).
   if (presellCustomDomainId) {
     const pick = adReady.find((d) => d.id === presellCustomDomainId);
-    if (pick) return `https://${pick.hostname}`;
+    if (pick) return `https://${adsHostname(pick)}`;
     /** Domínio tracking / desativado / down / SSL a provisionar: tenta contingência. */
   }
   const defaultId = resolveDefaultCustomDomainIdForAccount(domains);
   if (defaultId) {
     const pick = adReady.find((d) => d.id === defaultId);
-    if (pick) return `https://${pick.hostname}`;
+    if (pick) return `https://${adsHostname(pick)}`;
   }
-  if (adReady[0]) return `https://${adReady[0].hostname}`;
+  if (adReady[0]) return `https://${adsHostname(adReady[0])}`;
 
   const verified = listVerifiedHostingDomains(list);
   const pending = (): string => {
     for (const b of activeBindings) {
       const match = verified.find((d) => d.id === b.custom_domain_id);
-      if (match) return `https://${match.hostname}`;
+      if (match) return `https://${adsHostname(match)}`;
     }
     if (presellCustomDomainId) {
       const p = verified.find((d) => d.id === presellCustomDomainId);
-      if (p) return `https://${p.hostname}`;
+      if (p) return `https://${adsHostname(p)}`;
     }
-    return verified[0] ? `https://${verified[0].hostname}` : "";
+    return verified[0] ? `https://${adsHostname(verified[0])}` : "";
   };
 
   const siteOrigin = getPublicPresellOrigin(null);

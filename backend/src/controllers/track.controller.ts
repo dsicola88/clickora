@@ -7,7 +7,8 @@ import prisma, { systemPrisma } from "../lib/prisma";
 import { evaluateSubscriptionAccess } from "../lib/subscription";
 import { createPostbackToken, verifyPostbackToken } from "../lib/postbackToken";
 import { resolveAdsPostbackAuth } from "../lib/adsPostbackAuth";
-import { publicApiBaseFromRequest, usableTrackApiBaseForUser } from "../lib/publicApiBase";
+import { publicApiBaseFromRequest, rehomeAccountDomainUrl, usableTrackApiBaseForUser } from "../lib/publicApiBase";
+import { publicDomainHostname } from "../lib/isolatedEdgeDomains";
 import { appendClickIdToAffiliateUrl } from "../lib/appendClickIdToUrl";
 import { expandCompactClickId } from "../lib/affiliatePlatforms/outboundClickParams";
 import { canonicalPlatformId } from "../lib/affiliatePlatforms/parseAffiliatePostback";
@@ -892,7 +893,9 @@ async function rotatorRedirectToTarget(req: Request, res: Response) {
             status: true,
             settings: true,
             customDomainId: true,
-            customDomain: { select: { hostname: true, status: true } },
+            customDomain: {
+              select: { hostname: true, status: true, hostingMode: true, vercelDomainRegistered: true },
+            },
           },
         },
       },
@@ -986,7 +989,7 @@ async function rotatorRedirectToTarget(req: Request, res: Response) {
       });
       const landerHostEarly =
         rot.contextPresell.customDomain?.status === "verified"
-          ? rot.contextPresell.customDomain.hostname
+          ? publicDomainHostname(rot.contextPresell.customDomain)
           : "";
       const contextPublic =
         landerHostEarly && rot.contextPresellId
@@ -1017,7 +1020,7 @@ async function rotatorRedirectToTarget(req: Request, res: Response) {
     }
     const landerHost =
       rot.contextPresell.customDomain?.status === "verified"
-        ? rot.contextPresell.customDomain.hostname
+        ? publicDomainHostname(rot.contextPresell.customDomain)
         : "";
     const rotHost = getRequestHostname(req) || "";
     const rotPreferredOrigin = landerHost
@@ -1025,7 +1028,10 @@ async function rotatorRedirectToTarget(req: Request, res: Response) {
       : rotHost && !/^(localhost|127\.0\.0\.1)$/i.test(rotHost)
         ? `${(req.get("x-forwarded-proto") || "https").split(",")[0]?.trim() || "https"}://${rotHost}`
         : null;
-    const finalUrl = rewriteLocalPresellDestination(pick.destinationUrl, rotPreferredOrigin);
+    const finalUrl = await rehomeAccountDomainUrl(
+      rot.userId,
+      rewriteLocalPresellDestination(pick.destinationUrl, rotPreferredOrigin),
+    );
     // Persistir correcção: braços antigos com localhost deixam de partir anúncios.
     // Só com domínio verificado da BD — nunca a partir de Host/X-Forwarded-Host do pedido.
     if (

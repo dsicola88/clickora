@@ -122,3 +122,27 @@ describe("normalizeToApiBaseUrl", () => {
     expect(normalizeToApiBaseUrl("https://example.com")).toBe("https://example.com/api");
   });
 });
+
+describe("account tracking on the public hostname", () => {
+  const apex = {
+    hostname: "marca.online",
+    public_hostname: "www.marca.online",
+    status: "verified",
+    purpose: "both",
+    is_default: true,
+  };
+
+  it("uses public_hostname for tracking and lander bases", () => {
+    expect(getTrackApiBaseForAccountDomains([apex])).toBe("https://www.marca.online/api");
+    expect(getLanderApiBaseForAccountDomains([apex])).toBe("https://www.marca.online/api");
+  });
+
+  it("falls back to the www DNS hint when public_hostname is absent", () => {
+    const rest = { ...apex, public_hostname: null };
+    expect(
+      getTrackApiBaseForAccountDomains([
+        { ...rest, hosting_dns_hint: { host: "www", target: "edge.dclickora.com", note: "" } },
+      ]),
+    ).toBe("https://www.marca.online/api");
+  });
+});

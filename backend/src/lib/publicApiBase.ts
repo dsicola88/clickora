@@ -2,6 +2,13 @@ import { Prisma } from "@prisma/client";
 import type { Request } from "express";
 import { systemPrisma } from "./prisma";
 import { getRequestHostname } from "./requestHost";
+import {
+  isolatedServiceHostname,
+  publicDomainHostname,
+  rehomeDomainUrl,
+  type PublicHostnameDomain,
+} from "./isolatedEdgeDomains";
+import { getVerifiedOwnerIdForHostname } from "./customDomainCache";
 
 function inferHttpsForPublicHost(host: string): boolean {
   const h = host.toLowerCase().split(":")[0] ?? "";
@@ -31,7 +38,7 @@ export function publicApiBaseFromRequest(req: Request): string {
  */
 export async function preferredTrackApiBaseForUser(userId: string): Promise<string | null> {
   try {
-    let preferred: { hostname: string } | null = null;
+    let preferred: PublicHostnameDomain | null = null;
     try {
       preferred =
         (await systemPrisma.customDomain.findFirst({
@@ -44,7 +51,7 @@ export async function preferredTrackApiBaseForUser(userId: string): Promise<stri
             isDefaultTracking: true,
             OR: [{ purpose: "tracking" }, { purpose: "both" }],
           },
-          select: { hostname: true },
+          select: { hostname: true, hostingMode: true, vercelDomainRegistered: true },
         })) ??
         (await systemPrisma.customDomain.findFirst({
           where: {
@@ -56,7 +63,7 @@ export async function preferredTrackApiBaseForUser(userId: string): Promise<stri
             purpose: "tracking",
           },
           orderBy: [{ routingPriority: "asc" }, { createdAt: "asc" }],
-          select: { hostname: true },
+          select: { hostname: true, hostingMode: true, vercelDomainRegistered: true },
         })) ??
         (await systemPrisma.customDomain.findFirst({
           where: {
@@ -68,7 +75,7 @@ export async function preferredTrackApiBaseForUser(userId: string): Promise<stri
             purpose: "both",
           },
           orderBy: [{ isDefault: "desc" }, { routingPriority: "asc" }, { createdAt: "asc" }],
-          select: { hostname: true },
+          select: { hostname: true, hostingMode: true, vercelDomainRegistered: true },
         }));
     } catch (inner) {
       if (!(inner instanceof Prisma.PrismaClientKnownRequestError) || inner.code !== "P2022") {
@@ -96,9 +103,40 @@ export async function preferredTrackApiBaseForUser(userId: string): Promise<stri
         }));
     }
     if (!preferred?.hostname) return null;
-    return `https://${preferred.hostname}/api`;
+    return `https://${publicDomainHostname(preferred)}/api`;
   } catch {
     return null;
+  }
+}
+
+/**
+ * URL gravado no apex de um domínio isolado da própria conta passa para o hostname com certificado.
+ * Só consulta a BD quando o host é um apex verificado desta conta.
+ */
+export async function rehomeAccountDomainUrl(userId: string, url: string): Promise<string> {
+  let host: string;
+  try {
+    host = new URL(url.trim()).hostname.toLowerCase().replace(/\.$/, "");
+  } catch {
+    return url;
+  }
+  const target = host ? isolatedServiceHostname(host) : "";
+  if (!target || target === host) return url;
+  if (getVerifiedOwnerIdForHostname(host) !== userId) return url;
+  if (getVerifiedOwnerIdForHostname(target) !== userId) return url;
+  try {
+    const domains = await systemPrisma.customDomain.findMany({
+      where: { userId, hostname: { in: [host, target] } },
+      select: { hostname: true, status: true, hostingMode: true, vercelDomainRegistered: true },
+    });
+    const exact = domains.find((d) => d.hostname === host);
+    if (exact) return exact.status === "verified" ? rehomeDomainUrl(url, exact) : url;
+    /** A conta registou o `www.`: um URL antigo no apex também passa para esse host. */
+    const variant = domains.find((d) => d.hostname === target && d.status === "verified");
+    if (!variant || variant.hostingMode !== "isolated_cf" || variant.vercelDomainRegistered) return url;
+    return rehomeDomainUrl(url, { ...variant, hostname: host });
+  } catch {
+    return url;
   }
 }
 

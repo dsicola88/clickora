@@ -92,6 +92,19 @@ describe("planFinalUrlContinuitySuggestion", () => {
     assert.equal(s.suggestedUrl, "https://backup.example/visiflo?utm_source=google");
   });
 
+  it("sugere o hostname público do domínio de destino", () => {
+    const s = planFinalUrlContinuitySuggestion({
+      finalUrl: "https://www.main.example/visiflo?utm_source=google",
+      domains: domains.map((d) => ({ ...d, publicHostname: `www.${d.hostname}` })),
+      accountCanonicalDomainId: "bk",
+      resolvePresell,
+      isPlatformHost: () => false,
+    });
+    assert.equal(s?.issue, "domain_down");
+    assert.equal(s?.suggestedHost, "www.backup.example");
+    assert.equal(s?.suggestedUrl, "https://www.backup.example/visiflo?utm_source=google");
+  });
+
   it("domínio pausado → aviso; host desconhecido → aviso; nunca sugere domínio só de tracking", () => {
     const paused = plan("https://paused.example/visiflo");
     assert.equal(paused?.issue, "domain_paused");

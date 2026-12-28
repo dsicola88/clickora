@@ -16,6 +16,7 @@ import { repairIsolatedPublishedHtml } from "./sanitizeMirrorEmbedForLiteHtml";
 import { isWeakPresellHeroUrl } from "./presellHeroImage";
 import { hostingCapablePurposeFilter } from "./customDomainPurpose";
 import { hostnameLookupVariants } from "./requestHost";
+import { publicDomainHostname } from "./isolatedEdgeDomains";
 import {
   ISOLATED_GATE_TYPES,
   isIsolatedCookieRedirectEnabled,
@@ -82,6 +83,24 @@ function buildTrackHref(hostname: string, presellId: string): string {
 function impressionPixel(hostname: string, presellId: string): string {
   /** Alinhado a `buildLiteImpressionPixelUrl` / rota GET `/track/pixel/:presellId.gif`. */
   return `${trackApiBaseForHost(hostname)}/track/pixel/${encodeURIComponent(presellId)}.gif`;
+}
+
+/**
+ * Snapshots podem ter sido gravados na outra variante (apex/www) do mesmo domínio.
+ * O tracking passa para o host onde a página está a ser servida.
+ */
+export function rehomeSnapshotTrackUrls(html: string, host: string): string {
+  if ((process.env.ISOLATED_LANDER_TRACK_API_BASE || "").trim()) return html;
+  const current = host.trim().toLowerCase();
+  if (!current) return html;
+  let out = html;
+  for (const variant of hostnameLookupVariants(current)) {
+    const v = variant.toLowerCase();
+    if (!v || v === current) continue;
+    const escaped = v.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+    out = out.replace(new RegExp(`https?://${escaped}/api/track/`, "gi"), `https://${current}/api/track/`);
+  }
+  return out;
 }
 
 async function loadOfferSnapshot(offerId: string | null): Promise<LinkedOfferSnapshot | null> {
@@ -341,7 +360,7 @@ export async function serveIsolatedLanderHtml(
     );
     return {
       ok: true,
-      html: applyIsolatedLandingAttribution(repaired, attributionQuery),
+      html: applyIsolatedLandingAttribution(rehomeSnapshotTrackUrls(repaired, host), attributionQuery),
       source: "snapshot",
     };
   }
@@ -467,7 +486,7 @@ export async function syncIsolatedSnapshotForPresell(
   const offer = await loadOfferSnapshot(page.offerId);
 
   for (const domain of unique.values()) {
-    const host = domain.hostname;
+    const host = publicDomainHostname(domain);
     const trackHref = buildTrackHref(host, page.id);
     const built = buildIsolatedLanderHtml({
       id: page.id,

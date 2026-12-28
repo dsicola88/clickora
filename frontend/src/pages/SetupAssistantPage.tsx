@@ -21,7 +21,7 @@ import { LoadingState } from "@/components/LoadingState";
 import { useAuth } from "@/contexts/AuthContext";
 import { tenantQueryKey } from "@/lib/tenantQueryKey";
 import { shouldPollCustomDomainSsl } from "@/lib/customDomainSslDisplay";
-import { isCustomDomainAdReady, isHostingCapableDomain } from "@/lib/publicPresellOrigin";
+import { adsHostname, isCustomDomainAdReady, isHostingCapableDomain } from "@/lib/publicPresellOrigin";
 import { presellService } from "@/services/presellService";
 import { analyticsService } from "@/services/analyticsService";
 import { integrationsService } from "@/services/integrationsService";
@@ -84,7 +84,7 @@ function domainGoLiveStatus(domains: CustomDomainDto[], t: (key: MessageKey) => 
   if (ready) {
     return {
       status: "done",
-      hint: fill(t("pages.setup.domainReady"), { host: ready.hostname }),
+      hint: fill(t("pages.setup.domainReady"), { host: adsHostname(ready) }),
     };
   }
   const hosting = domains.filter(isHostingCapableDomain);

@@ -93,6 +93,7 @@ import { defaultAffiliateDisclosureSetting } from "@/lib/presellPublicCompliance
 import { tenantQueryKey } from "@/lib/tenantQueryKey";
 import { userCanWritePresells } from "@/lib/workspaceCapabilities";
 import {
+  adsHostname,
   getPublicPresellFullUrl,
   PUBLIC_DOMAIN_REQUIRED_MESSAGE,
   isCustomDomainHttpsPendingForPresell,
@@ -1823,7 +1824,7 @@ export default function PresellDashboard() {
                           <SelectItem value="default">{t("pages.presells.defaultDomain")}</SelectItem>
                           {verifiedHostingDomains.map((d) => (
                               <SelectItem key={d.id} value={d.id}>
-                                {d.hostname}
+                                {adsHostname(d)}
                                 {d.is_default ? t("pages.presells.defaultSuffix") : ""}
                               </SelectItem>
                             ))}

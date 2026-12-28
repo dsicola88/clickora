@@ -111,6 +111,8 @@ export function extractPresellRefFromPath(pathname: string): PresellPathRef | nu
 export type ContinuityDomain = {
   id: string;
   hostname: string;
+  /** Hostname com certificado usado nas Final URLs sugeridas; por omissão `hostname`. */
+  publicHostname?: string | null;
   status: string;
   purpose: string;
   isActive: boolean;
@@ -208,9 +210,10 @@ export function planFinalUrlContinuitySuggestion(input: {
 
   const suggestion = (issue: FinalUrlIssue, severity: FinalUrlSuggestion["severity"], withTarget: boolean): FinalUrlSuggestion => {
     let suggestedUrl: string | null = null;
-    if (withTarget && target && !unresolvedPresellRef) {
+    const targetHost = target ? target.publicHostname || target.hostname : null;
+    if (withTarget && targetHost && !unresolvedPresellRef) {
       const next = new URL(url.toString());
-      next.hostname = target.hostname;
+      next.hostname = targetHost;
       next.protocol = "https:";
       next.port = "";
       suggestedUrl = sanitizeFinalUrlForAds(next.toString()) || next.toString();
@@ -222,7 +225,7 @@ export function planFinalUrlContinuitySuggestion(input: {
       presellId: presell?.id ?? null,
       presellTitle: presell?.title ?? null,
       suggestedUrl,
-      suggestedHost: suggestedUrl && target ? target.hostname : null,
+      suggestedHost: suggestedUrl ? targetHost : null,
     };
   };
 

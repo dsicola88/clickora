@@ -3,6 +3,7 @@ import assert from "node:assert/strict";
 import {
   isolatedLanderLookupFromPathname,
   isolatedPathKeyFromPathname,
+  rehomeSnapshotTrackUrls,
 } from "./isolatedLanderService";
 
 const ID = "5f481f91-493a-46c8-9eaa-f1c29bfda675";
@@ -31,5 +32,16 @@ describe("isolatedLanderLookupFromPathname", () => {
   it("caminho desconhecido não vira slug da raiz", () => {
     assert.equal(isolatedLanderLookupFromPathname("/p/").kind, "slug");
     assert.equal(isolatedLanderLookupFromPathname("/foo/bar").kind, "none");
+  });
+});
+
+describe("rehomeSnapshotTrackUrls", () => {
+  it("move o tracking da variante apex para o host servido", () => {
+    const html = `<a href="https://marca.online/api/track/r/${ID}?gclid=1"></a><img src="https://marca.online/api/track/pixel/${ID}.gif"><a href="https://outro.com/api/track/r/x">`;
+    const out = rehomeSnapshotTrackUrls(html, "www.marca.online");
+    assert.ok(out.includes(`https://www.marca.online/api/track/r/${ID}?gclid=1`));
+    assert.ok(out.includes(`https://www.marca.online/api/track/pixel/${ID}.gif`));
+    assert.ok(out.includes("https://outro.com/api/track/r/x"));
+    assert.equal(rehomeSnapshotTrackUrls(out, "www.marca.online"), out);
   });
 });

@@ -251,3 +251,31 @@ describe("rehomePlatformTrackUrls", () => {
     expect(rehomePlatformTrackUrls(content, "https://www.dclickora.com/api")).toBe(content);
   });
 });
+
+describe("public presell links on the certified hostname", () => {
+  const apex = domain({
+    id: "a",
+    hostname: "marca.online",
+    public_hostname: "www.marca.online",
+    hosting_mode: "isolated_cf",
+    https_ready: true,
+    is_default: true,
+  });
+
+  it("builds presell URLs on public_hostname", () => {
+    expect(getPublicPresellOriginForPresell([apex], "a")).toBe("https://www.marca.online");
+    expect(getPublicPresellOriginForPresell([apex], null)).toBe("https://www.marca.online");
+    expect(
+      getPublicPresellFullUrl([apex], "a", { id: "816663c8-0000-4000-8000-000000000000", slug: "visivra" }),
+    ).toBe("https://www.marca.online/visivra");
+  });
+
+  it("rehomes CTAs baked on the apex of the same domain", () => {
+    const out = rehomePlatformTrackUrls(
+      { href: "https://marca.online/api/track/r/x?gclid=1", other: "https://outra.online/api/track/r/y" },
+      "https://www.marca.online/api",
+    );
+    expect(out.href).toBe("https://www.marca.online/api/track/r/x?gclid=1");
+    expect(out.other).toBe("https://outra.online/api/track/r/y");
+  });
+});

@@ -63,6 +63,7 @@ import {
 import { PresellAdvancedTrackingCollapsible } from "@/components/presell/PresellAdvancedTrackingCollapsible";
 import { PresellTrackingHealthPanel } from "@/components/presell/PresellTrackingHealthPanel";
 import {
+  adsHostname,
   getPublicPresellFullUrl,
   hasPublicPresellOrigin,
   listVerifiedHostingDomains,
@@ -888,7 +889,7 @@ export default function PresellManualBuilderPage() {
                 <SelectItem value="default">{t("pages.manualBuilder.defaultDomain")}</SelectItem>
                 {verifiedHostingDomains.map((d) => (
                     <SelectItem key={d.id} value={d.id}>
-                      {d.hostname}
+                      {adsHostname(d)}
                     </SelectItem>
                   ))}
               </SelectContent>

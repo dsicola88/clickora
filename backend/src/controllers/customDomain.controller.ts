@@ -28,6 +28,7 @@ import {
   edgeRoutingCnameTarget,
   edgeVerificationTxt,
   isEdgeDomainApiConfigured,
+  publicDomainHostname,
   type EdgeDomain,
   type EdgeGoLiveSummary,
 } from "../lib/isolatedEdgeDomains";
@@ -200,6 +201,8 @@ function mapRow(
   const base: Record<string, unknown> = {
     id: d.id,
     hostname: d.hostname,
+    /** Hostname com certificado para links públicos (`www.` no apex do Cloudflare for SaaS). */
+    public_hostname: publicDomainHostname(d),
     verification_token: d.verificationToken,
     status: d.status,
     verified_at: d.verifiedAt?.toISOString() ?? null,

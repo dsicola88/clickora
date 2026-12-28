@@ -184,7 +184,11 @@ export function resolvePendingDnsForDisplay(d: CustomDomainDto): CustomDomainPen
 /**
  * Hostname com certificado. No Cloudflare gratuito o apex não recebe SSL: o CNAME real é `www`.
  */
-export function adsHostname(d: Pick<CustomDomainDto, "hostname" | "hosting_dns_hint" | "pending_dns">): string {
+export function adsHostname(
+  d: Pick<CustomDomainDto, "hostname" | "public_hostname" | "hosting_dns_hint" | "pending_dns">,
+): string {
+  const fromApi = d.public_hostname?.trim();
+  if (fromApi) return fromApi;
   const pendingHost =
     d.pending_dns && "cname" in d.pending_dns ? d.pending_dns.cname?.host : undefined;
   const label = pendingHost || d.hosting_dns_hint?.host;
@@ -214,6 +218,7 @@ export function mergeCustomDomainDto(prev: CustomDomainDto, next: CustomDomainDt
   return {
     ...prev,
     ...next,
+    public_hostname: next.public_hostname ?? prev.public_hostname,
     hosting_dns_hint: next.hosting_dns_hint ?? prev.hosting_dns_hint,
     pending_dns: next.pending_dns ?? prev.pending_dns,
   };

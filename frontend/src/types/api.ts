@@ -220,6 +220,8 @@ export interface ContinuityOverviewDto {
 export interface CustomDomainDto {
   id: string;
   hostname: string;
+  /** Hostname com certificado para links públicos (`www.` no apex do hosting isolado). */
+  public_hostname?: string | null;
   verification_token: string;
   status: "pending" | "verified";
   verified_at: string | null;

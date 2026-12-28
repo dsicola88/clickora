@@ -24,6 +24,7 @@ import { presellService } from "@/services/presellService";
 import { useCustomDomains } from "@/hooks/useCustomDomains";
 import { trafficRotatorsService } from "@/services/trafficRotatorsService";
 import {
+  adsHostname,
   getPublicPresellFullUrl,
   isCustomDomainHttpsPendingForPresell,
   listVerifiedHostingDomains,
@@ -1221,7 +1222,7 @@ export default function CreatePresellWizardPage() {
                   <SelectItem value="default">{t("pages.createPresell.defaultDomain")}</SelectItem>
                   {listVerifiedHostingDomains(customDomains).map((d) => (
                       <SelectItem key={d.id} value={d.id}>
-                        {d.hostname}
+                        {adsHostname(d)}
                         {d.is_default ? t("pages.createPresell.defaultSuffix") : ""}
                       </SelectItem>
                     ))}

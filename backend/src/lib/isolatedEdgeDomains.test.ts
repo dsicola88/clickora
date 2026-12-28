@@ -3,6 +3,8 @@ import { describe, it } from "node:test";
 import type { CloudflareCustomHostname } from "./cloudflareCustomHostnames";
 import {
   cloudflareCertificateHostname,
+  publicDomainHostname,
+  rehomeDomainUrl,
   summarizeCloudflareGoLive,
   type CloudflareDnsObservation,
 } from "./isolatedEdgeDomains";
@@ -31,6 +33,49 @@ describe("cloudflareCertificateHostname", () => {
     assert.equal(cloudflareCertificateHostname("loja.com.br"), "www.loja.com.br");
     assert.equal(cloudflareCertificateHostname("www.loja.com"), "www.loja.com");
     assert.equal(cloudflareCertificateHostname("go.marca.com"), "go.marca.com");
+  });
+});
+
+describe("publicDomainHostname", () => {
+  const keys = ["CLOUDFLARE_API_TOKEN", "CLOUDFLARE_ZONE_ID", "CLOUDFLARE_SAAS_CNAME_TARGET"] as const;
+  function withCloudflare(fn: () => void) {
+    const prev = keys.map((k) => process.env[k]);
+    process.env.CLOUDFLARE_API_TOKEN = "tok";
+    process.env.CLOUDFLARE_ZONE_ID = "zone";
+    process.env.CLOUDFLARE_SAAS_CNAME_TARGET = TARGET;
+    try {
+      fn();
+    } finally {
+      keys.forEach((k, i) => {
+        if (prev[i] === undefined) delete process.env[k];
+        else process.env[k] = prev[i];
+      });
+    }
+  }
+  const isolated = { hostname: "bestoffertoday.online", hostingMode: "isolated_cf", vercelDomainRegistered: false };
+
+  it("apex isolado usa www; legado e subdomínio ficam", () => {
+    withCloudflare(() => {
+      assert.equal(publicDomainHostname(isolated), "www.bestoffertoday.online");
+      assert.equal(publicDomainHostname({ ...isolated, hostname: "go.marca.com" }), "go.marca.com");
+      assert.equal(publicDomainHostname({ ...isolated, hostingMode: "shared_edge" }), "bestoffertoday.online");
+      assert.equal(publicDomainHostname({ ...isolated, vercelDomainRegistered: true }), "bestoffertoday.online");
+      assert.equal(publicDomainHostname({ hostname: "bestoffertoday.online" }), "bestoffertoday.online");
+    });
+  });
+
+  it("rehomeDomainUrl só troca o host do mesmo domínio", () => {
+    withCloudflare(() => {
+      assert.equal(
+        rehomeDomainUrl("https://bestoffertoday.online/visivra?gclid=abc", isolated),
+        "https://www.bestoffertoday.online/visivra?gclid=abc",
+      );
+      assert.equal(rehomeDomainUrl("https://outro.com/x", isolated), "https://outro.com/x");
+      assert.equal(
+        rehomeDomainUrl("https://www.bestoffertoday.online/x", isolated),
+        "https://www.bestoffertoday.online/x",
+      );
+    });
   });
 });
 

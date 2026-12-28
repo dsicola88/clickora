@@ -2,7 +2,8 @@ import { Request, Response } from "express";
 import { z } from "zod";
 import { Prisma, RotatorDeviceRule, TrafficRotatorMode } from "@prisma/client";
 import { systemPrisma } from "../lib/prisma";
-import { usableTrackApiBaseForUser } from "../lib/publicApiBase";
+import { rehomeAccountDomainUrl, usableTrackApiBaseForUser } from "../lib/publicApiBase";
+import { publicDomainHostname } from "../lib/isolatedEdgeDomains";
 
 function rotatorPublicClickUrl(apiBase: string | null, rotatorId: string): string | null {
   return apiBase ? `${apiBase}/track/rot/${rotatorId}` : null;
@@ -27,18 +28,20 @@ async function preferredOriginForPresell(userId: string, presellId: string): Pro
   const page = await systemPrisma.presellPage.findFirst({
     where: { id: presellId, userId },
     select: {
-      customDomain: { select: { hostname: true, status: true } },
+      customDomain: {
+        select: { hostname: true, status: true, hostingMode: true, vercelDomainRegistered: true },
+      },
     },
   });
   if (page?.customDomain?.status === "verified" && page.customDomain.hostname) {
-    return `https://${page.customDomain.hostname}`;
+    return `https://${publicDomainHostname(page.customDomain)}`;
   }
   const fallback = await systemPrisma.customDomain.findFirst({
     where: { userId, status: "verified", NOT: { purpose: "tracking" } },
     orderBy: [{ isDefault: "desc" }, { createdAt: "asc" }],
-    select: { hostname: true },
+    select: { hostname: true, hostingMode: true, vercelDomainRegistered: true },
   });
-  return fallback?.hostname ? `https://${fallback.hostname}` : null;
+  return fallback?.hostname ? `https://${publicDomainHostname(fallback)}` : null;
 }
 
 /** Nunca gravar localhost — reescreve landers /p|/l ou rejeita. */
@@ -304,6 +307,10 @@ export const trafficRotatorsController = {
         error: e instanceof Error ? e.message : "URL de destino inválida.",
       });
     }
+    sanitizedArms = await Promise.all(
+      sanitizedArms.map(async (a) => ({ ...a, destinationUrl: await rehomeAccountDomainUrl(userId, a.destinationUrl) })),
+    );
+    if (sanitizedBackup) sanitizedBackup = await rehomeAccountDomainUrl(userId, sanitizedBackup);
 
     const rulesPolicy =
       b.rules_policy === undefined ? undefined : b.rules_policy === null ? Prisma.JsonNull : (b.rules_policy as Prisma.InputJsonValue);

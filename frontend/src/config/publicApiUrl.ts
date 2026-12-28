@@ -13,6 +13,9 @@
  * - **Desenvolvimento sem URL:** `http://localhost:3001/api`
  */
 
+import { adsHostname } from "../lib/customDomainDnsDisplay";
+import type { CustomDomainDto } from "../types/api";
+
 const LOCAL_DEFAULT = "http://localhost:3001/api";
 const PROD_SAME_ORIGIN = "/api";
 /** Mesmo destino que `vercel.json` rewrite — tracking directo para IP correcto. */
@@ -112,6 +115,9 @@ export function getTrackApiBaseForPublicPresell(publicPresellUrl: string): strin
 
 type AccountDomainForTrack = {
   hostname: string;
+  public_hostname?: string | null;
+  hosting_dns_hint?: CustomDomainDto["hosting_dns_hint"];
+  pending_dns?: CustomDomainDto["pending_dns"];
   status: string;
   purpose?: string | null;
   is_default?: boolean | null;
@@ -150,7 +156,7 @@ export function getTrackApiBaseForAccountDomains(
       })[0] ??
     eligible[0];
   if (!preferred?.hostname) return null;
-  return normalizeToApiBaseUrl(`https://${preferred.hostname}/api`);
+  return normalizeToApiBaseUrl(`https://${adsHostname(preferred)}/api`);
 }
 
 /** Hosting/both verificado → `/api` no lander (quando não há domínio só de tracking). */
@@ -169,7 +175,7 @@ export function getLanderApiBaseForAccountDomains(
       return ta - tb;
     })[0];
   if (!preferred?.hostname) return null;
-  return normalizeToApiBaseUrl(`https://${preferred.hostname}/api`);
+  return normalizeToApiBaseUrl(`https://${adsHostname(preferred)}/api`);
 }
 
 /** Export/embed: domínio de tracking da conta se existir; senão host da lander. */

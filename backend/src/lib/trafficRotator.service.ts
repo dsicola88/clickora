@@ -8,6 +8,7 @@ import {
   rotatorDestinationProbeEnabled,
 } from "./rotatorDestinationHealth";
 import { pickWeightedIndex } from "./rotatorWeights";
+import { rehomeAccountDomainUrl } from "./publicApiBase";
 
 function parseCountriesJson(j: Prisma.JsonValue | null | undefined): string[] | null {
   if (j == null) return null;
@@ -284,7 +285,7 @@ export async function pickRotatorDestination(
       if (!shouldProbe) {
         chosen = stickyArm;
       } else {
-        const health = await probe(stickyArm.destinationUrl.trim());
+        const health = await probe(await rehomeAccountDomainUrl(rot.userId, stickyArm.destinationUrl.trim()));
         if (health.healthy) {
           chosen = stickyArm;
         } else {
@@ -309,7 +310,7 @@ export async function pickRotatorDestination(
 
     if (!shouldProbe) break;
 
-    const health = await probe(chosen.destinationUrl.trim());
+    const health = await probe(await rehomeAccountDomainUrl(rot.userId, chosen.destinationUrl.trim()));
     if (health.healthy) break;
 
     failedIds.add(chosen.id);
