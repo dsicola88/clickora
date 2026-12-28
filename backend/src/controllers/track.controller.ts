@@ -41,7 +41,7 @@ import { sendSafeVisitorPage } from "../lib/presellEnterpriseCloak";
 import { datacenterClickMeta, datacenterClickPlace } from "../lib/ipNetworkClass";
 import { reportCloudClickMeta } from "../lib/reportCloudIpRanges";
 import { assertPresellAllowedOnRequestHost } from "../lib/presellHostAccess";
-import { getRequestHostname } from "../lib/requestHost";
+import { getRequestHostname, hostsForLandingRefererCheck } from "../lib/requestHost";
 import { shouldEnforceComplianceServeBlock } from "../compliance/evaluate";
 import { pickRotatorDestination, stickyRotatorCookieName } from "../lib/trafficRotator.service";
 import { buildStickyRotatorSetCookie, isSecureRequest } from "../lib/stickyRotatorCookie";
@@ -83,6 +83,7 @@ import {
   realUtmDimensionBody,
   realUtmDimensionQuery,
   requestCookieValue,
+  mergeLandingRefererIntoQuery,
 } from "../lib/trackQueryHelpers";
 import { formatDeviceLabel, parseUserAgent, routingDeviceFromUserAgent } from "../lib/parseUserAgent";
 import { isFunnelStep, recordAffiliateFunnelStep } from "../lib/funnelStepEvent";
@@ -486,7 +487,12 @@ async function redirectToOffer(req: Request, res: Response) {
   /** Soft: CGNAT Ads nunca recebe JSON 429 no hop de oferta. */
   if (await earlyTrackRateLimit(req, res, { softForOfferHop: true })) return;
   const presellId = req.params.presellId;
-  const parsed = parseLenientHopQuery(redirectSchema, req.query as Record<string, unknown>);
+  const hopQuery = mergeLandingRefererIntoQuery(
+    req.query as Record<string, unknown>,
+    req.headers.referer,
+    hostsForLandingRefererCheck(req),
+  );
+  const parsed = parseLenientHopQuery(redirectSchema, hopQuery);
   if (parsed.dropped.length) console.info("[track/r] parâmetros inválidos ignorados", { presellId, keys: parsed.dropped });
   const {
     to: toRaw,
@@ -842,7 +848,14 @@ async function rotatorRedirectToTarget(req: Request, res: Response) {
     return res.status(404).json({ error: "Rotador não encontrado" });
   }
 
-  const parsed = parseLenientHopQuery(rotatorPublicQuerySchema, req.query as Record<string, unknown>);
+  const parsed = parseLenientHopQuery(
+    rotatorPublicQuerySchema,
+    mergeLandingRefererIntoQuery(
+      req.query as Record<string, unknown>,
+      req.headers.referer,
+      hostsForLandingRefererCheck(req),
+    ),
+  );
     if (parsed.dropped.length) console.info("[track/rot] parâmetros inválidos ignorados", { keys: parsed.dropped });
     const q = parsed.data;
     const {
@@ -1211,7 +1224,13 @@ export const trackController = {
     /** Limite excedido (ex.: CGNAT): GIF normal sem gravar — o browser nunca vê 429. */
     if (!(await consumeTrackRateLimitAsync(extractClientIp(req)))) return sendTrackingPixelGif(res);
     const presellId = req.params.presellId;
-    const attr = impressionAttributionFromPixelQuery(req.query);
+    const attr = impressionAttributionFromPixelQuery(
+      mergeLandingRefererIntoQuery(
+        req.query as Record<string, unknown>,
+        req.headers.referer,
+        hostsForLandingRefererCheck(req),
+      ) as Request["query"],
+    );
     const page = await systemPrisma.presellPage.findUnique({ where: { id: presellId } });
     if (!page || page.status !== "published") return res.status(404).end();
     if (

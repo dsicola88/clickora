@@ -15,6 +15,7 @@ import { APP_PAGE_SHELL_PRO } from "@/lib/appPageLayout";
 import { ProInlineLink, ProPageHeader } from "@/components/enterprise/ProShell";
 import { ReportsHealthPanel } from "@/components/ReportsHealthPanel";
 import { analyticsService } from "@/services/analyticsService";
+import { presellService } from "@/services/presellService";
 import type { TrackingEvent } from "@/types/api";
 import { LoadingState } from "@/components/LoadingState";
 import { ErrorState } from "@/components/ErrorState";
@@ -292,6 +293,8 @@ export default function Relatorios() {
             { key: "ip", header: "IP" },
             { key: "eventLabel", header: t("pages.reports.colEvent") },
             { key: "keyword", header: t("common.keyword") },
+            { key: "pageLabel", header: t("pages.reports.colPage") },
+            { key: "utm_campaign", header: t("pages.reports.colCampaign") },
             { key: "device", header: t("pages.results.thDevice") },
             { key: "country", header: t("pages.reports.colCountry") },
             { key: "type", header: t("pages.reports.typeLegend") },
@@ -384,6 +387,24 @@ export default function Relatorios() {
       setExporting(null);
     }
   };
+
+  const presellsQuery = useQuery({
+    queryKey: ["relatorios", "presells"],
+    queryFn: async () => {
+      const { data, error } = await presellService.getAll();
+      if (error) throw new Error(error);
+      return Array.isArray(data) ? data : [];
+    },
+    staleTime: 60_000,
+  });
+  const presellLabelById = useMemo(() => {
+    const map = new Map<string, string>();
+    for (const page of presellsQuery.data ?? []) {
+      const label = page.title?.trim() || page.slug?.trim() || "";
+      if (page.id && label) map.set(page.id, label);
+    }
+    return map;
+  }, [presellsQuery.data]);
 
   const impressionsQuery = useQuery({
     queryKey: ["relatorios", "events", "impression-lead", applied.from, applied.to, "with-bots"],
@@ -597,6 +618,7 @@ export default function Relatorios() {
         keyword: keyword.trim() || "—",
         keywordMacro: Boolean(e.utm_term_macro),
         utm_campaign: utmCamp?.trim() || "—",
+        pageLabel: (e.presell_id && presellLabelById.get(e.presell_id)) || "—",
         utm_content: utmCont?.trim() || "—",
         contentMacro: Boolean(e.utm_content_macro),
         lastAccess: dt,
@@ -616,7 +638,7 @@ export default function Relatorios() {
         statusTitle: q.detail,
       };
     });
-  }, [impressionsQuery.data]);
+  }, [impressionsQuery.data, presellLabelById, numLocale, t]);
 
   const clickRows = useMemo(() => {
     const raw = Array.isArray(clicksQuery.data) ? clicksQuery.data : [];
@@ -644,6 +666,7 @@ export default function Relatorios() {
         keyword: keyword.trim() || "—",
         keywordMacro: Boolean(e.utm_term_macro),
         utm_campaign: utmCamp?.trim() || "—",
+        pageLabel: (e.presell_id && presellLabelById.get(e.presell_id)) || "—",
         utm_content: utmCont?.trim() || "—",
         contentMacro: Boolean(e.utm_content_macro),
         lastAccess: dt,
@@ -663,7 +686,7 @@ export default function Relatorios() {
         statusTitle: quality.detail,
       };
     });
-  }, [clicksQuery.data]);
+  }, [clicksQuery.data, presellLabelById, numLocale, t]);
 
   const datacenterIpsForAds = useMemo(
     () => collectDatacenterIpsForGoogleAdsExclusion(clickRows),
@@ -806,6 +829,7 @@ export default function Relatorios() {
         "ip",
         "eventLabel",
         "keyword",
+        "pageLabel",
         "utm_campaign",
         "utm_content",
         "device",
@@ -827,6 +851,7 @@ export default function Relatorios() {
         "clickId",
         "eventLabel",
         "keyword",
+        "pageLabel",
         "utm_campaign",
         "utm_content",
         "device",
@@ -1310,6 +1335,9 @@ export default function Relatorios() {
                           {t("common.keyword")}
                         </th>
                         <th className="text-left py-3 px-3 font-medium text-muted-foreground">
+                          {t("pages.reports.colPage")}
+                        </th>
+                        <th className="text-left py-3 px-3 font-medium text-muted-foreground">
                           {t("pages.reports.colCampaign")}
                         </th>
                         <th className="text-left py-3 px-3 font-medium text-muted-foreground">
@@ -1357,7 +1385,7 @@ export default function Relatorios() {
                     <tbody>
                       {accessDisplay.slice.length === 0 ? (
                         <tr>
-                          <td colSpan={14} className="py-12 text-center text-sm text-muted-foreground">
+                          <td colSpan={15} className="py-12 text-center text-sm text-muted-foreground">
                             {t("pages.reports.emptyRange")}
                           </td>
                         </tr>
@@ -1377,6 +1405,9 @@ export default function Relatorios() {
                               </span>
                             </td>
                             <td className="py-2.5 px-3 text-xs">{dimCell(row.keyword === "—" ? "" : row.keyword, row.keywordMacro, t("pages.reports.macroTitle"))}</td>
+                            <td className="py-2.5 px-3 text-xs max-w-[160px] truncate" title={row.pageLabel}>
+                              {row.pageLabel}
+                            </td>
                             <td className="py-2.5 px-3 text-muted-foreground text-xs max-w-[140px] truncate">
                               {row.utm_campaign}
                             </td>
@@ -1565,6 +1596,9 @@ export default function Relatorios() {
                           {t("common.keyword")}
                         </th>
                         <th className="text-left py-3 px-3 font-medium text-muted-foreground">
+                          {t("pages.reports.colPage")}
+                        </th>
+                        <th className="text-left py-3 px-3 font-medium text-muted-foreground">
                           {t("pages.reports.colCampaign")}
                         </th>
                         <th className="text-left py-3 px-3 font-medium text-muted-foreground">
@@ -1612,7 +1646,7 @@ export default function Relatorios() {
                     <tbody>
                       {clickDisplay.slice.length === 0 ? (
                         <tr>
-                          <td colSpan={14} className="py-12 text-center text-sm text-muted-foreground">
+                          <td colSpan={15} className="py-12 text-center text-sm text-muted-foreground">
                             {t("pages.reports.emptyRange")}
                           </td>
                         </tr>
@@ -1629,6 +1663,9 @@ export default function Relatorios() {
                               {row.clickId}
                             </td>
                             <td className="py-2.5 px-3 text-xs">{dimCell(row.keyword === "—" ? "" : row.keyword, row.keywordMacro, t("pages.reports.macroTitle"))}</td>
+                            <td className="py-2.5 px-3 text-xs max-w-[160px] truncate" title={row.pageLabel}>
+                              {row.pageLabel}
+                            </td>
                             <td className="py-2.5 px-3 text-muted-foreground text-xs max-w-[140px] truncate">
                               {row.utm_campaign}
                             </td>

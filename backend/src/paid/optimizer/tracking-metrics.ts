@@ -10,10 +10,22 @@ import { prisma } from "../paidPrisma";
 export type TrackingCampaignMetrics = {
   clicks: number;
   impressions: number;
+  /** Visitas pagas distintas com ID Google real (gclid/gbraid/wbraid). Base da captura. */
+  paidLandings: number;
   conversionEvents: number;
   approvedConversions: number;
   revenueUsd: number;
 };
+
+/** ID de rede real no metadata — ignora macros `{gclid}` e valores vazios. */
+function sqlRealClickId(expr: Prisma.Sql): Prisma.Sql {
+  return Prisma.sql`(
+    NULLIF(TRIM(COALESCE(${expr}, '')), '') IS NOT NULL
+    AND TRIM(COALESCE(${expr}, '')) !~ '^\\{[\\w.]+\\}$'
+    AND TRIM(COALESCE(${expr}, '')) !~ '^\\{\\{[\\w.]+\\}\\}$'
+    AND TRIM(COALESCE(${expr}, '')) !~* '^%7B[\\w.]+%7D$'
+  )`;
+}
 
 /** Só dígitos: o ID vem da API Google e entra na query como texto. */
 export function googleCampaignIdDigits(raw: string | null | undefined): string | null {
@@ -49,6 +61,7 @@ export async function aggregateTrackingMetricsForCampaign(args: {
     {
       clicks: bigint;
       impressions: bigint;
+      paid_landings: bigint;
       conversion_events: bigint;
       approved_conversions: bigint;
       revenue_usd: unknown;
@@ -57,6 +70,21 @@ export async function aggregateTrackingMetricsForCampaign(args: {
     SELECT
       COUNT(*) FILTER (WHERE te.event_type::text = 'click')::bigint AS clicks,
       COUNT(*) FILTER (WHERE te.event_type::text = 'impression')::bigint AS impressions,
+      COUNT(DISTINCT CASE
+        WHEN te.event_type::text = 'impression'
+          AND COALESCE(te.metadata->>'is_bot', '') <> 'true'
+          AND COALESCE(te.metadata->>'exclude_from_kpi', '') <> 'true'
+          AND (
+            ${sqlRealClickId(Prisma.sql`te.metadata->>'gclid'`)}
+            OR ${sqlRealClickId(Prisma.sql`te.metadata->>'gbraid'`)}
+            OR ${sqlRealClickId(Prisma.sql`te.metadata->>'wbraid'`)}
+          )
+        THEN COALESCE(
+          NULLIF(TRIM(te.metadata->>'gclid'), ''),
+          NULLIF(TRIM(te.metadata->>'gbraid'), ''),
+          NULLIF(TRIM(te.metadata->>'wbraid'), '')
+        )
+      END)::bigint AS paid_landings,
       COUNT(*) FILTER (WHERE te.event_type::text IN ('conversion', 'sale'))::bigint AS conversion_events,
       COALESCE((
         SELECT COUNT(*)::bigint
@@ -90,6 +118,7 @@ export async function aggregateTrackingMetricsForCampaign(args: {
     return {
       clicks: 0,
       impressions: 0,
+      paidLandings: 0,
       conversionEvents: 0,
       approvedConversions: 0,
       revenueUsd: 0,
@@ -101,6 +130,7 @@ export async function aggregateTrackingMetricsForCampaign(args: {
   return {
     clicks: Number(row.clicks),
     impressions: Number(row.impressions),
+    paidLandings: Number(row.paid_landings ?? 0),
     conversionEvents: Number(row.conversion_events),
     approvedConversions: Number(row.approved_conversions),
     revenueUsd: Number.isFinite(revenueUsd) ? revenueUsd : 0,

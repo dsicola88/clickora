@@ -7,6 +7,7 @@ import {
   firstQueryString,
   parseCsvSimple,
   requestCookieValue,
+  mergeLandingRefererIntoQuery,
 } from "./trackQueryHelpers";
 
 describe("trackQueryHelpers", () => {
@@ -44,5 +45,47 @@ describe("trackQueryHelpers", () => {
     const req = { headers: { cookie: "_fbp=fb.1.2; other=1" } } as Parameters<typeof requestCookieValue>[0];
     assert.equal(requestCookieValue(req, "_fbp"), "fb.1.2");
     assert.equal(requestCookieValue(req, "missing"), undefined);
+  });
+
+  it("Referer da lander preenche gclid e utm_term em falta", () => {
+    const merged = mergeLandingRefererIntoQuery(
+      {},
+      "https://www.bestoffertoday.online/natron-prime-3t9w?gclid=Cj0REAL&utm_term=natron+prime&utm_campaign=natron-prime",
+      ["www.bestoffertoday.online"],
+    );
+    assert.equal(merged.gclid, "Cj0REAL");
+    assert.equal(merged.utm_term, "natron prime");
+    assert.equal(merged.utm_campaign, "natron-prime");
+  });
+
+  it("não substitui parâmetro já presente no hop", () => {
+    const merged = mergeLandingRefererIntoQuery(
+      { utm_term: "kept" },
+      "https://lp.example/p?utm_term=from-referer&gclid=G1",
+      ["lp.example"],
+    );
+    assert.equal(merged.utm_term, "kept");
+    assert.equal(merged.gclid, "G1");
+  });
+
+  it("ignora Referer que não é URL", () => {
+    assert.deepEqual(mergeLandingRefererIntoQuery({ a: "1" }, "not-a-url", ["lp.example"]), { a: "1" });
+  });
+
+  it("ignora Referer de outro domínio e macros", () => {
+    const foreign = mergeLandingRefererIntoQuery(
+      {},
+      "https://evil.example/p?gclid=FAKE&utm_term=stolen",
+      ["www.bestoffertoday.online"],
+    );
+    assert.equal(foreign.gclid, undefined);
+    assert.equal(foreign.utm_term, undefined);
+    const macro = mergeLandingRefererIntoQuery(
+      {},
+      "https://lp.example/p?gclid={gclid}&utm_term={keyword}",
+      ["lp.example"],
+    );
+    assert.equal(macro.gclid, undefined);
+    assert.equal(macro.utm_term, undefined);
   });
 });

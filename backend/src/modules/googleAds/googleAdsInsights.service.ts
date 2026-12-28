@@ -9,6 +9,7 @@ import {
 } from "./googleAds.service";
 import { googleAdsErrorText } from "./googleAdsApiErrors";
 import { onlyDigits } from "../../lib/stringPrimitives";
+import { parseGoogleAdsMetrics } from "../../paid/google-ads-metric-fields";
 
 const DIGITS_ONLY = /^\d+$/;
 
@@ -161,24 +162,20 @@ export async function fetchGoogleAdsKeywordInsights(input: {
     const merged = mergeMetricRows(
       list,
       (row) => {
-        const camp = (row.campaign as { name?: string } | undefined)?.name ?? "";
-        const ag = (row.ad_group as { name?: string } | undefined)?.name ?? "";
+        const camp = ((row.campaign ?? row.Campaign) as { name?: string } | undefined)?.name ?? "";
+        const ag = ((row.ad_group ?? row.adGroup) as { name?: string } | undefined)?.name ?? "";
         const kw =
-          (row.ad_group_criterion as { keyword?: { text?: string } } | undefined)?.keyword?.text ?? "";
+          ((row.ad_group_criterion ?? row.adGroupCriterion) as { keyword?: { text?: string } } | undefined)
+            ?.keyword?.text ?? "";
         return [camp, ag, kw];
       },
       (row) => {
-        const m = row.metrics as {
-          impressions?: unknown;
-          clicks?: unknown;
-          cost_micros?: unknown;
-          conversions?: unknown;
-        } | undefined;
+        const m = parseGoogleAdsMetrics(row);
         return {
-          im: Number(m?.impressions ?? 0),
-          cl: Number(m?.clicks ?? 0),
-          co: Number(m?.cost_micros ?? 0),
-          cv: Number(m?.conversions ?? 0),
+          im: m.impressions,
+          cl: m.clicks,
+          co: m.cost_micros,
+          cv: m.conversions,
         };
       },
     );

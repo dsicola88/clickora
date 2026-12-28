@@ -16,6 +16,18 @@ import { onlyDigits } from "../../lib/stringPrimitives";
 
 const DIGITS = /^\d+$/;
 
+/** Chave estável para juntar custo Google com utm_term do clique. */
+export function keywordCostKey(raw: string | null | undefined): string {
+  return (raw ?? "")
+    .trim()
+    .toLowerCase()
+    .replace(/\+/g, " ")
+    .replace(/\s+/g, " ")
+    .replace(/^\[(.+)\]$/, "$1")
+    .replace(/^"(.+)"$/, "$1")
+    .trim();
+}
+
 function dayUtc(d: Date): Date {
   return new Date(Date.UTC(d.getUTCFullYear(), d.getUTCMonth(), d.getUTCDate()));
 }
@@ -169,12 +181,13 @@ async function syncGoogleForUser(
         clicks?: unknown;
         impressions?: unknown;
       } | undefined;
-      const camp = (row.campaign as { name?: string } | undefined)?.name ?? "";
-      const agObj = row.ad_group as { name?: string; id?: string | number } | undefined;
+      const camp = ((row.campaign ?? row.Campaign) as { name?: string } | undefined)?.name ?? "";
+      const agObj = (row.ad_group ?? row.adGroup) as { name?: string; id?: string | number } | undefined;
       const ag = agObj?.name ?? "";
       const agId = agObj?.id != null ? String(agObj.id) : "";
       const kw =
-        (row.ad_group_criterion as { keyword?: { text?: string } } | undefined)?.keyword?.text ?? "";
+        ((row.ad_group_criterion ?? row.adGroupCriterion) as { keyword?: { text?: string } } | undefined)
+          ?.keyword?.text ?? "";
       if (!seg?.date) continue;
       const date = dayUtc(new Date(`${seg.date}T00:00:00.000Z`));
       const cost = Number(m?.costMicros ?? m?.cost_micros ?? 0);
@@ -425,7 +438,8 @@ export async function sumPersistedKeywordCosts(input: {
   });
   const map = new Map<string, number>();
   for (const r of rows) {
-    const k = r.entityKey.toLowerCase();
+    const k = keywordCostKey(r.entityKey);
+    if (!k) continue;
     map.set(k, (map.get(k) || 0) + Number(r.costMicros) / 1_000_000);
   }
   return map;

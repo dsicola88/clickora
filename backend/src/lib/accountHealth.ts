@@ -128,20 +128,27 @@ export async function buildAccountHealth(args: {
 
   const webhookOk = planAllowsAffiliateWebhook(sub?.plan);
   const googleOk = pipelineUser ? isGoogleAdsMetricsReadyForUser(pipelineUser) : false;
-  const metaOk = pipelineUser
-    ? isMetaCapiReadyForUser({
-        metaCapiEnabled: pipelineUser.metaCapiEnabled,
-        metaPixelId: pipelineUser.metaPixelId ?? null,
-        metaAccessToken: pipelineUser.metaAccessToken ?? null,
-      })
-    : false;
-  const tiktokOk = pipelineUser
-    ? isTikTokEventsReadyForUser({
-        tiktokEventsEnabled: pipelineUser.tiktokEventsEnabled,
-        tiktokPixelId: pipelineUser.tiktokPixelId ?? null,
-        tiktokEventsAccessToken: pipelineUser.tiktokEventsAccessToken ?? null,
-      })
-    : false;
+  /** Meta/TikTok só bloqueiam a conta quando esse canal está ligado. */
+  const metaEnabled = Boolean(pipelineUser?.metaCapiEnabled);
+  const tiktokEnabled = Boolean(pipelineUser?.tiktokEventsEnabled);
+  const metaOk = !metaEnabled
+    ? true
+    : pipelineUser
+      ? isMetaCapiReadyForUser({
+          metaCapiEnabled: pipelineUser.metaCapiEnabled,
+          metaPixelId: pipelineUser.metaPixelId ?? null,
+          metaAccessToken: pipelineUser.metaAccessToken ?? null,
+        })
+      : false;
+  const tiktokOk = !tiktokEnabled
+    ? true
+    : pipelineUser
+      ? isTikTokEventsReadyForUser({
+          tiktokEventsEnabled: pipelineUser.tiktokEventsEnabled,
+          tiktokPixelId: pipelineUser.tiktokPixelId ?? null,
+          tiktokEventsAccessToken: pipelineUser.tiktokEventsAccessToken ?? null,
+        })
+      : false;
   const last_cost_sync_at = costSyncRow?.syncedAt?.toISOString() ?? null;
   const costFreshness = evaluateCostSyncFreshness({
     syncedAt: costSyncRow?.syncedAt,
@@ -256,18 +263,22 @@ export async function buildAccountHealth(args: {
       id: "meta_capi_configured",
       ok: metaOk,
       title: "Meta CAPI configurada",
-      detail: metaOk
-        ? "Pixel e token Meta prontos para envio server-side."
-        : "Ligue pixel + token em Integrações → Pixels (Meta CAPI) para fechar o loop de conversões.",
+      detail: !metaEnabled
+        ? "Meta não está ligada nesta conta. Só é precisa se anunciar na Meta."
+        : metaOk
+          ? "Pixel e token Meta prontos para envio server-side."
+          : "Ligue pixel + token em Integrações → Pixels (Meta CAPI) para fechar o loop de conversões.",
       href: "/integracoes/pixels",
     },
     {
       id: "tiktok_events_configured",
       ok: tiktokOk,
       title: "TikTok Events configurado",
-      detail: tiktokOk
-        ? "Pixel e token TikTok prontos para Events API."
-        : "Ligue pixel + token em Integrações → Pixels (TikTok Events) para medir conversões.",
+      detail: !tiktokEnabled
+        ? "TikTok não está ligado nesta conta. Só é preciso se anunciar no TikTok."
+        : tiktokOk
+          ? "Pixel e token TikTok prontos para Events API."
+          : "Ligue pixel + token em Integrações → Pixels (TikTok Events) para medir conversões.",
       href: "/integracoes/pixels",
     },
     {

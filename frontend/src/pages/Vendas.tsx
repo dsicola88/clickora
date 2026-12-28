@@ -33,7 +33,7 @@ import { LoadingState } from "@/components/LoadingState";
 import { ErrorState } from "@/components/ErrorState";
 import { SyncHealthBanner } from "@/components/SyncHealthBanner";
 import { analyticsService } from "@/services/analyticsService";
-import { rangeLast30Days } from "@/lib/dateRangePresets";
+import { rangeToday } from "@/lib/dateRangePresets";
 import { useAppLocale } from "@/i18n/AppLocaleProvider";
 import { fill, numberLocaleFor } from "@/i18n";
 import {
@@ -89,7 +89,7 @@ const STAGE_TONE: Record<string, string> = {
 export default function Vendas() {
   const { t, locale } = useAppLocale();
   const numLocale = numberLocaleFor(locale);
-  const initial = useMemo(() => rangeLast30Days(), []);
+  const initial = useMemo(() => rangeToday(), []);
   const [from, setFrom] = useState(initial.from);
   const [to, setTo] = useState(initial.to);
   const [keyword, setKeyword] = useState("all");
@@ -285,7 +285,15 @@ export default function Vendas() {
         {stages.map((s) => (
           <ProKpiCell
             key={s.id}
-            label={s.label}
+            label={
+              s.id === "impressions"
+                ? t("pages.funnel.labelImpressions")
+                : s.id === "clicks"
+                  ? t("pages.funnel.labelClicks")
+                  : s.id === "checkouts"
+                    ? t("pages.funnel.labelCheckouts")
+                    : t("pages.funnel.labelSales")
+            }
             value={int(s.count, numLocale)}
             hint={
               s.rate_from_previous != null
@@ -331,7 +339,15 @@ export default function Vendas() {
                 return (
                   <div key={s.id} className="space-y-1">
                     <div className="flex items-baseline justify-between gap-2 text-sm">
-                      <span className="font-medium text-foreground">{s.label}</span>
+                      <span className="font-medium text-foreground">
+                        {s.id === "impressions"
+                          ? t("pages.funnel.labelImpressions")
+                          : s.id === "clicks"
+                            ? t("pages.funnel.labelClicks")
+                            : s.id === "checkouts"
+                              ? t("pages.funnel.labelCheckouts")
+                              : t("pages.funnel.labelSales")}
+                      </span>
                       <span className="tabular-nums text-muted-foreground">
                         {int(s.count, numLocale)}
                         {s.rate_from_previous != null ? (

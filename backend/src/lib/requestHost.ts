@@ -79,6 +79,41 @@ function pushUrlHostname(raw: string | undefined, out: string[]): void {
 }
 
 /**
+ * Hosts do pedido que podem autorizar herança do Referer.
+ * Não usa o próprio Referer: senão um Referer estrangeiro autorizava-se a si.
+ */
+export function hostsForLandingRefererCheck(req: Request): string[] {
+  const chain: string[] = [];
+  const fromEdge = trustedEdgeOriginalHost(req);
+  if (fromEdge) chain.push(fromEdge);
+  pushHostParts(firstHeader(req, "x-vercel-forwarded-host"), chain);
+  pushHostParts(firstHeader(req, "x-forwarded-host"), chain);
+  pushHostParts(firstHeader(req, "x-original-host"), chain);
+  pushHostParts(firstHeader(req, "cf-connecting-host"), chain);
+  parseForwardedHeaderForHost(firstHeader(req, "forwarded"), chain);
+  try {
+    const h = req.hostname;
+    if (typeof h === "string" && h.length) {
+      const hostOnly = h.split(":")[0].trim().toLowerCase();
+      if (hostOnly) chain.push(hostOnly);
+    }
+  } catch {
+    // ignore
+  }
+  pushHostParts(firstHeader(req, "host"), chain);
+
+  const out: string[] = [];
+  const seen = new Set<string>();
+  for (const h of chain) {
+    const n = normalizeHostname(h);
+    if (!n || seen.has(n)) continue;
+    seen.add(n);
+    if (n === "localhost" || n === "127.0.0.1" || !isForwardedInfrastructureHost(n)) out.push(n);
+  }
+  return out;
+}
+
+/**
  * Hostname público do visitante (minúsculas, sem porta), para corresponder a `CustomDomain.hostname`.
  *
  * Com Vercel → Railway, `Host` pode ser `*.railway.app`; por isso lemos vários forwarded headers

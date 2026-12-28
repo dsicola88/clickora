@@ -1,5 +1,6 @@
 import type { Request } from "express";
 import { isUnreplacedAdMacro, normalizeUtmDimension } from "./adUrlMacros";
+import { hostnameLookupVariants, normalizeHostname } from "./requestHost";
 
 export function cleanAdClickId(raw: string | undefined | null): string | undefined {
   const v = typeof raw === "string" ? raw.trim() : "";
@@ -44,6 +45,59 @@ export function compactTrackingMeta(obj: Record<string, unknown>): Record<string
     if (v === undefined || v === null) continue;
     if (typeof v === "string" && !v.trim()) continue;
     out[k] = v;
+  }
+  return out;
+}
+
+const LANDING_REFERER_KEYS = [
+  "gclid",
+  "gbraid",
+  "wbraid",
+  "msclkid",
+  "fbclid",
+  "ttclid",
+  "utm_source",
+  "utm_medium",
+  "utm_campaign",
+  "utm_term",
+  "utm_content",
+  "gad_source",
+  "gad_campaignid",
+  "source",
+  "medium",
+  "campaign",
+  "sub1",
+  "sub2",
+  "sub3",
+] as const;
+
+/**
+ * Pixel estático e CTA sem query perdem o ID do anúncio.
+ * O Referer da lander (mesmo sítio) ainda traz gclid/UTMs — só preenche o que falta.
+ */
+export function mergeLandingRefererIntoQuery(
+  query: Record<string, unknown>,
+  refererHeader: unknown,
+  allowedHosts: readonly string[],
+): Record<string, unknown> {
+  const out: Record<string, unknown> = { ...query };
+  const ref = typeof refererHeader === "string" ? refererHeader.trim() : "";
+  if (!ref || allowedHosts.length === 0) return out;
+  let landing: URL;
+  try {
+    landing = new URL(ref);
+  } catch {
+    return out;
+  }
+  if (landing.protocol !== "http:" && landing.protocol !== "https:") return out;
+  const refererHost = normalizeHostname(landing.hostname);
+  const allowed = new Set(allowedHosts.flatMap((h) => hostnameLookupVariants(h)));
+  if (!refererHost || !allowed.has(refererHost)) return out;
+  for (const key of LANDING_REFERER_KEYS) {
+    if (firstQueryString(out as Request["query"], key)) continue;
+    const raw = landing.searchParams.get(key)?.trim();
+    if (!raw || isUnreplacedAdMacro(raw)) continue;
+    out[key] = raw;
   }
   return out;
 }

@@ -620,8 +620,8 @@ export function DpilotGoogleWizardPage() {
         }
         hint={
           <span>
-            Final URL = <code className="rounded bg-muted px-1 font-mono text-[11px]">/p/…</code> (não o hoplink). CTAs
-            da página → <code className="rounded bg-muted px-1 font-mono text-[11px]">/track/r/</code>. Depois gerencie no{" "}
+            Final URL = link público da presell no seu domínio (não o hoplink). CTAs
+            da página → <code className="rounded bg-muted px-1 font-mono text-[11px]">/api/track/r/</code>. Depois gerencie no{" "}
             <Link
               to={`${base}/google/campanhas`}
               className="font-medium text-foreground underline underline-offset-2 hover:text-primary"
@@ -677,7 +677,7 @@ export function DpilotGoogleWizardPage() {
               hint={
                 parseDpilotLandingQuery(searchParams)
                   ? "Veio da presell que acabou de publicar. Confirme a oferta antes de gerar o plano."
-                  : "Cole a URL pública da presell (recomendado: caminho /p/…). Removemos gclid e parâmetros de tracking da Final URL."
+                  : "Cole a URL pública da presell no seu domínio. Removemos gclid e parâmetros de tracking da Final URL."
               }
             >
               <Input
@@ -686,12 +686,12 @@ export function DpilotGoogleWizardPage() {
                 value={landingUrl}
                 onChange={(e) => setLandingUrl(e.target.value)}
                 autoComplete="url"
-                placeholder="https://seu-dominio.com/p/oferta"
+                placeholder="https://seu-dominio.com/nome-da-presell"
                 required
               />
               <p className="mt-1.5 text-[12px] leading-relaxed text-muted-foreground">
-                Não cole o hoplink da rede. Presell <code className="font-mono text-[11px]">/p/…</code> na Final URL;
-                CTAs → <code className="font-mono text-[11px]">/track/r/</code>. AdsBot deve ver a mesma página.
+                Não cole o hoplink da rede. A Final URL é o link público da presell;
+                CTAs → <code className="font-mono text-[11px]">/api/track/r/</code>. AdsBot deve ver a mesma página.
               </p>
               {feedback ? (
                 <div

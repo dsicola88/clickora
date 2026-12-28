@@ -41,6 +41,7 @@ describe("evaluateOptimizerRules", () => {
       tracking: {
         clicks: 10,
         impressions: 1000,
+        paidLandings: 0,
         conversionEvents: 0,
         approvedConversions: 0,
         revenueUsd: 0,
@@ -64,6 +65,7 @@ describe("evaluateOptimizerRules", () => {
       tracking: {
         clicks: 20,
         impressions: 5000,
+        paidLandings: 0,
         conversionEvents: 0,
         approvedConversions: 0,
         revenueUsd: 150,
@@ -86,6 +88,7 @@ describe("evaluateOptimizerRules", () => {
       tracking: {
         clicks: 1,
         impressions: 1000,
+        paidLandings: 0,
         conversionEvents: 0,
         approvedConversions: 0,
         revenueUsd: 0,
@@ -107,6 +110,7 @@ describe("evaluateOptimizerRules", () => {
       tracking: {
         clicks: 20,
         impressions: 5000,
+        paidLandings: 0,
         conversionEvents: 0,
         approvedConversions: 0,
         revenueUsd: 500,
@@ -129,6 +133,7 @@ describe("evaluateOptimizerRules", () => {
       tracking: {
         clicks: 10,
         impressions: 1000,
+        paidLandings: 0,
         conversionEvents: 0,
         approvedConversions: 0,
         revenueUsd: 100,
@@ -151,6 +156,7 @@ describe("evaluateOptimizerRules", () => {
       tracking: {
         clicks: 30,
         impressions: 8000,
+        paidLandings: 0,
         conversionEvents: 0,
         approvedConversions: 0,
         revenueUsd: 200,

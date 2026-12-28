@@ -11,6 +11,7 @@ import {
 } from "../modules/googleAds/googleAds.service";
 import { fetchGoogleAdsInsightsBundle, fetchGoogleAdsKeywordInsights } from "../modules/googleAds/googleAdsInsights.service";
 import {
+  keywordCostKey,
   sumPersistedAdGroupCosts,
   sumPersistedKeywordCosts,
   sumPersistedSpend,
@@ -1857,7 +1858,7 @@ export const analyticsController = {
       if (persistedKw.size > 0) {
         for (const row of keyword_performance) {
           if (row.keyword === "(sem keyword)") continue;
-          const cost = persistedKw.get(row.keyword.trim().toLowerCase());
+          const cost = persistedKw.get(keywordCostKey(row.keyword));
           if (cost == null) continue;
           row.cost = Math.round(cost * 100) / 100;
           row.profit = Math.round((row.revenue - cost) * 100) / 100;
@@ -1873,14 +1874,14 @@ export const analyticsController = {
         if (kwG.ok && kwG.rows.length) {
           const costByKw = new Map<string, number>();
           for (const r of kwG.rows) {
-            const key = (r.keyword || "").trim().toLowerCase();
+            const key = keywordCostKey(r.keyword);
             if (!key || key === "—") continue;
             const euros = (Number(r.cost_micros) || 0) / 1_000_000;
             costByKw.set(key, (costByKw.get(key) || 0) + euros);
           }
           for (const row of keyword_performance) {
             if (row.keyword === "(sem keyword)") continue;
-            const cost = costByKw.get(row.keyword.trim().toLowerCase());
+            const cost = costByKw.get(keywordCostKey(row.keyword));
             if (cost == null) continue;
             row.cost = Math.round(cost * 100) / 100;
             row.profit = Math.round((row.revenue - cost) * 100) / 100;

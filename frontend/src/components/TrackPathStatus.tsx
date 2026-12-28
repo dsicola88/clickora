@@ -79,14 +79,22 @@ export function TrackPathStatus({ className }: { className?: string }) {
   const slo = data?.track?.slo_p95_ms ?? 400;
   const sloOk = p95 == null || p95 <= slo;
 
+  const trackHost = (() => {
+    try {
+      return new URL(healthUrl, typeof window !== "undefined" ? window.location.origin : "https://local.invalid").host;
+    } catch {
+      return "";
+    }
+  })();
+
   const statusLine = isLoading
     ? t("pages.trackPath.checking")
     : ok
       ? fill(t("pages.trackPath.working"), { ms: data?.ms ?? "—" }) +
         (sameOrigin
           ? t("pages.trackPath.onYourDomain")
-          : usingAccountTrackHost
-            ? t("pages.trackPath.goTrackingDomain")
+          : trackHost
+            ? ` · ${trackHost}`
             : "")
       : usingAccountTrackHost
         ? t("pages.trackPath.accountHostFailed")

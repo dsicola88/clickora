@@ -17,7 +17,9 @@ import { Badge } from "@/components/ui/badge";
 import { cn } from "@/lib/utils";
 import { PRO_PAGE_SHELL, ProPageHeader } from "@/components/enterprise/ProShell";
 import { getUrlBuilderPlatformList } from "@/lib/marketingPlatforms";
-import { cleanPresellUrlForGoogleFinalBase } from "@/lib/googleAdsPresellUrl";
+import { campaignUtmSlug, cleanPresellUrlForGoogleFinalBase, presellAdsCampaignName } from "@/lib/googleAdsPresellUrl";
+import { useQuery } from "@tanstack/react-query";
+import { presellService } from "@/services/presellService";
 import { orderedAdNetworkTokenSections } from "@/lib/adNetworkDynamicTokens";
 import { UrlBuilderTokenModalBody } from "@/components/tracking/UrlBuilderTokenModalBody";
 import { AdNetworkTokensReferenceDialog } from "@/components/tracking/AdNetworkTokensReferenceDialog";
@@ -112,7 +114,7 @@ const defaultParams: Record<
     { key: "clickid", value: "", highlight: true },
   ],
   "Google Ads": [
-    { key: "utm_source", value: "google" },
+    { key: "utm_source", value: "google_ads" },
     { key: "utm_medium", value: "cpc" },
     {
       key: "utm_campaign",
@@ -300,15 +302,39 @@ export function filterClickIdsFromParamRows(rows: ParamRow[]): ParamRow[] {
   });
 }
 
-function buildTrackingQueryString(rows: ParamRow[]): string {
-  const valid = rows.filter((p) => p.key.trim());
+/** Sufixo só com parâmetros preenchidos — `utm_campaign=` vazio parte a leitura da campanha. */
+export function buildTrackingQueryString(rows: ParamRow[]): string {
+  const valid = rows.filter((p) => p.key.trim() && p.value.trim());
   if (valid.length === 0) return "";
   return valid
     .map((p) => {
       const encVal = (v: string) => (v.includes("{") ? v : encodeURIComponent(v));
-      return `${encodeURIComponent(p.key.trim())}=${encVal(p.value)}`;
+      return `${encodeURIComponent(p.key.trim())}=${encVal(p.value.trim())}`;
     })
     .join("&");
+}
+
+/** Slug da campanha a partir do último segmento da URL pública da presell. */
+export function campaignSlugFromPresellUrl(raw: string): string {
+  try {
+    const path = new URL(raw.trim()).pathname;
+    const segment = path.split("/").filter(Boolean).pop() ?? "";
+    return segment ? campaignUtmSlug(segment) : "";
+  } catch {
+    return "";
+  }
+}
+
+/** Mesmo slug que a ficha da presell copia para o sufixo Google. */
+export function campaignSlugForUrlBuilder(
+  baseUrl: string,
+  pages: Array<{ title?: string | null; slug?: string | null }>,
+): string {
+  const pathSlug = campaignSlugFromPresellUrl(baseUrl);
+  if (!pathSlug) return "";
+  const match = pages.find((p) => campaignUtmSlug(p.slug || "") === pathSlug);
+  if (!match) return pathSlug;
+  return campaignUtmSlug(presellAdsCampaignName(match.title, match.slug));
 }
 
 /** Presets específicos em falta: sub + UUID do clique (o servidor aceita `subid1`/`clickora_click_id` como UUID). */
@@ -334,6 +360,15 @@ export default function UrlBuilder() {
   const [copiedGoogleSuffix, setCopiedGoogleSuffix] = useState(false);
   const [tokenDialog, setTokenDialog] = useState<{ open: boolean; rowIndex: number }>({ open: false, rowIndex: -1 });
   const [macrosReferenceOpen, setMacrosReferenceOpen] = useState(false);
+  const presellsQuery = useQuery({
+    queryKey: ["url-builder", "presells"],
+    queryFn: async () => {
+      const { data, error } = await presellService.getAll();
+      if (error) throw new Error(error);
+      return Array.isArray(data) ? data : [];
+    },
+    staleTime: 60_000,
+  });
 
   useEffect(() => {
     if (prefillFromQueryRef.current) return;
@@ -373,6 +408,20 @@ export default function UrlBuilder() {
       { replace: true },
     );
   }, [searchParams, setSearchParams]);
+
+  useEffect(() => {
+    const pathSlug = campaignSlugFromPresellUrl(baseUrl);
+    const slug = campaignSlugForUrlBuilder(baseUrl, presellsQuery.data ?? []);
+    if (!slug) return;
+    setParams((prev) => {
+      const row = prev.find((p) => p.key === "utm_campaign");
+      if (!row) return prev;
+      const current = row.value.trim();
+      if (current && current !== pathSlug) return prev;
+      if (current === slug) return prev;
+      return prev.map((p) => (p.key === "utm_campaign" ? { ...p, value: slug } : p));
+    });
+  }, [baseUrl, platform, presellsQuery.data]);
 
   const handlePlatformChange = (val: string) => {
     setPlatform(val);

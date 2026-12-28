@@ -1,7 +1,13 @@
 import { Prisma } from "@prisma/client";
 import { systemPrisma } from "./prisma";
 import { buildMediaBuyerAlerts, computePerf, type MediaBuyerAlert } from "./campaignPerf";
-import { sumPersistedKeywordCosts, sumPersistedSpend } from "../modules/affiliateOps/costSync.service";
+import {
+  keywordCostKey,
+  sumPersistedKeywordCosts,
+  sumPersistedSpend,
+} from "../modules/affiliateOps/costSync.service";
+import { fetchGoogleAdsKeywordInsights } from "../modules/googleAds/googleAdsInsights.service";
+import { isGoogleAdsMetricsReadyForUser } from "../modules/googleAds/googleAds.service";
 
 /** Fragmento SQL: valor de metadata é ID de rede real (não macro `{gclid}`). */
 function sqlRealNetworkId(expr: Prisma.Sql): Prisma.Sql {
@@ -108,7 +114,7 @@ export function buildFunnelStages(counts: {
   /** Topo do funil: primeira etapa com volume (senão null nas taxas). */
   const top = impressions > 0 ? impressions : clicks > 0 ? clicks : checkouts > 0 ? checkouts : sales;
   const seq: Array<{ id: FunnelStageId; label: string; count: number }> = [
-    { id: "impressions", label: "Impressões", count: impressions },
+    { id: "impressions", label: "Visitas", count: impressions },
     { id: "clicks", label: "Cliques", count: clicks },
     { id: "checkouts", label: "Checkouts", count: checkouts },
     { id: "sales", label: "Vendas aprovadas", count: sales },
@@ -272,6 +278,50 @@ const KPI_CLEAN_ALIAS = (alias: string) => {
     AND NOT COALESCE((${a}.metadata->>'exclude_from_kpi') = 'true', false)
   `;
 };
+
+async function fillMissingKeywordCosts(args: {
+  userId: string;
+  from: Date;
+  to: Date;
+  persisted: Map<string, number>;
+  keywords: string[];
+}): Promise<Map<string, number>> {
+  const map = new Map(args.persisted);
+  const missing = args.keywords.some((kw) => {
+    if (!kw || kw === "(sem keyword)") return false;
+    return !map.has(keywordCostKey(kw));
+  });
+  if (!missing) return map;
+
+  try {
+    const user = await systemPrisma.user.findUnique({
+      where: { id: args.userId },
+      select: {
+        googleAdsEnabled: true,
+        googleAdsCustomerId: true,
+        googleAdsConversionActionId: true,
+        googleAdsLoginCustomerId: true,
+        googleAdsRefreshToken: true,
+      },
+    });
+    if (!user || !isGoogleAdsMetricsReadyForUser(user)) return map;
+    const live = await fetchGoogleAdsKeywordInsights({ user, from: args.from, to: args.to });
+    if (!live.ok) return map;
+    const liveByKw = new Map<string, number>();
+    for (const row of live.rows) {
+      const key = keywordCostKey(row.keyword);
+      if (!key || key === "—") continue;
+      const euros = (Number(row.cost_micros) || 0) / 1_000_000;
+      liveByKw.set(key, (liveByKw.get(key) || 0) + euros);
+    }
+    for (const [key, euros] of liveByKw) {
+      if (!map.has(key)) map.set(key, euros);
+    }
+  } catch {
+    return map;
+  }
+  return map;
+}
 
 function keywordClickFilter(alias: string, keyword: string | null): Prisma.Sql {
   if (!keyword || keyword === "all" || keyword === "(sem keyword)") {
@@ -539,6 +589,14 @@ export async function loadConversionFunnel(args: {
     ),
   ]);
 
+  const keywordCostsResolved = await fillMissingKeywordCosts({
+    userId,
+    from: rangeStart,
+    to: rangeEnd,
+    persisted: keywordCosts,
+    keywords: keywordClickRows.map((r) => r.keyword),
+  });
+
   const s = stageRow[0];
   const impressions = Number(s?.impressions ?? 0);
   const clicks = Number(s?.clicks ?? 0);
@@ -620,7 +678,7 @@ export async function loadConversionFunnel(args: {
   const spend_currency: string | null = "USD";
   if (keyword) {
     if (keyword !== "(sem keyword)") {
-      const kwCost = keywordCosts.get(keyword.trim().toLowerCase());
+      const kwCost = keywordCostsResolved.get(keywordCostKey(keyword));
       if (kwCost != null && kwCost > 0) {
         spend = Math.round(kwCost * 100) / 100;
         spend_source = "keyword";
@@ -653,7 +711,7 @@ export async function loadConversionFunnel(args: {
     const kRev = Math.round(Number(row.revenue ?? 0) * 100) / 100;
     const kCheckouts = checkoutByKw.get(kw) ?? 0;
     const cost =
-      kw === "(sem keyword)" ? null : keywordCosts.get(kw.trim().toLowerCase()) ?? null;
+      kw === "(sem keyword)" ? null : keywordCostsResolved.get(keywordCostKey(kw)) ?? null;
     const costR = cost != null ? Math.round(cost * 100) / 100 : null;
     const profit = costR != null ? Math.round((kRev - costR) * 100) / 100 : null;
     const roas = costR != null && costR > 0 ? Math.round((kRev / costR) * 100) / 100 : null;

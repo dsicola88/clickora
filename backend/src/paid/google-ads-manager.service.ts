@@ -488,8 +488,11 @@ export async function fetchGoogleAdsCampaignsMetrics(
               until: Number.isFinite(until.getTime()) ? until : null,
               googleCampaignId: c.externalCampaignId,
             });
-            /** Clique Google = visita à Final URL. O hop para a oferta é outro passo do funil. */
-            return [c.id, t.impressions] as const;
+            /**
+             * Captura = cliques Google que chegaram à Final URL com ID real.
+             * Recarregar a página não conta outra vez; o hop para a oferta é outro passo.
+             */
+            return [c.id, t.paidLandings] as const;
           } catch {
             return [c.id, 0] as const;
           }
